@@ -17,12 +17,12 @@ function VesquexShell() {
   const { route, firebaseOffline } = useStore();
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F7F6F3] text-[#121211]">
+    <div className="min-h-screen flex flex-col bg-[#040407] text-[#F5F6FA]">
       <DropCountdownBanner />
       <Header />
 
       {firebaseOffline && (
-        <div className="bg-[#FDF2F2] border-b border-[#E8B4B6] px-4 py-2 text-center text-xs text-[#B8292F]">
+        <div className="bg-[#1C0F12] border-b border-[#FF4D5E]/40 px-4 py-2 text-center text-xs text-[#FF8590]">
           Firestore appears offline — displaying cached studio archive until connection resumes.
         </div>
       )}

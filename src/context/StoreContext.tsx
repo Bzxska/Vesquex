@@ -59,6 +59,9 @@ interface StoreContextValue {
   setSelectedProduct: (product: Product | null) => void;
   sizingTargetProductId: string | null;
   openSizingForProduct: (productId: string) => void;
+  collectionCategory: string;
+  setCollectionCategory: (categoryId: string) => void;
+  openCollectionCategory: (categoryId: string) => void;
   firebaseOffline: boolean;
 }
 
@@ -115,6 +118,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [isTrackerOpen, setTrackerOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [sizingTargetProductId, setSizingTargetProductId] = useState<string | null>(null);
+  const [collectionCategory, setCollectionCategory] = useState<string>('ALL');
 
   // History API SPA navigation
   const navigate = useCallback((to: AppRoute) => {
@@ -432,6 +436,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [navigate],
   );
 
+  const openCollectionCategory = useCallback(
+    (categoryId: string) => {
+      setCollectionCategory(categoryId || 'ALL');
+      setSelectedProduct(null);
+      navigate('/collection');
+    },
+    [navigate],
+  );
+
   const cartCount = useMemo(() => cart.reduce((sum, i) => sum + i.quantity, 0), [cart]);
   const cartSubtotal = useMemo(
     () => cart.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0),
@@ -473,6 +486,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setSelectedProduct,
     sizingTargetProductId,
     openSizingForProduct,
+    collectionCategory,
+    setCollectionCategory,
+    openCollectionCategory,
     firebaseOffline,
   };
 

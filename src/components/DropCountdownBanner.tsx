@@ -49,18 +49,18 @@ export function DropCountdownBanner() {
   const pad = (n: number) => String(n).padStart(2, '0');
 
   return (
-    <div className="bg-[#121211] text-[#F7F6F3] border-b border-[#2A2A27]">
-      <div className="max-w-[1280px] mx-auto px-4 sm:px-6 h-9 flex items-center justify-between gap-4 text-xs">
+    <div className="bg-[#040407] text-[#F5F6FA] border-b border-white/10">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-9 flex items-center justify-between gap-4 text-xs">
         <div className="flex items-center gap-2.5 min-w-0 truncate">
           {content.dropBannerBadge && (
-            <span className="font-mono text-[#E85D63] font-medium shrink-0">
+            <span className="font-mono text-[#FF5A67] font-semibold tracking-wider uppercase shrink-0">
               {content.dropBannerBadge}
             </span>
           )}
-          <span aria-hidden="true" className="text-[#5E5C56] shrink-0">
+          <span aria-hidden="true" className="text-white/30 shrink-0">
             ·
           </span>
-          <span className="truncate text-[#E6E4DD]">
+          <span className="truncate text-[#C8CAD6]">
             {remaining.expired
               ? content.dropBannerExpiredText || 'Drop is now live.'
               : content.dropBannerTitle || 'Limited Drop Countdown'}
@@ -70,7 +70,7 @@ export function DropCountdownBanner() {
         <div className="flex items-center gap-4 shrink-0">
           {!remaining.expired && (
             <span
-              className="font-mono tabular-nums text-[#F7F6F3] tracking-tight whitespace-nowrap"
+              className="font-mono tabular-nums text-[#FFFFFF] tracking-tight whitespace-nowrap"
               aria-label="Drop countdown timer"
             >
               {remaining.days}d {pad(remaining.hours)}h {pad(remaining.minutes)}m {pad(remaining.seconds)}s
@@ -79,7 +79,7 @@ export function DropCountdownBanner() {
           <button
             type="button"
             onClick={() => navigate('/collection')}
-            className="hidden sm:inline-flex items-center gap-1 text-[#F7F6F3] hover:text-[#E85D63] transition-colors font-medium whitespace-nowrap shrink-0 cursor-pointer"
+            className="hidden sm:inline-flex items-center gap-1 text-[#FF6B74] hover:text-[#FFFFFF] transition-colors font-semibold whitespace-nowrap shrink-0 cursor-pointer"
           >
             <span>{content.dropBannerCtaLabel || 'Shop Capsule'}</span>
             <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />

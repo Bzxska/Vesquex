@@ -250,18 +250,18 @@ export function CheckoutModal() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#121211]/65 backdrop-blur-[2px] p-0 sm:p-6 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#040406]/80 backdrop-blur-sm p-0 sm:p-6 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="checkout-heading"
     >
-      <div className="relative bg-[#F7F6F3] border border-[#DCDAD3] w-full max-w-[1060px] max-h-[100dvh] sm:max-h-[92vh] overflow-y-auto">
-        <div className="sticky top-0 z-20 px-6 py-4 bg-[#F7F6F3] border-b border-[#DCDAD3] flex items-center justify-between">
+      <div className="relative y2k-space-panel border border-white/15 w-full max-w-[1060px] max-h-[100dvh] sm:max-h-[92vh] overflow-y-auto text-[#F5F6FA]">
+        <div className="sticky top-0 z-20 px-6 py-4 bg-[#07070B]/95 backdrop-blur-md border-b border-white/10 flex items-center justify-between">
           <div>
-            <h2 id="checkout-heading" className="font-display text-2xl font-semibold text-[#121211]">
+            <h2 id="checkout-heading" className="font-display text-2xl font-bold text-[#FFFFFF]">
               {receiptOrder ? 'Order Received' : 'Bank Transfer Checkout'}
             </h2>
-            <p className="text-xs text-[#5E5C56]">
+            <p className="text-xs text-[#9D9FAA]">
               {receiptOrder
                 ? 'Save your order number to track verification and dispatch from any device.'
                 : 'Complete your Mongolian delivery details and bank transfer confirmation.'}
@@ -271,7 +271,7 @@ export function CheckoutModal() {
             type="button"
             onClick={handleClose}
             aria-label="Close checkout"
-            className="p-2 text-[#121211] hover:bg-[#EAE8E1] cursor-pointer"
+            className="p-2 text-[#F5F6FA] hover:bg-white/10 border border-white/15 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -280,23 +280,23 @@ export function CheckoutModal() {
         {/* Post-Submission Receipt View */}
         {receiptOrder ? (
           <div className="p-6 sm:p-10 max-w-2xl mx-auto flex flex-col gap-6">
-            <div className="p-6 bg-[#FFFFFF] border border-[#DCDAD3]">
-              <p className="text-xs font-mono text-[#5E5C56]">Order Number</p>
+            <div className="p-6 bg-[#06060A] border border-white/15">
+              <p className="text-xs font-mono text-[#9D9FAA]">Order Number</p>
               <div className="mt-1 flex items-center justify-between gap-4">
                 <p
                   data-testid="receipt-order-number"
-                  className="font-mono text-2xl sm:text-3xl font-semibold text-[#121211] tracking-tight"
+                  className="font-mono text-2xl sm:text-3xl font-semibold text-[#FFFFFF] tracking-tight"
                 >
                   {receiptOrder.orderNumber}
                 </p>
                 <button
                   type="button"
                   onClick={() => copyText('orderNumber', receiptOrder.orderNumber)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#DCDAD3] text-xs font-medium text-[#121211] hover:bg-[#EFECE6] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-white/20 bg-white/[0.04] text-xs font-medium text-[#FFFFFF] hover:border-[#FFFFFF] cursor-pointer"
                 >
                   {copiedKey === 'orderNumber' ? (
                     <>
-                      <Check className="w-3.5 h-3.5 text-[#16A34A]" />
+                      <Check className="w-3.5 h-3.5 text-[#34D399]" />
                       <span>Copied</span>
                     </>
                   ) : (
@@ -307,59 +307,59 @@ export function CheckoutModal() {
                   )}
                 </button>
               </div>
-              <p className="mt-3 text-sm text-[#4A4843]">
+              <p className="mt-3 text-sm text-[#C8CAD6]">
                 Статус:{' '}
-                <strong className="text-[#121211]">
+                <strong className="text-[#FFFFFF]">
                   {storeConfig.siteContent.statusPendingLabel || 'Шилжүүлэг шалгаж байна'}
                 </strong>
               </p>
-              <p className="mt-2 text-xs text-[#5E5C56] leading-relaxed">
-                Та ямар ч төхөөрөмжөөс <strong>Track Order</strong> хэсэгт өөрийн{' '}
-                <span className="font-mono">{receiptOrder.orderNumber}</span> дугаар болон{' '}
-                <span className="font-mono">{receiptOrder.customerPhone}</span> утасны дугаарыг
+              <p className="mt-2 text-xs text-[#9D9FAA] leading-relaxed">
+                Та ямар ч төхөөрөмжөөс <strong className="text-[#FFFFFF]">Track Order</strong> хэсэгт өөрийн{' '}
+                <span className="font-mono text-[#FFFFFF]">{receiptOrder.orderNumber}</span> дугаар болон{' '}
+                <span className="font-mono text-[#FFFFFF]">{receiptOrder.customerPhone}</span> утасны дугаарыг
                 оруулж баталгаажилт болон хүргэлтийн явцыг шалгах боломжтой.
               </p>
             </div>
 
-            <div className="p-6 bg-[#FFFFFF] border border-[#DCDAD3] flex flex-col gap-3 text-sm">
-              <p className="font-semibold text-[#121211]">Order Summary</p>
+            <div className="p-6 bg-[#06060A] border border-white/15 flex flex-col gap-3 text-sm">
+              <p className="font-semibold text-[#FFFFFF]">Order Summary</p>
               {receiptOrder.items.map((item) => (
                 <div
                   key={`${item.productId}-${item.size}`}
-                  className="flex items-center justify-between text-xs text-[#4A4843]"
+                  className="flex items-center justify-between text-xs text-[#C8CAD6]"
                 >
                   <span>
                     {item.quantity}x {item.name} ({item.size})
                   </span>
-                  <span className="font-mono tabular-nums text-[#121211]">
+                  <span className="font-mono tabular-nums text-[#FFFFFF]">
                     {formatMnt(item.unitPrice * item.quantity)}
                   </span>
                 </div>
               ))}
-              <div className="pt-3 border-t border-[#DCDAD3] flex items-center justify-between font-semibold text-[#121211]">
+              <div className="pt-3 border-t border-white/10 flex items-center justify-between font-semibold text-[#FFFFFF]">
                 <span>Total Paid via {receiptOrder.senderBankName}</span>
-                <span className="font-mono tabular-nums">{formatMnt(receiptOrder.total)}</span>
+                <span className="font-mono tabular-nums text-[#FFFFFF]">{formatMnt(receiptOrder.total)}</span>
               </div>
-              <p className="text-xs text-[#5E5C56]">
+              <p className="text-xs text-[#9D9FAA]">
                 Delivery: {receiptOrder.shippingAddress}
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  handleClose();
-                  setTrackerOpen(true);
-                }}
-                className="px-5 py-2.5 bg-[#121211] text-[#F7F6F3] text-sm font-semibold hover:bg-[#2A2A27] cursor-pointer"
-              >
-                Track This Order
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleClose();
+                    setTrackerOpen(true);
+                  }}
+                  className="y2k-chamfer y2k-chrome-btn px-5 py-2.5 text-sm font-bold cursor-pointer"
+                >
+                  Track This Order
+                </button>
               <button
                 type="button"
                 onClick={handleClose}
-                className="px-5 py-2.5 border border-[#DCDAD3] bg-[#FFFFFF] text-sm font-medium text-[#121211] hover:bg-[#EFECE6] cursor-pointer"
+                className="px-5 py-2.5 border border-white/20 bg-white/[0.04] text-sm font-medium text-[#FFFFFF] hover:border-[#FFFFFF] cursor-pointer"
               >
                 Continue Shopping
               </button>
@@ -368,15 +368,15 @@ export function CheckoutModal() {
         ) : (
           <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12">
             {/* Left: Customer, Address & Bank Transfer Form */}
-            <div className="lg:col-span-7 p-6 sm:p-8 flex flex-col gap-6 border-b lg:border-b-0 lg:border-r border-[#DCDAD3]">
+            <div className="lg:col-span-7 p-6 sm:p-8 flex flex-col gap-6 border-b lg:border-b-0 lg:border-r border-[#1E1E29]">
               {/* 1. Contact Info */}
               <fieldset className="flex flex-col gap-4">
-                <legend className="font-display text-lg font-semibold text-[#121211] mb-1">
+                <legend className="font-display text-lg font-bold text-[#F2F3F7] mb-1">
                   01. Contact Details
                 </legend>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="flex flex-col gap-1">
-                    <label htmlFor="co-name" className="text-xs font-semibold text-[#121211]">
+                    <label htmlFor="co-name" className="text-xs font-semibold text-[#F2F3F7]">
                       Full Name *
                     </label>
                     <input
@@ -386,11 +386,11 @@ export function CheckoutModal() {
                       value={customerName}
                       onChange={(e) => setCustomerName(e.target.value)}
                       placeholder="Бат-Эрдэнэ"
-                      className="px-3 py-2.5 bg-[#FFFFFF] border border-[#DCDAD3] text-sm focus:outline-none focus:border-[#121211]"
+                      className="px-3 py-2.5 bg-[#070709] border border-[#232330] text-sm text-[#F2F3F7] placeholder:text-[#5B5C6B] focus:outline-none focus:border-[#FFFFFF]"
                     />
                   </div>
                   <div className="flex flex-col gap-1">
-                    <label htmlFor="co-phone" className="text-xs font-semibold text-[#121211]">
+                    <label htmlFor="co-phone" className="text-xs font-semibold text-[#F2F3F7]">
                       Phone (8 digits) *
                     </label>
                     <input
@@ -401,12 +401,12 @@ export function CheckoutModal() {
                       value={customerPhone}
                       onChange={(e) => setCustomerPhone(e.target.value)}
                       placeholder="99112233"
-                      className="px-3 py-2.5 bg-[#FFFFFF] border border-[#DCDAD3] font-mono text-sm focus:outline-none focus:border-[#121211]"
+                      className="px-3 py-2.5 bg-[#070709] border border-[#232330] font-mono text-sm text-[#F2F3F7] placeholder:text-[#5B5C6B] focus:outline-none focus:border-[#FFFFFF]"
                     />
                   </div>
                 </div>
                 <div className="flex flex-col gap-1">
-                  <label htmlFor="co-email" className="text-xs font-semibold text-[#121211]">
+                  <label htmlFor="co-email" className="text-xs font-semibold text-[#F2F3F7]">
                     Email Address *
                   </label>
                   <input
@@ -416,26 +416,26 @@ export function CheckoutModal() {
                     value={customerEmail}
                     onChange={(e) => setCustomerEmail(e.target.value)}
                     placeholder="name@example.mn"
-                    className="px-3 py-2.5 bg-[#FFFFFF] border border-[#DCDAD3] text-sm focus:outline-none focus:border-[#121211]"
+                    className="px-3 py-2.5 bg-[#070709] border border-[#232330] text-sm text-[#F2F3F7] placeholder:text-[#5B5C6B] focus:outline-none focus:border-[#FFFFFF]"
                   />
                 </div>
               </fieldset>
 
               {/* 2. Structured Mongolian Delivery Address */}
-              <fieldset className="flex flex-col gap-4 pt-4 border-t border-[#DCDAD3]">
-                <legend className="font-display text-lg font-semibold text-[#121211] mb-1">
+              <fieldset className="flex flex-col gap-4 pt-4 border-t border-[#1E1E29]">
+                <legend className="font-display text-lg font-bold text-[#F2F3F7] mb-1">
                   02. Mongolian Delivery Address
                 </legend>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="flex flex-col gap-1">
-                    <label htmlFor="co-region" className="text-xs font-semibold text-[#121211]">
+                    <label htmlFor="co-region" className="text-xs font-semibold text-[#F2F3F7]">
                       City / Aimag *
                     </label>
                     <select
                       id="co-region"
                       value={regionId}
                       onChange={(e) => handleRegionChange(e.target.value)}
-                      className="px-3 py-2.5 bg-[#FFFFFF] border border-[#DCDAD3] text-sm focus:outline-none focus:border-[#121211]"
+                      className="px-3 py-2.5 bg-[#070709] border border-[#232330] text-sm text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
                     >
                       {MONGOLIA_REGIONS.map((r) => (
                         <option key={r.id} value={r.id}>
@@ -446,14 +446,14 @@ export function CheckoutModal() {
                   </div>
 
                   <div className="flex flex-col gap-1">
-                    <label htmlFor="co-sub" className="text-xs font-semibold text-[#121211]">
+                    <label htmlFor="co-sub" className="text-xs font-semibold text-[#F2F3F7]">
                       {currentRegion.isCapital ? 'District (Дүүрэг) *' : 'Soum (Сум) *'}
                     </label>
                     <select
                       id="co-sub"
                       value={currentSubdivision.name}
                       onChange={(e) => handleSubdivisionChange(e.target.value)}
-                      className="px-3 py-2.5 bg-[#FFFFFF] border border-[#DCDAD3] text-sm focus:outline-none focus:border-[#121211]"
+                      className="px-3 py-2.5 bg-[#070709] border border-[#232330] text-sm text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
                     >
                       {currentRegion.subdivisions.map((s) => (
                         <option key={s.name} value={s.name}>
@@ -464,14 +464,14 @@ export function CheckoutModal() {
                   </div>
 
                   <div className="flex flex-col gap-1">
-                    <label htmlFor="co-unit" className="text-xs font-semibold text-[#121211]">
+                    <label htmlFor="co-unit" className="text-xs font-semibold text-[#F2F3F7]">
                       {currentSubdivision.unitsLabel} *
                     </label>
                     <select
                       id="co-unit"
                       value={unitName}
                       onChange={(e) => setUnitName(e.target.value)}
-                      className="px-3 py-2.5 bg-[#FFFFFF] border border-[#DCDAD3] text-sm focus:outline-none focus:border-[#121211]"
+                      className="px-3 py-2.5 bg-[#070709] border border-[#232330] text-sm text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
                     >
                       {currentSubdivision.units.map((u) => (
                         <option key={u} value={u}>
@@ -484,7 +484,7 @@ export function CheckoutModal() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="flex flex-col gap-1">
-                    <label htmlFor="co-building" className="text-xs font-semibold text-[#121211]">
+                    <label htmlFor="co-building" className="text-xs font-semibold text-[#F2F3F7]">
                       Building / Street (Байр/Гудамж) *
                     </label>
                     <input
@@ -494,11 +494,11 @@ export function CheckoutModal() {
                       value={building}
                       onChange={(e) => setBuilding(e.target.value)}
                       placeholder="45-р байр"
-                      className="px-3 py-2.5 bg-[#FFFFFF] border border-[#DCDAD3] text-sm focus:outline-none focus:border-[#121211]"
+                      className="px-3 py-2.5 bg-[#070709] border border-[#232330] text-sm text-[#F2F3F7] placeholder:text-[#5B5C6B] focus:outline-none focus:border-[#FFFFFF]"
                     />
                   </div>
                   <div className="flex flex-col gap-1">
-                    <label htmlFor="co-apt" className="text-xs font-semibold text-[#121211]">
+                    <label htmlFor="co-apt" className="text-xs font-semibold text-[#F2F3F7]">
                       Apartment / Gate (Тоот)
                     </label>
                     <input
@@ -507,11 +507,11 @@ export function CheckoutModal() {
                       value={apartment}
                       onChange={(e) => setApartment(e.target.value)}
                       placeholder="12"
-                      className="px-3 py-2.5 bg-[#FFFFFF] border border-[#DCDAD3] text-sm focus:outline-none focus:border-[#121211]"
+                      className="px-3 py-2.5 bg-[#070709] border border-[#232330] text-sm text-[#F2F3F7] placeholder:text-[#5B5C6B] focus:outline-none focus:border-[#FFFFFF]"
                     />
                   </div>
                   <div className="flex flex-col gap-1">
-                    <label htmlFor="co-postal" className="text-xs font-semibold text-[#121211]">
+                    <label htmlFor="co-postal" className="text-xs font-semibold text-[#F2F3F7]">
                       Postal Code (Optional)
                     </label>
                     <input
@@ -521,13 +521,13 @@ export function CheckoutModal() {
                       value={postalCode}
                       onChange={(e) => setPostalCode(e.target.value)}
                       placeholder="14200"
-                      className="px-3 py-2.5 bg-[#FFFFFF] border border-[#DCDAD3] font-mono text-sm focus:outline-none focus:border-[#121211]"
+                      className="px-3 py-2.5 bg-[#070709] border border-[#232330] font-mono text-sm text-[#F2F3F7] placeholder:text-[#5B5C6B] focus:outline-none focus:border-[#FFFFFF]"
                     />
                   </div>
                 </div>
 
                 <div className="flex flex-col gap-1">
-                  <label htmlFor="co-note" className="text-xs font-semibold text-[#121211]">
+                  <label htmlFor="co-note" className="text-xs font-semibold text-[#F2F3F7]">
                     Extra Delivery Note (Орцны код, нэмэлт тайлбар)
                   </label>
                   <input
@@ -537,26 +537,26 @@ export function CheckoutModal() {
                     value={extraNote}
                     onChange={(e) => setExtraNote(e.target.value)}
                     placeholder="2-р орц, код #4820"
-                    className="px-3 py-2.5 bg-[#FFFFFF] border border-[#DCDAD3] text-sm focus:outline-none focus:border-[#121211]"
+                    className="px-3 py-2.5 bg-[#070709] border border-[#232330] text-sm text-[#F2F3F7] placeholder:text-[#5B5C6B] focus:outline-none focus:border-[#FFFFFF]"
                   />
                 </div>
               </fieldset>
 
               {/* 3. Bank Transfer Sender Info */}
-              <fieldset className="flex flex-col gap-4 pt-4 border-t border-[#DCDAD3]">
-                <legend className="font-display text-lg font-semibold text-[#121211] mb-1">
+              <fieldset className="flex flex-col gap-4 pt-4 border-t border-[#1E1E29]">
+                <legend className="font-display text-lg font-bold text-[#F2F3F7] mb-1">
                   03. Bank Transfer Verification
                 </legend>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="flex flex-col gap-1">
-                    <label htmlFor="co-bank" className="text-xs font-semibold text-[#121211]">
+                    <label htmlFor="co-bank" className="text-xs font-semibold text-[#F2F3F7]">
                       Your Sending Bank *
                     </label>
                     <select
                       id="co-bank"
                       value={selectedBank}
                       onChange={(e) => setSelectedBank(e.target.value)}
-                      className="px-3 py-2.5 bg-[#FFFFFF] border border-[#DCDAD3] text-sm focus:outline-none focus:border-[#121211]"
+                      className="px-3 py-2.5 bg-[#070709] border border-[#232330] text-sm text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
                     >
                       {MONGOLIAN_BANKS.map((bank) => (
                         <option key={bank} value={bank}>
@@ -568,7 +568,7 @@ export function CheckoutModal() {
                   </div>
 
                   <div className="flex flex-col gap-1">
-                    <label htmlFor="co-sender-name" className="text-xs font-semibold text-[#121211]">
+                    <label htmlFor="co-sender-name" className="text-xs font-semibold text-[#F2F3F7]">
                       Sender Account Holder Name *
                     </label>
                     <input
@@ -578,14 +578,14 @@ export function CheckoutModal() {
                       value={senderAccountName}
                       onChange={(e) => setSenderAccountName(e.target.value)}
                       placeholder="Бат-Эрдэнэ Дорж"
-                      className="px-3 py-2.5 bg-[#FFFFFF] border border-[#DCDAD3] text-sm focus:outline-none focus:border-[#121211]"
+                      className="px-3 py-2.5 bg-[#070709] border border-[#232330] text-sm text-[#F2F3F7] placeholder:text-[#5B5C6B] focus:outline-none focus:border-[#FFFFFF]"
                     />
                   </div>
                 </div>
 
                 {selectedBank === OTHER_BANK_VALUE && (
                   <div className="flex flex-col gap-1">
-                    <label htmlFor="co-custom-bank" className="text-xs font-semibold text-[#121211]">
+                    <label htmlFor="co-custom-bank" className="text-xs font-semibold text-[#F2F3F7]">
                       Custom Bank / E-Wallet Name *
                     </label>
                     <input
@@ -595,13 +595,13 @@ export function CheckoutModal() {
                       value={customBankName}
                       onChange={(e) => setCustomBankName(e.target.value)}
                       placeholder="SocialPay / QPay / MonPay"
-                      className="px-3 py-2.5 bg-[#FFFFFF] border border-[#DCDAD3] text-sm focus:outline-none focus:border-[#121211]"
+                      className="px-3 py-2.5 bg-[#070709] border border-[#232330] text-sm text-[#F2F3F7] placeholder:text-[#5B5C6B] focus:outline-none focus:border-[#FFFFFF]"
                     />
                   </div>
                 )}
 
                 <div className="flex flex-col gap-1">
-                  <label htmlFor="co-transfer-note" className="text-xs font-semibold text-[#121211]">
+                  <label htmlFor="co-transfer-note" className="text-xs font-semibold text-[#F2F3F7]">
                     Optional Transfer Note
                   </label>
                   <input
@@ -611,20 +611,20 @@ export function CheckoutModal() {
                     value={transferNote}
                     onChange={(e) => setTransferNote(e.target.value)}
                     placeholder="Additional reference if needed"
-                    className="px-3 py-2.5 bg-[#FFFFFF] border border-[#DCDAD3] text-sm focus:outline-none focus:border-[#121211]"
+                    className="px-3 py-2.5 bg-[#070709] border border-[#232330] text-sm text-[#F2F3F7] placeholder:text-[#5B5C6B] focus:outline-none focus:border-[#FFFFFF]"
                   />
                 </div>
 
-                <label className="flex items-start gap-2.5 text-xs text-[#121211] cursor-pointer pt-1">
+                <label className="flex items-start gap-2.5 text-xs text-[#C8CAD6] cursor-pointer pt-1">
                   <input
                     type="checkbox"
                     checked={memoConfirmed}
                     onChange={(e) => setMemoConfirmed(e.target.checked)}
-                    className="mt-0.5 w-4 h-4 accent-[#121211] cursor-pointer"
+                    className="mt-0.5 w-4 h-4 accent-[#FF4D5A] cursor-pointer"
                   />
                   <span>
-                    Гүйлгээний утга дээр өөрийн <strong>Нэр + 8 оронтой утасны дугаар</strong> (
-                    <span className="font-mono">{suggestedMemo}</span>) бичсэн гэдгээ баталгаажуулж
+                    Гүйлгээний утга дээр өөрийн <strong className="text-[#FFFFFF]">Нэр + 8 оронтой утасны дугаар</strong> (
+                    <span className="font-mono text-[#FF6B74]">{suggestedMemo}</span>) бичсэн гэдгээ баталгаажуулж
                     байна.
                   </span>
                 </label>
@@ -633,7 +633,7 @@ export function CheckoutModal() {
               {formError && (
                 <div
                   role="alert"
-                  className="p-3 bg-[#FDF2F2] border border-[#E8B4B6] text-xs font-medium text-[#B8292F]"
+                  className="p-3 bg-[#1C0F12] border border-[#FF4D5E]/40 text-xs font-medium text-[#FF8590]"
                 >
                   {formError}
                 </div>
@@ -642,7 +642,7 @@ export function CheckoutModal() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full py-3.5 px-6 bg-[#121211] text-[#F7F6F3] text-sm font-semibold hover:bg-[#2A2A27] disabled:bg-[#9E9B92] transition-colors cursor-pointer"
+                className="y2k-chamfer y2k-chrome-btn w-full py-3.5 px-6 text-sm font-bold disabled:opacity-40 transition-all cursor-pointer"
               >
                 {submitting
                   ? 'Submitting Order...'
@@ -651,67 +651,67 @@ export function CheckoutModal() {
             </div>
 
             {/* Right: Receiving Bank Instructions, Promo Code & Summary */}
-            <div className="lg:col-span-5 p-6 sm:p-8 bg-[#EFECE6] flex flex-col gap-6">
+            <div className="lg:col-span-5 p-6 sm:p-8 bg-[#06060A] flex flex-col gap-6">
               {/* Receiving Account Info */}
-              <div className="bg-[#FFFFFF] border border-[#DCDAD3] p-5 flex flex-col gap-3">
-                <p className="text-xs font-mono text-[#5E5C56]">Receiving Bank Account</p>
+              <div className="bg-[#0B0C12] border border-white/12 p-5 flex flex-col gap-3">
+                <p className="text-xs font-mono text-[#9D9FAA] uppercase tracking-wider">Receiving Bank Account</p>
                 <div className="flex items-center justify-between gap-2 text-sm">
-                  <span className="text-[#5E5C56]">Bank</span>
-                  <span className="font-semibold text-[#121211]">{storeConfig.bankName}</span>
+                  <span className="text-[#9D9FAA]">Bank</span>
+                  <span className="font-semibold text-[#FFFFFF]">{storeConfig.bankName}</span>
                 </div>
                 <div className="flex items-center justify-between gap-2 text-sm">
-                  <span className="text-[#5E5C56]">Account Holder</span>
+                  <span className="text-[#9D9FAA]">Account Holder</span>
                   <button
                     type="button"
                     onClick={() => copyText('holder', storeConfig.accountHolder)}
-                    className="inline-flex items-center gap-1.5 font-semibold text-[#121211] hover:text-[#B8292F] cursor-pointer"
+                    className="inline-flex items-center gap-1.5 font-semibold text-[#FFFFFF] hover:opacity-75 cursor-pointer"
                   >
                     <span>{storeConfig.accountHolder}</span>
                     {copiedKey === 'holder' ? (
-                      <Check className="w-3.5 h-3.5 text-[#16A34A]" />
+                      <Check className="w-3.5 h-3.5 text-[#34D399]" />
                     ) : (
-                      <Copy className="w-3.5 h-3.5 text-[#727069]" />
+                      <Copy className="w-3.5 h-3.5 text-[#7B7D8C]" />
                     )}
                   </button>
                 </div>
                 <div className="flex items-center justify-between gap-2 text-sm">
-                  <span className="text-[#5E5C56]">Account Number</span>
+                  <span className="text-[#9D9FAA]">Account Number</span>
                   <button
                     type="button"
                     onClick={() => copyText('acct', storeConfig.accountNumber)}
-                    className="inline-flex items-center gap-1.5 font-mono font-semibold text-[#121211] hover:text-[#B8292F] cursor-pointer"
+                    className="inline-flex items-center gap-1.5 font-mono font-semibold text-[#FFFFFF] hover:opacity-75 cursor-pointer"
                   >
                     <span>{storeConfig.accountNumber}</span>
                     {copiedKey === 'acct' ? (
-                      <Check className="w-3.5 h-3.5 text-[#16A34A]" />
+                      <Check className="w-3.5 h-3.5 text-[#34D399]" />
                     ) : (
-                      <Copy className="w-3.5 h-3.5 text-[#727069]" />
+                      <Copy className="w-3.5 h-3.5 text-[#7B7D8C]" />
                     )}
                   </button>
                 </div>
-                <div className="flex items-center justify-between gap-2 text-sm pt-2 border-t border-[#EAE8E1]">
-                  <span className="text-[#5E5C56]">Suggested Memo</span>
+                <div className="flex items-center justify-between gap-2 text-sm pt-2 border-t border-white/10">
+                  <span className="text-[#9D9FAA]">Suggested Memo</span>
                   <button
                     type="button"
                     onClick={() => copyText('memo', suggestedMemo)}
-                    className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-[#B8292F] cursor-pointer"
+                    className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-[#FF6B74] cursor-pointer"
                   >
                     <span>{suggestedMemo}</span>
                     {copiedKey === 'memo' ? (
-                      <Check className="w-3.5 h-3.5 text-[#16A34A]" />
+                      <Check className="w-3.5 h-3.5 text-[#34D399]" />
                     ) : (
                       <Copy className="w-3.5 h-3.5" />
                     )}
                   </button>
                 </div>
-                <p className="text-xs text-[#5E5C56] leading-relaxed pt-1">
+                <p className="text-xs text-[#9D9FAA] leading-relaxed pt-1">
                   {storeConfig.transferInstructions}
                 </p>
               </div>
 
               {/* Promo Code */}
-              <div className="bg-[#FFFFFF] border border-[#DCDAD3] p-5 flex flex-col gap-2.5">
-                <label htmlFor="co-promo" className="text-xs font-semibold text-[#121211]">
+              <div className="bg-[#0B0C12] border border-white/12 p-5 flex flex-col gap-2.5">
+                <label htmlFor="co-promo" className="text-xs font-semibold text-[#FFFFFF]">
                   Promo Code
                 </label>
                 <div className="flex gap-2">
@@ -721,12 +721,12 @@ export function CheckoutModal() {
                     value={promoInput}
                     onChange={(e) => setPromoInput(e.target.value)}
                     placeholder="ZYV10"
-                    className="flex-1 px-3 py-2 bg-[#F7F6F3] border border-[#DCDAD3] font-mono text-xs uppercase focus:outline-none focus:border-[#121211]"
+                    className="flex-1 px-3 py-2 bg-[#040407] border border-white/15 font-mono text-xs uppercase text-[#FFFFFF] placeholder:text-[#686A78] focus:outline-none focus:border-[#FF4D5A]"
                   />
                   <button
                     type="button"
                     onClick={handleApplyPromo}
-                    className="px-4 py-2 bg-[#121211] text-[#F7F6F3] text-xs font-medium hover:bg-[#2A2A27] cursor-pointer whitespace-nowrap"
+                    className="px-4 py-2 y2k-chrome-btn text-xs font-bold cursor-pointer whitespace-nowrap"
                   >
                     Apply
                   </button>
@@ -734,7 +734,7 @@ export function CheckoutModal() {
                 {promoFeedback && (
                   <p
                     className={`text-xs ${
-                      promoFeedback.ok ? 'text-[#15803D]' : 'text-[#B8292F]'
+                      promoFeedback.ok ? 'text-[#34D399]' : 'text-[#FF6B78]'
                     }`}
                   >
                     {promoFeedback.text}
@@ -743,55 +743,57 @@ export function CheckoutModal() {
               </div>
 
               {/* Totals Summary */}
-              <div className="bg-[#FFFFFF] border border-[#DCDAD3] p-5 flex flex-col gap-2.5 text-sm">
-                <p className="text-xs font-mono text-[#5E5C56] pb-1">
+              <div className="bg-[#0B0C12] border border-white/12 p-5 flex flex-col gap-2.5 text-sm">
+                <p className="text-xs font-mono text-[#9D9FAA] pb-1">
                   Order Items ({cart.reduce((s, i) => s + i.quantity, 0)})
                 </p>
                 {cart.map((c) => (
                   <div
                     key={`${c.productId}-${c.size}`}
-                    className="flex items-center justify-between text-xs text-[#4A4843]"
+                    className="flex items-center justify-between text-xs text-[#C8CAD6]"
                   >
                     <span className="truncate pr-2">
                       {c.quantity}x {c.name} ({c.size})
                     </span>
-                    <span className="font-mono tabular-nums text-[#121211] shrink-0">
+                    <span className="font-mono tabular-nums text-[#FFFFFF] shrink-0">
                       {formatMnt(c.unitPrice * c.quantity)}
                     </span>
                   </div>
                 ))}
 
-                <div className="pt-3 mt-1 border-t border-[#EAE8E1] flex flex-col gap-1.5 text-xs">
-                  <div className="flex justify-between text-[#5E5C56]">
+                <div className="pt-3 mt-1 border-t border-white/10 flex flex-col gap-1.5 text-xs">
+                  <div className="flex justify-between text-[#9D9FAA]">
                     <span>Subtotal</span>
-                    <span className="font-mono tabular-nums text-[#121211]">
+                    <span className="font-mono tabular-nums text-[#FFFFFF]">
                       {formatMnt(totals.subtotal)}
                     </span>
                   </div>
                   {totals.discountAmount > 0 && (
-                    <div className="flex justify-between text-[#15803D]">
+                    <div className="flex justify-between text-[#34D399]">
                       <span>Discount ({appliedPromoCode})</span>
                       <span className="font-mono tabular-nums">
                         -{formatMnt(totals.discountAmount)}
                       </span>
                     </div>
                   )}
-                  <div className="flex justify-between text-[#5E5C56]">
+                  <div className="flex justify-between text-[#9D9FAA]">
                     <span>Shipping</span>
-                    <span className="font-mono tabular-nums text-[#121211]">
+                    <span className="font-mono tabular-nums text-[#FFFFFF]">
                       {totals.shippingFee === 0 ? 'Free' : formatMnt(totals.shippingFee)}
                     </span>
                   </div>
-                  <div className="pt-2 mt-1 border-t border-[#DCDAD3] flex justify-between text-base font-semibold text-[#121211]">
+                  <div className="pt-2 mt-1 border-t border-white/15 flex justify-between text-base font-semibold text-[#FFFFFF]">
                     <span>Total to Transfer</span>
-                    <span className="font-mono tabular-nums">{formatMnt(totals.total)}</span>
+                    <span className="font-mono tabular-nums text-[#FFFFFF]">
+                      {formatMnt(totals.total)}
+                    </span>
                   </div>
                 </div>
               </div>
 
               {/* Return Policy */}
-              <div className="text-xs text-[#5E5C56] leading-relaxed">
-                <p className="font-semibold text-[#121211]">
+              <div className="text-xs text-[#9D9FAA] leading-relaxed">
+                <p className="font-semibold text-[#FFFFFF]">
                   {storeConfig.siteContent.returnPolicyTitle || 'Return Policy'}
                 </p>
                 <p className="mt-1">{storeConfig.siteContent.returnPolicyBody}</p>

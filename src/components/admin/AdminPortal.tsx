@@ -9,6 +9,7 @@ import {
   Shield,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
+import { SpaceBackdrop } from '../SpaceBackdrop';
 import { AnalyticsTab } from './AnalyticsTab';
 import { OrdersTab } from './OrdersTab';
 import { CatalogTab } from './CatalogTab';
@@ -31,7 +32,7 @@ export function AdminPortal() {
 
   if (!authReady) {
     return (
-      <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-20 text-center text-sm text-[#5E5C56]">
+      <div className="y2k-space-bg min-h-[60vh] flex items-center justify-center px-4 sm:px-6 py-20 text-center text-sm text-[#9D9FAA]">
         Checking authentication status...
       </div>
     );
@@ -39,32 +40,37 @@ export function AdminPortal() {
 
   if (!user || !isAdmin) {
     return (
-      <div className="max-w-lg mx-auto px-4 py-20">
-        <div className="bg-[#FFFFFF] border border-[#DCDAD3] p-8 flex flex-col gap-5">
+      <div className="relative overflow-hidden y2k-space-bg min-h-[70vh] flex items-center justify-center px-4 py-16">
+        <SpaceBackdrop variant="dark" className="opacity-75" />
+        <div className="relative z-10 max-w-lg w-full y2k-space-panel border border-white/15 p-8 flex flex-col gap-5">
           <div>
-            <p className="text-xs font-mono text-[#5E5C56] mb-1">Vesquex Operations · RBAC Gate</p>
-            <h1 className="font-display text-3xl font-semibold text-[#121211]">Admin Portal</h1>
+            <p className="text-[11px] font-mono uppercase tracking-[0.12em] text-[#9D9FAA] mb-1">
+              Vesquex Operations · RBAC Gate
+            </p>
+            <h1 className="font-display text-3xl font-bold text-[#FFFFFF] tracking-tight">
+              Admin Portal
+            </h1>
           </div>
 
           {!user ? (
-            <div className="flex flex-col gap-2 text-sm text-[#4A4843] leading-relaxed">
+            <div className="flex flex-col gap-2 text-sm text-[#A2A4B2] leading-relaxed">
               <p>
                 Sign in with your authorized, email-verified Google account to access Vesquex
                 analytics, order verification, catalog inventory, and store configuration.
               </p>
-              <p className="text-xs font-mono text-[#5E5C56]">
+              <p className="text-xs font-mono text-[#7D7F8E]">
                 Primary admin: baasankhuu1470@gmail.com
               </p>
             </div>
           ) : (
-            <div className="p-4 bg-[#FDF2F2] border border-[#E8B4B6] text-xs text-[#B8292F] leading-relaxed">
-              <p className="font-semibold">Access Denied</p>
+            <div className="p-4 bg-[#1D0E12] border border-[#52222A] text-xs text-[#FF8A95] leading-relaxed">
+              <p className="font-semibold text-[#FF4D5E]">Access Denied</p>
               <p className="mt-1">
-                Signed in as <span className="font-mono">{user.email}</span> (
+                Signed in as <span className="font-mono text-[#FFFFFF]">{user.email}</span> (
                 {user.emailVerified ? 'email verified' : 'email unverified'}), which is not listed
                 in the Vesquex admin registry. Sign in with{' '}
-                <span className="font-mono">baasankhuu1470@gmail.com</span> or another authorized
-                admin account.
+                <span className="font-mono text-[#FFFFFF]">baasankhuu1470@gmail.com</span> or another
+                authorized admin account.
               </p>
             </div>
           )}
@@ -72,7 +78,7 @@ export function AdminPortal() {
           {authError && (
             <div
               role="alert"
-              className="p-3.5 bg-[#FDF2F2] border border-[#E8B4B6] text-xs text-[#B8292F] leading-relaxed"
+              className="p-3.5 bg-[#1D0E12] border border-[#52222A] text-xs text-[#FF8A95] leading-relaxed"
             >
               {authError}
             </div>
@@ -84,7 +90,7 @@ export function AdminPortal() {
                 <button
                   type="button"
                   onClick={() => void signInWithGoogle('baasankhuu1470@gmail.com')}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#121211] text-[#F7F6F3] text-sm font-semibold hover:bg-[#2A2A27] cursor-pointer"
+                  className="y2k-chamfer y2k-chrome-btn inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold transition-all cursor-pointer"
                 >
                   <LogIn className="w-4 h-4" />
                   <span>Sign in with baasankhuu1470@gmail.com</span>
@@ -92,7 +98,7 @@ export function AdminPortal() {
                 <button
                   type="button"
                   onClick={() => void signInWithGoogle()}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 border border-[#DCDAD3] bg-[#F7F6F3] text-xs font-medium text-[#121211] hover:border-[#121211] cursor-pointer"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 border border-white/20 bg-white/[0.04] text-xs font-medium text-[#FFFFFF] hover:border-[#FF4D5A] transition-colors cursor-pointer"
                 >
                   <span>Other Google Account</span>
                 </button>
@@ -102,7 +108,7 @@ export function AdminPortal() {
                 <button
                   type="button"
                   onClick={() => void signInWithGoogle('baasankhuu1470@gmail.com')}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#121211] text-[#F7F6F3] text-sm font-semibold hover:bg-[#2A2A27] cursor-pointer"
+                  className="y2k-chamfer y2k-chrome-btn inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold transition-all cursor-pointer"
                 >
                   <LogIn className="w-4 h-4" />
                   <span>Switch to baasankhuu1470@gmail.com</span>
@@ -110,7 +116,7 @@ export function AdminPortal() {
                 <button
                   type="button"
                   onClick={() => void signOutUser()}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 border border-[#DCDAD3] bg-[#F7F6F3] text-sm font-medium text-[#121211] hover:border-[#121211] cursor-pointer"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 border border-white/20 bg-white/[0.04] text-sm font-medium text-[#FFFFFF] hover:border-[#FF6B78] hover:text-[#FF6B78] transition-colors cursor-pointer"
                 >
                   <LogOut className="w-4 h-4" />
                   <span>Sign Out</span>
@@ -139,55 +145,66 @@ export function AdminPortal() {
   ];
 
   return (
-    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-8">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Sidebar Navigation (240px equivalent on desktop) */}
-        <aside className="lg:col-span-3 xl:col-span-2 bg-[#FFFFFF] border border-[#DCDAD3] p-4 flex flex-col gap-4">
-          <div className="pb-3 border-b border-[#EAE8E1]">
-            <p className="text-[11px] font-mono text-[#5E5C56]">Vesquex Admin</p>
-            <p className="text-xs font-semibold text-[#121211] truncate mt-0.5">{user.email}</p>
+    <div className="relative overflow-hidden y2k-space-bg min-h-[75vh]">
+      <SpaceBackdrop variant="dark" className="opacity-55" />
+      <div className="relative z-10 max-w-[1440px] mx-auto px-4 sm:px-6 py-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Sidebar Navigation */}
+          <aside className="lg:col-span-3 xl:col-span-2 y2k-space-panel border border-white/15 p-4 flex flex-col gap-4">
+            <div className="pb-3 border-b border-white/10">
+              <p className="text-[11px] font-mono uppercase tracking-[0.1em] text-[#9D9FAA]">
+                Vesquex Admin
+              </p>
+              <p className="text-xs font-semibold text-[#FFFFFF] truncate mt-0.5">{user.email}</p>
+            </div>
+
+            <nav aria-label="Admin workspace navigation" className="flex flex-row lg:flex-col gap-1 overflow-x-auto">
+              {navItems.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setSection(item.id)}
+                  className={`flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    section === item.id
+                      ? 'y2k-chrome-btn font-bold'
+                      : 'text-[#9D9FAA] hover:bg-white/[0.06] hover:text-[#FFFFFF]'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2">
+                    {item.icon}
+                    <span>{item.label}</span>
+                  </span>
+                  {item.count !== undefined && (
+                    <span
+                      className={`font-mono text-[11px] font-semibold ${
+                        section === item.id ? 'text-[#FFFFFF]' : 'text-[#FF6B78]'
+                      }`}
+                    >
+                      {item.count}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </nav>
+
+            <button
+              type="button"
+              onClick={() => void signOutUser()}
+              className="mt-auto inline-flex items-center gap-2 px-3 py-2 border-t border-white/10 text-xs text-[#9D9FAA] hover:text-[#FF6B78] transition-colors cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Sign Out</span>
+            </button>
+          </aside>
+
+          {/* Main Workspace Content */}
+          <div className="lg:col-span-9 xl:col-span-10 min-w-0">
+            {section === 'analytics' && <AnalyticsTab />}
+            {section === 'orders' && <OrdersTab />}
+            {section === 'catalog' && <CatalogTab />}
+            {section === 'settings' && <SettingsTab />}
+            {section === 'admins' && <AdminsTab />}
           </div>
-
-          <nav aria-label="Admin workspace navigation" className="flex flex-row lg:flex-col gap-1 overflow-x-auto">
-            {navItems.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setSection(item.id)}
-                className={`flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                  section === item.id
-                    ? 'bg-[#121211] text-[#F7F6F3]'
-                    : 'text-[#4A4843] hover:bg-[#EFECE6] hover:text-[#121211]'
-                }`}
-              >
-                <span className="inline-flex items-center gap-2">
-                  {item.icon}
-                  <span>{item.label}</span>
-                </span>
-                {item.count !== undefined && (
-                  <span className="font-mono text-[11px] text-[#E85D63]">{item.count}</span>
-                )}
-              </button>
-            ))}
-          </nav>
-
-          <button
-            type="button"
-            onClick={() => void signOutUser()}
-            className="mt-auto inline-flex items-center gap-2 px-3 py-2 border-t border-[#EAE8E1] text-xs text-[#5E5C56] hover:text-[#B8292F] cursor-pointer"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Sign Out</span>
-          </button>
-        </aside>
-
-        {/* Main Workspace Content */}
-        <div className="lg:col-span-9 xl:col-span-10 min-w-0">
-          {section === 'analytics' && <AnalyticsTab />}
-          {section === 'orders' && <OrdersTab />}
-          {section === 'catalog' && <CatalogTab />}
-          {section === 'settings' && <SettingsTab />}
-          {section === 'admins' && <AdminsTab />}
         </div>
       </div>
     </div>

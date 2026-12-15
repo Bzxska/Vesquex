@@ -40,41 +40,44 @@ export function AdminsTab() {
   };
 
   return (
-    <div className="flex flex-col gap-6 text-xs">
+    <div className="flex flex-col gap-6 text-xs text-[#F2F3F7]">
       <div>
-        <h2 className="font-display text-2xl font-semibold text-[#121211]">
+        <h2 className="font-display text-2xl font-bold text-[#FFFFFF]">
           Admin Access Management
         </h2>
-        <p className="text-xs text-[#5E5C56]">
+        <p className="text-xs text-[#9D9FAA]">
           Bootstrapped owners plus delegated administrators stored in `/admins/{'{uid}'}`.
         </p>
       </div>
 
       {feedback && (
-        <div className="p-3 bg-[#EFECE6] border border-[#DCDAD3] font-medium text-[#121211]">
+        <div className="p-3 bg-white/[0.06] border border-white/20 font-medium text-[#FFFFFF]">
           {feedback}
         </div>
       )}
 
       {/* Bootstrapped Admins */}
-      <section className="bg-[#FFFFFF] border border-[#DCDAD3] p-5 flex flex-col gap-2">
-        <h3 className="text-sm font-semibold text-[#121211]">Bootstrapped Owners</h3>
-        <p className="text-[#5E5C56]">
+      <section className="y2k-space-panel border border-white/15 p-5 flex flex-col gap-2">
+        <h3 className="text-sm font-semibold text-[#F2F3F7]">Bootstrapped Owners</h3>
+        <p className="text-[#9899A6]">
           Always authorized when signed in with a verified Google account.
         </p>
-        <ul className="mt-2 divide-y divide-[#EAE8E1] border border-[#EAE8E1]">
+        <ul className="mt-2 divide-y divide-[#181822] border border-[#1E1E29]">
           {BOOTSTRAPPED_ADMINS.map((addr) => (
-            <li key={addr} className="px-3 py-2.5 flex items-center justify-between font-mono">
-              <span className="text-[#121211]">{addr}</span>
-              <span className="text-[#5E5C56]">owner · bootstrapped</span>
+            <li
+              key={addr}
+              className="px-3 py-2.5 bg-[#09090D] flex items-center justify-between font-mono"
+            >
+              <span className="text-[#F2F3F7]">{addr}</span>
+              <span className="text-[#34D399]">owner · bootstrapped</span>
             </li>
           ))}
         </ul>
       </section>
 
       {/* Delegated Admins */}
-      <section className="bg-[#FFFFFF] border border-[#DCDAD3] p-5 flex flex-col gap-4">
-        <h3 className="text-sm font-semibold text-[#121211]">
+      <section className="y2k-space-panel border border-white/15 p-5 flex flex-col gap-4">
+        <h3 className="text-sm font-semibold text-[#FFFFFF]">
           Delegated Admins ({adminRecords.length})
         </h3>
 
@@ -85,7 +88,7 @@ export function AdminsTab() {
             value={uid}
             onChange={(e) => setUid(e.target.value)}
             placeholder="Firebase Auth UID"
-            className="sm:col-span-4 px-3 py-2 bg-[#F7F6F3] border border-[#DCDAD3] font-mono"
+            className="sm:col-span-4 px-3 py-2 bg-[#040407] border border-white/15 text-[#FFFFFF] placeholder:text-[#686A78] font-mono focus:outline-none focus:border-[#FFFFFF]"
           />
           <input
             type="email"
@@ -93,12 +96,12 @@ export function AdminsTab() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="admin@vesquex.mn"
-            className="sm:col-span-4 px-3 py-2 bg-[#F7F6F3] border border-[#DCDAD3]"
+            className="sm:col-span-4 px-3 py-2 bg-[#040407] border border-white/15 text-[#FFFFFF] placeholder:text-[#686A78] focus:outline-none focus:border-[#FFFFFF]"
           />
           <select
             value={role}
             onChange={(e) => setRole(e.target.value as 'admin' | 'owner')}
-            className="sm:col-span-2 px-3 py-2 bg-[#F7F6F3] border border-[#DCDAD3]"
+            className="sm:col-span-2 px-3 py-2 bg-[#040407] border border-white/15 text-[#FFFFFF] focus:outline-none focus:border-[#FFFFFF]"
           >
             <option value="admin">admin</option>
             <option value="owner">owner</option>
@@ -106,7 +109,7 @@ export function AdminsTab() {
           <button
             type="submit"
             disabled={saving}
-            className="sm:col-span-2 inline-flex items-center justify-center gap-1 px-3 py-2 bg-[#121211] text-[#F7F6F3] font-semibold cursor-pointer"
+            className="y2k-chamfer y2k-chrome-btn sm:col-span-2 inline-flex items-center justify-center gap-1 px-3 py-2 font-bold cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Grant</span>
@@ -114,14 +117,17 @@ export function AdminsTab() {
         </form>
 
         {adminRecords.length === 0 ? (
-          <p className="text-[#5E5C56] py-3">No delegated admins configured yet.</p>
+          <p className="text-[#9899A6] py-3">No delegated admins configured yet.</p>
         ) : (
-          <div className="divide-y divide-[#EAE8E1] border border-[#EAE8E1]">
+          <div className="divide-y divide-[#181822] border border-[#1E1E29]">
             {adminRecords.map((rec) => (
-              <div key={rec.uid} className="px-3 py-2.5 flex items-center justify-between gap-2">
+              <div
+                key={rec.uid}
+                className="px-3 py-2.5 bg-[#09090D] flex items-center justify-between gap-2"
+              >
                 <div>
-                  <p className="font-semibold text-[#121211]">{rec.email}</p>
-                  <p className="font-mono text-[11px] text-[#5E5C56]">
+                  <p className="font-semibold text-[#F2F3F7]">{rec.email}</p>
+                  <p className="font-mono text-[11px] text-[#9899A6]">
                     UID: {rec.uid} · role: {rec.role}
                   </p>
                 </div>
@@ -129,7 +135,7 @@ export function AdminsTab() {
                   type="button"
                   disabled={rec.uid === user?.uid}
                   onClick={() => void handleRemove(rec.uid)}
-                  className="p-1.5 text-[#B8292F] hover:bg-[#FDF2F2] disabled:opacity-30 cursor-pointer"
+                  className="p-1.5 text-[#FF4D5E] hover:bg-[#1D0E12] disabled:opacity-30 cursor-pointer"
                   aria-label={`Remove admin ${rec.email}`}
                 >
                   <Trash2 className="w-4 h-4" />

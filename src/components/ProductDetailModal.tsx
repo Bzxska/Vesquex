@@ -94,7 +94,7 @@ export function ProductDetailModal() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#121211]/60 backdrop-blur-[2px] p-0 sm:p-6 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#040406]/80 backdrop-blur-sm p-0 sm:p-6 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="pdp-title"
@@ -102,20 +102,20 @@ export function ProductDetailModal() {
         if (e.target === e.currentTarget) setSelectedProduct(null);
       }}
     >
-      <div className="relative bg-[#F7F6F3] border border-[#DCDAD3] w-full max-w-[1040px] max-h-[100dvh] sm:max-h-[90vh] overflow-y-auto">
+      <div className="relative y2k-space-panel border border-white/15 w-full max-w-[1060px] max-h-[100dvh] sm:max-h-[90vh] overflow-y-auto">
         <button
           type="button"
           onClick={() => setSelectedProduct(null)}
           aria-label="Close product details"
-          className="absolute top-4 right-4 z-20 p-2 bg-[#F7F6F3] border border-[#DCDAD3] text-[#121211] hover:bg-[#EAE8E1] cursor-pointer"
+          className="absolute top-4 right-4 z-20 p-2 bg-[#040407] border border-white/20 text-[#F5F6FA] hover:border-[#FFFFFF] hover:text-[#FFFFFF] transition-colors cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>
 
         <div className="grid grid-cols-1 lg:grid-cols-12">
           {/* Left: Gallery */}
-          <div className="lg:col-span-7 bg-[#EAE8E1] border-b lg:border-b-0 lg:border-r border-[#DCDAD3] p-4 sm:p-6 flex flex-col gap-4">
-            <div className="aspect-[4/3] w-full overflow-hidden bg-[#E5E3DC] border border-[#DCDAD3]">
+          <div className="lg:col-span-7 bg-[#06060A] border-b lg:border-b-0 lg:border-r border-white/10 p-4 sm:p-6 flex flex-col gap-4">
+            <div className="aspect-[4/3] w-full overflow-hidden bg-[#09090E] border border-white/15">
               <GarmentVisual
                 imageUrl={gallery[activeImageIdx]}
                 name={selectedProduct.name}
@@ -134,10 +134,10 @@ export function ProductDetailModal() {
                     type="button"
                     onClick={() => setActiveImageIdx(idx)}
                     aria-label={`View image ${idx + 1}`}
-                    className={`w-20 aspect-[4/3] overflow-hidden border shrink-0 cursor-pointer ${
+                    className={`w-20 aspect-[4/3] overflow-hidden border shrink-0 cursor-pointer transition-all ${
                       activeImageIdx === idx
-                        ? 'border-[#121211]'
-                        : 'border-[#DCDAD3] opacity-70 hover:opacity-100'
+                        ? 'border-[#FF4D5A]'
+                        : 'border-white/15 opacity-60 hover:opacity-100'
                     }`}
                   >
                     <img
@@ -155,45 +155,45 @@ export function ProductDetailModal() {
           {/* Right: Contiguous Purchase Module */}
           <div className="lg:col-span-5 p-6 sm:p-8 flex flex-col gap-5">
             <div>
-              <div className="flex items-center gap-2 text-xs text-[#5E5C56]">
+              <div className="flex items-center gap-2 text-xs text-[#9D9FAA]">
                 <span>{selectedProduct.category}</span>
                 <span aria-hidden="true">·</span>
                 <span className="font-mono">{selectedProduct.sku}</span>
                 {selectedProduct.dropTag && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className="text-[#B8292F] font-medium">{selectedProduct.dropTag}</span>
+                    <span className="text-[#FF6B74] font-mono font-semibold">{selectedProduct.dropTag}</span>
                   </>
                 )}
               </div>
 
               <h2
                 id="pdp-title"
-                className="mt-2 font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#121211]"
+                className="mt-2 font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#FFFFFF]"
               >
                 {selectedProduct.name}
               </h2>
 
-              <p className="mt-2 font-mono text-xl font-medium text-[#121211] tabular-nums">
+              <p className="mt-2 font-mono text-xl font-semibold text-[#FFFFFF] tabular-nums">
                 {formatMnt(selectedProduct.price)}
               </p>
             </div>
 
-            <p className="text-sm text-[#4A4843] leading-relaxed">
+            <p className="text-sm text-[#C8CAD6] leading-relaxed">
               {selectedProduct.description}
             </p>
 
-            <div className="py-3 border-y border-[#DCDAD3] flex flex-col gap-2 text-xs">
+            <div className="py-3 border-y border-white/10 flex flex-col gap-2 text-xs">
               <div className="flex items-start justify-between gap-4">
-                <span className="text-[#5E5C56] whitespace-nowrap shrink-0">Fabric Spec</span>
-                <span className="text-[#121211] font-medium text-right">
+                <span className="text-[#9D9FAA] whitespace-nowrap shrink-0">Fabric Spec</span>
+                <span className="text-[#FFFFFF] font-medium text-right">
                   {selectedProduct.fabricSpec}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-4">
-                <span className="text-[#5E5C56] whitespace-nowrap shrink-0">Archive Motif</span>
-                <span className="inline-flex items-center gap-1.5 text-[#121211] font-mono capitalize">
-                  <MotifGlyph motifType={selectedProduct.motifType} className="w-3.5 h-3.5" />
+                <span className="text-[#9D9FAA] whitespace-nowrap shrink-0">Archive Motif</span>
+                <span className="inline-flex items-center gap-1.5 text-[#FFFFFF] font-mono capitalize">
+                  <MotifGlyph motifType={selectedProduct.motifType} className="w-3.5 h-3.5 text-[#FFFFFF]" />
                   {selectedProduct.motifType}
                 </span>
               </div>
@@ -202,10 +202,10 @@ export function ProductDetailModal() {
             {/* Size Selector */}
             <div>
               <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-semibold text-[#121211]">
+                <span className="text-xs font-semibold text-[#FFFFFF]">
                   Select Size
                   {selectedSize && (
-                    <span className="ml-2 font-normal text-[#5E5C56]">
+                    <span className="ml-2 font-normal text-[#9D9FAA]">
                       ({sizeStock > 0 ? `${sizeStock} in stock` : 'Out of stock'})
                     </span>
                   )}
@@ -213,7 +213,7 @@ export function ProductDetailModal() {
                 <button
                   type="button"
                   onClick={() => openSizingForProduct(selectedProduct.id)}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-[#B8292F] hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-[#FF6B74] hover:text-[#FFFFFF] hover:underline cursor-pointer"
                 >
                   <Ruler className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Calculate My Size</span>
@@ -235,12 +235,12 @@ export function ProductDetailModal() {
                         setQuantity(1);
                         setFeedback(null);
                       }}
-                      className={`py-2.5 text-xs font-mono font-medium border transition-colors ${
+                      className={`py-2.5 text-xs font-mono font-semibold border transition-colors ${
                         isOos
-                          ? 'border-[#E2E0D8] bg-[#EFECE6] text-[#9E9B92] line-through cursor-not-allowed'
+                          ? 'border-white/10 bg-[#06060A] text-[#555766] line-through cursor-not-allowed'
                           : active
-                            ? 'border-[#121211] bg-[#121211] text-[#F7F6F3] cursor-pointer'
-                            : 'border-[#DCDAD3] bg-[#FFFFFF] text-[#121211] hover:border-[#121211] cursor-pointer'
+                            ? 'y2k-chrome-btn border-[#FFFFFF] cursor-pointer'
+                            : 'border-white/15 bg-[#06060A] text-[#F5F6FA] hover:border-[#FF4D5A] cursor-pointer'
                       }`}
                     >
                       {sz}
@@ -252,23 +252,25 @@ export function ProductDetailModal() {
 
             {/* Quantity Stepper + Add to Bag */}
             <div className="flex items-center gap-3 pt-1">
-              <div className="inline-flex items-center border border-[#DCDAD3] bg-[#FFFFFF]">
+              <div className="inline-flex items-center border border-[#232330] bg-[#070709]">
                 <button
                   type="button"
                   aria-label="Decrease quantity"
                   disabled={quantity <= 1}
                   onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                  className="p-3 text-[#121211] hover:bg-[#EFECE6] disabled:opacity-40 cursor-pointer"
+                  className="p-3 text-[#F2F3F7] hover:bg-[#161620] disabled:opacity-40 cursor-pointer"
                 >
                   <Minus className="w-3.5 h-3.5" />
                 </button>
-                <span className="w-10 text-center font-mono text-sm tabular-nums">{quantity}</span>
+                <span className="w-10 text-center font-mono text-sm tabular-nums text-[#F2F3F7]">
+                  {quantity}
+                </span>
                 <button
                   type="button"
                   aria-label="Increase quantity"
                   disabled={quantity >= Math.max(1, remainingAddable)}
                   onClick={() => setQuantity((q) => Math.min(Math.max(1, remainingAddable), q + 1))}
-                  className="p-3 text-[#121211] hover:bg-[#EFECE6] disabled:opacity-40 cursor-pointer"
+                  className="p-3 text-[#F2F3F7] hover:bg-[#161620] disabled:opacity-40 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </button>
@@ -278,7 +280,7 @@ export function ProductDetailModal() {
                 type="button"
                 disabled={sizeStock <= 0 || remainingAddable <= 0}
                 onClick={handleAdd}
-                className="flex-1 py-3 px-5 bg-[#121211] text-[#F7F6F3] text-sm font-semibold hover:bg-[#2A2A27] disabled:bg-[#A6A39B] disabled:cursor-not-allowed transition-colors cursor-pointer"
+                className="y2k-chamfer y2k-chrome-btn flex-1 py-3 px-5 text-sm font-bold disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
               >
                 {sizeStock <= 0
                   ? 'Sold Out'
@@ -289,27 +291,27 @@ export function ProductDetailModal() {
             </div>
 
             {feedback && (
-              <p className="text-xs text-[#B8292F] font-medium" role="alert">
+              <p className="text-xs text-[#FF6B78] font-medium" role="alert">
                 {feedback}
               </p>
             )}
 
             {/* Toggleable Measurement Spec Table */}
-            <div className="pt-2 border-t border-[#DCDAD3]">
+            <div className="pt-2 border-t border-white/10">
               <button
                 type="button"
                 onClick={() => setShowChart((v) => !v)}
                 aria-expanded={showChart}
-                className="w-full flex items-center justify-between text-xs font-medium text-[#4A4843] hover:text-[#121211] cursor-pointer py-1"
+                className="w-full flex items-center justify-between text-xs font-medium text-[#9D9FAA] hover:text-[#FFFFFF] cursor-pointer py-1"
               >
                 <span>Garment Measurements ({chartMode})</span>
-                <span>{showChart ? 'Hide' : 'Show'}</span>
+                <span className="font-mono text-[#FFFFFF]">{showChart ? 'Hide' : 'Show'}</span>
               </button>
 
               {showChart && (
                 <div className="mt-2 overflow-x-auto">
                   {chartMode === 'accessories' ? (
-                    <p className="text-xs text-[#5E5C56] leading-relaxed">
+                    <p className="text-xs text-[#9899A6] leading-relaxed">
                       {selectedProduct.customSizeChart?.accessorySizeLabel ||
                         storeConfig.sizeCharts.accessorySizeLabel}{' '}
                       —{' '}
@@ -317,9 +319,9 @@ export function ProductDetailModal() {
                         storeConfig.sizeCharts.accessoryRange}
                     </p>
                   ) : chartMode === 'bottoms' ? (
-                    <table className="w-full text-[11px] font-mono tabular-nums border-collapse">
+                    <table className="w-full text-[11px] font-mono tabular-nums border-collapse text-[#C8C9D4]">
                       <thead>
-                        <tr className="border-b border-[#DCDAD3] text-[#5E5C56] text-left">
+                        <tr className="border-b border-[#232330] text-[#9899A6] text-left">
                           <th className="py-1.5 pr-2">Size</th>
                           <th className="py-1.5 pr-2">Waist</th>
                           <th className="py-1.5 pr-2">Length</th>
@@ -328,8 +330,8 @@ export function ProductDetailModal() {
                       </thead>
                       <tbody>
                         {bottomRows.map((r) => (
-                          <tr key={r.size} className="border-b border-[#EAE8E1]">
-                            <td className="py-1.5 pr-2 font-semibold">{r.size}</td>
+                          <tr key={r.size} className="border-b border-[#1A1A24]">
+                            <td className="py-1.5 pr-2 font-semibold text-[#F2F3F7]">{r.size}</td>
                             <td className="py-1.5 pr-2">{r.waistCm} cm</td>
                             <td className="py-1.5 pr-2">{r.lengthCm} cm</td>
                             <td className="py-1.5">{r.thighCm} cm</td>
@@ -338,9 +340,9 @@ export function ProductDetailModal() {
                       </tbody>
                     </table>
                   ) : (
-                    <table className="w-full text-[11px] font-mono tabular-nums border-collapse">
+                    <table className="w-full text-[11px] font-mono tabular-nums border-collapse text-[#C8C9D4]">
                       <thead>
-                        <tr className="border-b border-[#DCDAD3] text-[#5E5C56] text-left">
+                        <tr className="border-b border-[#232330] text-[#9899A6] text-left">
                           <th className="py-1.5 pr-2">Size</th>
                           <th className="py-1.5 pr-2">Chest</th>
                           <th className="py-1.5 pr-2">Shoulder</th>
@@ -350,8 +352,8 @@ export function ProductDetailModal() {
                       </thead>
                       <tbody>
                         {topRows.map((r) => (
-                          <tr key={r.size} className="border-b border-[#EAE8E1]">
-                            <td className="py-1.5 pr-2 font-semibold">{r.size}</td>
+                          <tr key={r.size} className="border-b border-[#1A1A24]">
+                            <td className="py-1.5 pr-2 font-semibold text-[#F2F3F7]">{r.size}</td>
                             <td className="py-1.5 pr-2">{r.chestCm}</td>
                             <td className="py-1.5 pr-2">{r.shoulderCm}</td>
                             <td className="py-1.5 pr-2">{r.lengthCm}</td>

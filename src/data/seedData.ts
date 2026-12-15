@@ -5,7 +5,7 @@ export const BOOTSTRAPPED_ADMINS: string[] = [
   'baasankhuu1470@gmail.com',
 ];
 
-export const HERO_EDITORIAL_IMAGE = '/src/assets/images/hero_vesquex_editorial_1797266628470.jpg';
+export const HERO_EDITORIAL_IMAGE = '/src/assets/images/hero_y2k_obsidian_editorial_1797304418218.jpg';
 
 const DEFAULT_DROP_ISO = new Date(Date.now() + 72 * 60 * 60 * 1000).toISOString();
 
@@ -99,8 +99,8 @@ export const SEED_PRODUCTS: Product[] = [
     featured: true,
     displayOrder: 1,
     dropTag: 'Capsule 04',
-    imageUrl: '/src/assets/images/product_obsidian_hoodie_1797266628662.jpg',
-    galleryUrls: ['/src/assets/images/hero_vesquex_editorial_1797266628470.jpg'],
+    imageUrl: '/src/assets/images/y2k_obsidian_hoodie_dark_1797304419221.jpg',
+    galleryUrls: ['/src/assets/images/hero_y2k_obsidian_editorial_1797304418218.jpg'],
   },
   {
     id: 'vsq-steppe-3l-shell-jacket',
@@ -120,7 +120,7 @@ export const SEED_PRODUCTS: Product[] = [
     featured: true,
     displayOrder: 2,
     dropTag: 'Limited Run',
-    imageUrl: '/src/assets/images/product_steppe_shell_jacket_1797266628710.jpg',
+    imageUrl: '/src/assets/images/y2k_steppe_shell_dark_1797304419450.jpg',
     galleryUrls: [],
   },
   {
@@ -141,8 +141,8 @@ export const SEED_PRODUCTS: Product[] = [
     featured: true,
     displayOrder: 3,
     dropTag: 'Capsule 04',
-    imageUrl: '/src/assets/images/product_basalt_cargo_1797266630623.jpg',
-    galleryUrls: ['/src/assets/images/hero_vesquex_editorial_1797266628470.jpg'],
+    imageUrl: '/src/assets/images/y2k_basalt_cargo_dark_1797304421917.jpg',
+    galleryUrls: ['/src/assets/images/hero_y2k_obsidian_editorial_1797304418218.jpg'],
   },
   {
     id: 'vsq-monolith-310-tee',
@@ -162,7 +162,7 @@ export const SEED_PRODUCTS: Product[] = [
     featured: false,
     displayOrder: 4,
     dropTag: 'Core Archive',
-    imageUrl: '/src/assets/images/product_monolith_tee_1797266630268.jpg',
+    imageUrl: '/src/assets/images/y2k_chrome_tee_dark_1797304421211.jpg',
     galleryUrls: [],
   },
   {
@@ -183,7 +183,7 @@ export const SEED_PRODUCTS: Product[] = [
     featured: false,
     displayOrder: 5,
     dropTag: 'Core Archive',
-    imageUrl: '/src/assets/images/product_nomad_cap_1797266631893.jpg',
+    imageUrl: '/src/assets/images/y2k_nomad_headwear_dark_1797304421866.jpg',
     galleryUrls: [],
   },
   {

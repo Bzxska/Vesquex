@@ -41,19 +41,19 @@ export class ErrorBoundary extends React.Component<
       }
 
       return (
-        <div className="min-h-screen bg-[#F7F6F3] text-[#121211] flex items-center justify-center p-6">
-          <div className="max-w-md w-full bg-[#FFFFFF] border border-[#DCDAD3] p-6 flex flex-col gap-4">
-            <p className="font-mono text-[11px] uppercase tracking-widest text-[#B8292F]">
+        <div className="min-h-screen y2k-space-bg text-[#F5F6FA] flex items-center justify-center p-6">
+          <div className="max-w-md w-full y2k-space-panel border border-white/15 p-6 flex flex-col gap-4">
+            <p className="font-mono text-[11px] uppercase tracking-widest text-[#FF6B78]">
               Vesquex Recovery
             </p>
-            <h1 className="font-display text-2xl font-semibold">Unable to display this view</h1>
-            <p className="text-xs text-[#5E5C56] leading-relaxed break-words">
+            <h1 className="font-display text-2xl font-bold text-white">Unable to display this view</h1>
+            <p className="text-xs text-[#9D9FAA] leading-relaxed break-words">
               {friendlyMessage}
             </p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="self-start px-4 py-2 bg-[#121211] text-[#F7F6F3] text-xs font-semibold hover:bg-[#2A2A27] cursor-pointer"
+              className="self-start px-4 py-2 y2k-chrome-btn text-xs font-bold cursor-pointer"
             >
               Reload Page
             </button>

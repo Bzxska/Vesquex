@@ -234,10 +234,10 @@ export function CatalogTab() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-display text-2xl font-semibold text-[#121211]">
+          <h2 className="font-display text-2xl font-bold text-[#FFFFFF]">
             Catalog & Inventory
           </h2>
-          <p className="text-xs text-[#5E5C56]">
+          <p className="text-xs text-[#9D9FAA]">
             {usingSeedFallback
               ? 'Displaying bundled seed products until Firestore catalog is seeded or saved.'
               : `${products.length} products synced live with Vesquex Firestore.`}
@@ -248,7 +248,7 @@ export function CatalogTab() {
             type="button"
             disabled={saving}
             onClick={() => void handleSeedCatalog()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-[#DCDAD3] bg-[#FFFFFF] text-xs font-medium text-[#121211] hover:border-[#121211] cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-white/20 bg-white/[0.04] text-xs font-medium text-[#FFFFFF] hover:border-[#FFFFFF] transition-colors cursor-pointer"
           >
             <Database className="w-3.5 h-3.5" />
             <span>Seed Default Catalog</span>
@@ -256,7 +256,7 @@ export function CatalogTab() {
           <button
             type="button"
             onClick={() => openEditor(null)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#121211] text-[#F7F6F3] text-xs font-semibold hover:bg-[#2A2A27] cursor-pointer"
+            className="y2k-chamfer y2k-chrome-btn inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold transition-all cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>New Product</span>
@@ -265,16 +265,16 @@ export function CatalogTab() {
       </div>
 
       {feedback && (
-        <div className="p-3 bg-[#EFECE6] border border-[#DCDAD3] text-xs font-medium text-[#121211]">
+        <div className="p-3 bg-white/[0.06] border border-white/20 text-xs font-medium text-[#FFFFFF]">
           {feedback}
         </div>
       )}
 
       {/* Product Table */}
-      <div className="bg-[#FFFFFF] border border-[#DCDAD3] overflow-x-auto">
+      <div className="y2k-space-panel border border-white/15 overflow-x-auto">
         <table className="w-full text-left border-collapse text-xs">
           <thead>
-            <tr className="border-b border-[#DCDAD3] bg-[#F7F6F3] text-[#5E5C56]">
+            <tr className="border-b border-[#232330] bg-[#09090D] text-[#6B6C7A]">
               <th className="py-2.5 px-3">Order</th>
               <th className="py-2.5 px-3">Product</th>
               <th className="py-2.5 px-3">Category</th>
@@ -284,16 +284,16 @@ export function CatalogTab() {
               <th className="py-2.5 px-4 text-right">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#EAE8E1]">
+          <tbody className="divide-y divide-[#181822]">
             {products.map((p, idx) => (
-              <tr key={p.id} className="hover:bg-[#F7F6F3]">
-                <td className="py-2.5 px-3">
+              <tr key={p.id} className="hover:bg-[#13131B] transition-colors">
+                <td className="py-2.5 px-3 text-[#9899A6]">
                   <div className="inline-flex items-center gap-1">
                     <button
                       type="button"
                       aria-label={`Move ${p.name} up`}
                       onClick={() => void handleReorderProduct(idx, -1)}
-                      className="p-1 hover:bg-[#EAE8E1] cursor-pointer"
+                      className="p-1 hover:bg-[#1C1C26] hover:text-[#F2F3F7] cursor-pointer"
                     >
                       <ArrowUp className="w-3 h-3" />
                     </button>
@@ -302,7 +302,7 @@ export function CatalogTab() {
                       type="button"
                       aria-label={`Move ${p.name} down`}
                       onClick={() => void handleReorderProduct(idx, 1)}
-                      className="p-1 hover:bg-[#EAE8E1] cursor-pointer"
+                      className="p-1 hover:bg-[#1C1C26] hover:text-[#F2F3F7] cursor-pointer"
                     >
                       <ArrowDown className="w-3 h-3" />
                     </button>
@@ -310,7 +310,7 @@ export function CatalogTab() {
                 </td>
                 <td className="py-2.5 px-3">
                   <div className="flex items-center gap-3">
-                    <div className="w-12 aspect-[4/3] bg-[#EAE8E1] border border-[#DCDAD3] overflow-hidden shrink-0">
+                    <div className="w-12 aspect-[4/3] bg-[#09090D] border border-[#232330] overflow-hidden shrink-0">
                       <GarmentVisual
                         imageUrl={p.imageUrl}
                         name={p.name}
@@ -320,16 +320,18 @@ export function CatalogTab() {
                       />
                     </div>
                     <div>
-                      <div className="font-semibold text-[#121211]">{p.name}</div>
-                      <div className="font-mono text-[11px] text-[#5E5C56]">{p.sku}</div>
+                      <div className="font-semibold text-[#F2F3F7]">{p.name}</div>
+                      <div className="font-mono text-[11px] text-[#6B6C7A]">{p.sku}</div>
                     </div>
                   </div>
                 </td>
-                <td className="py-2.5 px-3">{p.category}</td>
-                <td className="py-2.5 px-3 font-mono text-right tabular-nums">
+                <td className="py-2.5 px-3 text-[#9899A6]">{p.category}</td>
+                <td className="py-2.5 px-3 font-mono text-right text-[#F2F3F7] tabular-nums">
                   {formatMnt(p.price)}
                 </td>
-                <td className="py-2.5 px-3 font-mono text-right tabular-nums">{p.stock}</td>
+                <td className="py-2.5 px-3 font-mono text-right text-[#F2F3F7] tabular-nums">
+                  {p.stock}
+                </td>
                 <td className="py-2.5 px-3">
                   <div className="flex items-center gap-2">
                     <button
@@ -337,8 +339,8 @@ export function CatalogTab() {
                       onClick={() => void handleQuickToggle(p, 'active')}
                       className={`px-2 py-0.5 text-[11px] font-mono border cursor-pointer ${
                         p.active
-                          ? 'border-[#15803D] text-[#15803D]'
-                          : 'border-[#DCDAD3] text-[#727069]'
+                          ? 'border-[#1F4A33] bg-[#0E1A14] text-[#34D399]'
+                          : 'border-[#232330] text-[#6B6C7A]'
                       }`}
                     >
                       {p.active ? 'Active' : 'Hidden'}
@@ -348,8 +350,8 @@ export function CatalogTab() {
                       onClick={() => void handleQuickToggle(p, 'featured')}
                       className={`px-2 py-0.5 text-[11px] font-mono border cursor-pointer ${
                         p.featured
-                          ? 'border-[#121211] bg-[#121211] text-[#F7F6F3]'
-                          : 'border-[#DCDAD3] text-[#727069]'
+                          ? 'y2k-chrome-btn border-[#FF4D5A] font-semibold'
+                          : 'border-white/15 text-[#7D7F8E]'
                       }`}
                     >
                       Featured
@@ -361,7 +363,7 @@ export function CatalogTab() {
                     <button
                       type="button"
                       onClick={() => openEditor(p)}
-                      className="px-2.5 py-1 border border-[#DCDAD3] hover:border-[#121211] cursor-pointer"
+                      className="px-2.5 py-1 border border-white/20 bg-white/[0.04] text-[#FFFFFF] hover:border-[#FFFFFF] cursor-pointer"
                     >
                       Edit
                     </button>
@@ -369,7 +371,7 @@ export function CatalogTab() {
                       type="button"
                       onClick={() => void handleDeleteProduct(p)}
                       aria-label={`Delete ${p.name}`}
-                      className="p-1 text-[#B8292F] hover:bg-[#FDF2F2] cursor-pointer"
+                      className="p-1 text-[#FF6B78] hover:bg-[#1D0E12] cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -382,9 +384,9 @@ export function CatalogTab() {
       </div>
 
       {/* Category CRUD */}
-      <div className="bg-[#FFFFFF] border border-[#DCDAD3] p-5 flex flex-col gap-4">
+      <div className="y2k-space-panel border border-white/15 p-5 flex flex-col gap-4">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-[#121211]">
+          <h3 className="text-sm font-semibold text-[#FFFFFF]">
             Store Categories ({storeConfig.categories.length}/20)
           </h3>
         </div>
@@ -394,42 +396,42 @@ export function CatalogTab() {
             value={newCatLabel}
             onChange={(e) => setNewCatLabel(e.target.value)}
             placeholder="New category name (e.g. Knitwear)"
-            className="flex-1 px-3 py-2 bg-[#F7F6F3] border border-[#DCDAD3] text-xs"
+            className="flex-1 px-3 py-2 bg-[#040407] border border-white/15 text-xs text-[#FFFFFF] placeholder:text-[#686A78] focus:outline-none focus:border-[#FFFFFF]"
           />
           <button
             type="button"
             onClick={() => void handleAddCategory()}
-            className="px-4 py-2 bg-[#121211] text-[#F7F6F3] text-xs font-semibold cursor-pointer"
+            className="y2k-chamfer y2k-chrome-btn px-4 py-2 text-xs font-bold cursor-pointer"
           >
             Add
           </button>
         </div>
-        <div className="flex flex-col divide-y divide-[#EAE8E1] border border-[#EAE8E1]">
+        <div className="flex flex-col divide-y divide-[#181822] border border-[#1E1E29]">
           {storeConfig.categories.map((cat, idx) => (
-            <div key={cat.id} className="px-3 py-2 flex items-center justify-between text-xs">
+            <div key={cat.id} className="px-3 py-2 flex items-center justify-between text-xs bg-[#09090D]">
               <span>
-                <strong>{cat.label}</strong>{' '}
-                <span className="font-mono text-[#727069]">({cat.id})</span>
+                <strong className="text-[#F2F3F7]">{cat.label}</strong>{' '}
+                <span className="font-mono text-[#6B6C7A]">({cat.id})</span>
               </span>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1 text-[#9899A6]">
                 <button
                   type="button"
                   onClick={() => void handleMoveCategory(idx, -1)}
-                  className="p-1 hover:bg-[#EFECE6] cursor-pointer"
+                  className="p-1 hover:bg-[#1C1C26] hover:text-[#F2F3F7] cursor-pointer"
                 >
                   <ArrowUp className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleMoveCategory(idx, 1)}
-                  className="p-1 hover:bg-[#EFECE6] cursor-pointer"
+                  className="p-1 hover:bg-[#1C1C26] hover:text-[#F2F3F7] cursor-pointer"
                 >
                   <ArrowDown className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleRemoveCategory(cat.id)}
-                  className="p-1 text-[#B8292F] hover:bg-[#FDF2F2] cursor-pointer"
+                  className="p-1 text-[#FF4D5E] hover:bg-[#1D0E12] cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -442,23 +444,23 @@ export function CatalogTab() {
       {/* Product Editor Modal */}
       {editing && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#121211]/60 p-0 sm:p-6 overflow-y-auto"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#070709]/85 backdrop-blur-sm p-0 sm:p-6 overflow-y-auto"
           role="dialog"
           aria-modal="true"
           aria-label="Edit product"
         >
           <form
             onSubmit={handleSaveProduct}
-            className="bg-[#F7F6F3] border border-[#DCDAD3] w-full max-w-3xl max-h-[92vh] overflow-y-auto p-6 flex flex-col gap-4 text-xs"
+            className="bg-[#0E0E14] border border-[#232330] w-full max-w-3xl max-h-[92vh] overflow-y-auto p-6 flex flex-col gap-4 text-xs text-[#F2F3F7]"
           >
-            <div className="flex items-center justify-between pb-3 border-b border-[#DCDAD3]">
-              <h3 className="font-display text-xl font-semibold text-[#121211]">
+            <div className="flex items-center justify-between pb-3 border-b border-[#1E1E29]">
+              <h3 className="font-display text-xl font-bold text-[#F2F3F7]">
                 {editing.id ? `Edit ${editing.name}` : 'Create Product'}
               </h3>
               <button
                 type="button"
                 onClick={() => setEditing(null)}
-                className="p-1.5 hover:bg-[#EAE8E1] cursor-pointer"
+                className="p-1.5 text-[#9899A6] hover:bg-[#1C1C26] hover:text-[#F2F3F7] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -466,31 +468,31 @@ export function CatalogTab() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="flex flex-col gap-1">
-                <span className="font-semibold">Name *</span>
+                <span className="font-semibold text-[#9899A6]">Name *</span>
                 <input
                   type="text"
                   required
                   value={editing.name}
                   onChange={(e) => setEditing({ ...editing, name: e.target.value })}
-                  className="px-3 py-2 bg-[#FFFFFF] border border-[#DCDAD3]"
+                  className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
                 />
               </label>
               <label className="flex flex-col gap-1">
-                <span className="font-semibold">SKU (A-Z0-9_-) *</span>
+                <span className="font-semibold text-[#9899A6]">SKU (A-Z0-9_-) *</span>
                 <input
                   type="text"
                   required
                   value={editing.sku}
                   onChange={(e) => setEditing({ ...editing, sku: e.target.value.toUpperCase() })}
-                  className="px-3 py-2 bg-[#FFFFFF] border border-[#DCDAD3] font-mono"
+                  className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#FFFFFF]"
                 />
               </label>
               <label className="flex flex-col gap-1">
-                <span className="font-semibold">Category *</span>
+                <span className="font-semibold text-[#9899A6]">Category *</span>
                 <select
                   value={editing.category}
                   onChange={(e) => setEditing({ ...editing, category: e.target.value })}
-                  className="px-3 py-2 bg-[#FFFFFF] border border-[#DCDAD3]"
+                  className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
                 >
                   {storeConfig.categories.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -500,7 +502,7 @@ export function CatalogTab() {
                 </select>
               </label>
               <label className="flex flex-col gap-1">
-                <span className="font-semibold">Price (MNT) *</span>
+                <span className="font-semibold text-[#9899A6]">Price (MNT) *</span>
                 <input
                   type="number"
                   min={0}
@@ -508,17 +510,17 @@ export function CatalogTab() {
                   required
                   value={editing.price}
                   onChange={(e) => setEditing({ ...editing, price: Number(e.target.value) })}
-                  className="px-3 py-2 bg-[#FFFFFF] border border-[#DCDAD3] font-mono"
+                  className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#FFFFFF]"
                 />
               </label>
               <label className="flex flex-col gap-1">
-                <span className="font-semibold">Garment Type</span>
+                <span className="font-semibold text-[#9899A6]">Garment Type</span>
                 <select
                   value={editing.garmentType}
                   onChange={(e) =>
                     setEditing({ ...editing, garmentType: e.target.value as GarmentType })
                   }
-                  className="px-3 py-2 bg-[#FFFFFF] border border-[#DCDAD3]"
+                  className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
                 >
                   {GARMENTS.map((g) => (
                     <option key={g} value={g}>
@@ -528,13 +530,13 @@ export function CatalogTab() {
                 </select>
               </label>
               <label className="flex flex-col gap-1">
-                <span className="font-semibold">Motif Type</span>
+                <span className="font-semibold text-[#9899A6]">Motif Type</span>
                 <select
                   value={editing.motifType}
                   onChange={(e) =>
                     setEditing({ ...editing, motifType: e.target.value as MotifType })
                   }
-                  className="px-3 py-2 bg-[#FFFFFF] border border-[#DCDAD3]"
+                  className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
                 >
                   {MOTIFS.map((m) => (
                     <option key={m} value={m}>
@@ -544,54 +546,54 @@ export function CatalogTab() {
                 </select>
               </label>
               <label className="flex flex-col gap-1">
-                <span className="font-semibold">Fabric Spec *</span>
+                <span className="font-semibold text-[#9899A6]">Fabric Spec *</span>
                 <input
                   type="text"
                   required
                   value={editing.fabricSpec}
                   onChange={(e) => setEditing({ ...editing, fabricSpec: e.target.value })}
-                  className="px-3 py-2 bg-[#FFFFFF] border border-[#DCDAD3]"
+                  className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
                 />
               </label>
               <label className="flex flex-col gap-1">
-                <span className="font-semibold">Drop Tag (Optional)</span>
+                <span className="font-semibold text-[#9899A6]">Drop Tag (Optional)</span>
                 <input
                   type="text"
                   maxLength={40}
                   value={editing.dropTag || ''}
                   onChange={(e) => setEditing({ ...editing, dropTag: e.target.value })}
-                  className="px-3 py-2 bg-[#FFFFFF] border border-[#DCDAD3]"
+                  className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
                 />
               </label>
             </div>
 
             <label className="flex flex-col gap-1">
-              <span className="font-semibold">Description *</span>
+              <span className="font-semibold text-[#9899A6]">Description *</span>
               <textarea
                 rows={3}
                 required
                 maxLength={600}
                 value={editing.description}
                 onChange={(e) => setEditing({ ...editing, description: e.target.value })}
-                className="px-3 py-2 bg-[#FFFFFF] border border-[#DCDAD3]"
+                className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
               />
             </label>
 
             {/* Sizes & Per-Size Stock */}
-            <div className="p-4 bg-[#FFFFFF] border border-[#DCDAD3] flex flex-col gap-3">
+            <div className="p-4 bg-[#09090D] border border-[#232330] flex flex-col gap-3">
               <label className="flex flex-col gap-1">
-                <span className="font-semibold">Sizes (comma-separated, max 10)</span>
+                <span className="font-semibold text-[#F2F3F7]">Sizes (comma-separated, max 10)</span>
                 <input
                   type="text"
                   value={sizesInput}
                   onChange={(e) => handleSizesInputChange(e.target.value)}
-                  className="px-3 py-2 bg-[#F7F6F3] border border-[#DCDAD3] font-mono"
+                  className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#FFFFFF]"
                 />
               </label>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {editing.sizes.map((sz) => (
                   <label key={sz} className="flex flex-col gap-1">
-                    <span className="font-mono text-[11px] text-[#5E5C56]">Stock ({sz})</span>
+                    <span className="font-mono text-[11px] text-[#9899A6]">Stock ({sz})</span>
                     <input
                       type="number"
                       min={0}
@@ -604,7 +606,7 @@ export function CatalogTab() {
                         };
                         setEditing({ ...editing, sizeStock: next });
                       }}
-                      className="px-2.5 py-1.5 bg-[#F7F6F3] border border-[#DCDAD3] font-mono"
+                      className="px-2.5 py-1.5 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#FFFFFF]"
                     />
                   </label>
                 ))}
@@ -612,15 +614,15 @@ export function CatalogTab() {
             </div>
 
             {/* Image Upload (Compression + Flood-Fill BG Removal) + Gallery */}
-            <div className="p-4 bg-[#FFFFFF] border border-[#DCDAD3] flex flex-col gap-3">
+            <div className="p-4 bg-[#09090D] border border-[#232330] flex flex-col gap-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold">Product Imagery</span>
-                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                <span className="font-semibold text-[#F2F3F7]">Product Imagery</span>
+                <label className="inline-flex items-center gap-1.5 text-[#9D9FAA] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={removeBg}
                     onChange={(e) => setRemoveBg(e.target.checked)}
-                    className="accent-[#121211]"
+                    className="accent-[#FFFFFF]"
                   />
                   <span>Edge-seeded flood-fill background removal</span>
                 </label>
@@ -632,9 +634,9 @@ export function CatalogTab() {
                   value={editing.imageUrl || ''}
                   onChange={(e) => setEditing({ ...editing, imageUrl: e.target.value })}
                   placeholder="Paste primary image URL or upload file..."
-                  className="flex-1 px-3 py-2 bg-[#F7F6F3] border border-[#DCDAD3]"
+                  className="flex-1 px-3 py-2 bg-[#040407] border border-white/15 text-[#FFFFFF] placeholder:text-[#686A78] focus:outline-none focus:border-[#FFFFFF]"
                 />
-                <label className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-[#121211] text-[#F7F6F3] font-medium cursor-pointer shrink-0">
+                <label className="y2k-chamfer y2k-chrome-btn inline-flex items-center justify-center gap-1.5 px-3.5 py-2 font-bold cursor-pointer shrink-0">
                   <Upload className="w-3.5 h-3.5" />
                   <span>Upload Primary</span>
                   <input
@@ -647,8 +649,8 @@ export function CatalogTab() {
               </div>
 
               {/* Gallery up to 4 */}
-              <div className="pt-2 border-t border-[#EAE8E1] flex flex-col gap-2">
-                <span className="text-[#5E5C56]">
+              <div className="pt-2 border-t border-white/10 flex flex-col gap-2">
+                <span className="text-[#9D9FAA]">
                   Gallery Images ({editing.galleryUrls?.length ?? 0}/4)
                 </span>
                 <div className="flex flex-col sm:flex-row gap-2">
@@ -657,7 +659,7 @@ export function CatalogTab() {
                     value={galleryUrlDraft}
                     onChange={(e) => setGalleryUrlDraft(e.target.value)}
                     placeholder="Paste gallery URL..."
-                    className="flex-1 px-3 py-1.5 bg-[#F7F6F3] border border-[#DCDAD3]"
+                    className="flex-1 px-3 py-1.5 bg-[#040407] border border-white/15 text-[#FFFFFF] placeholder:text-[#686A78] focus:outline-none focus:border-[#FFFFFF]"
                   />
                   <button
                     type="button"
@@ -669,11 +671,11 @@ export function CatalogTab() {
                       });
                       setGalleryUrlDraft('');
                     }}
-                    className="px-3 py-1.5 border border-[#DCDAD3] cursor-pointer"
+                    className="px-3 py-1.5 border border-white/20 bg-white/[0.04] text-[#FFFFFF] hover:border-[#FFFFFF] cursor-pointer"
                   >
                     Add URL
                   </button>
-                  <label className="inline-flex items-center justify-center gap-1 px-3 py-1.5 border border-[#121211] cursor-pointer">
+                  <label className="inline-flex items-center justify-center gap-1 px-3 py-1.5 border border-white/30 text-[#FFFFFF] hover:bg-[#FFFFFF] hover:text-[#040407] transition-colors cursor-pointer">
                     <Upload className="w-3 h-3" />
                     <span>Upload Gallery</span>
                     <input
@@ -687,7 +689,7 @@ export function CatalogTab() {
                 {(editing.galleryUrls?.length ?? 0) > 0 && (
                   <div className="flex flex-wrap gap-2">
                     {editing.galleryUrls?.map((url, idx) => (
-                      <div key={idx} className="relative w-16 aspect-[4/3] border border-[#DCDAD3]">
+                      <div key={idx} className="relative w-16 aspect-[4/3] border border-white/15">
                         <img src={url} alt="" className="w-full h-full object-cover" />
                         <button
                           type="button"
@@ -697,7 +699,7 @@ export function CatalogTab() {
                               galleryUrls: editing.galleryUrls?.filter((_, i) => i !== idx),
                             })
                           }
-                          className="absolute -top-1.5 -right-1.5 bg-[#121211] text-white p-0.5 cursor-pointer"
+                          className="absolute -top-1.5 -right-1.5 bg-[#FF4D5E] text-[#040407] p-0.5 cursor-pointer"
                         >
                           <X className="w-3 h-3" />
                         </button>
@@ -709,8 +711,8 @@ export function CatalogTab() {
             </div>
 
             {/* Optional Per-Product Custom Size Chart */}
-            <div className="p-4 bg-[#FFFFFF] border border-[#DCDAD3] flex flex-col gap-3">
-              <label className="inline-flex items-center gap-2 font-semibold cursor-pointer">
+            <div className="p-4 bg-[#06060A] border border-white/15 flex flex-col gap-3">
+              <label className="inline-flex items-center gap-2 font-semibold text-[#FFFFFF] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={useCustomChart}
@@ -734,7 +736,7 @@ export function CatalogTab() {
                       setEditing({ ...editing, customSizeChart: defaultChart });
                     }
                   }}
-                  className="accent-[#121211]"
+                  className="accent-[#FFFFFF]"
                 />
                 <span>Override with Custom Size Chart for this Product</span>
               </label>
@@ -752,7 +754,7 @@ export function CatalogTab() {
                         },
                       })
                     }
-                    className="w-44 px-2.5 py-1.5 bg-[#F7F6F3] border border-[#DCDAD3]"
+                    className="w-44 px-2.5 py-1.5 bg-[#040407] border border-white/15 text-[#FFFFFF]"
                   >
                     <option value="tops">tops</option>
                     <option value="bottoms">bottoms</option>
@@ -773,7 +775,7 @@ export function CatalogTab() {
                           })
                         }
                         placeholder="Size label (<=60)"
-                        className="px-2.5 py-1.5 bg-[#F7F6F3] border border-[#DCDAD3]"
+                        className="px-2.5 py-1.5 bg-[#040407] border border-white/15 text-[#FFFFFF]"
                       />
                       <input
                         type="text"
@@ -788,11 +790,11 @@ export function CatalogTab() {
                           })
                         }
                         placeholder="Range (<=60)"
-                        className="px-2.5 py-1.5 bg-[#F7F6F3] border border-[#DCDAD3]"
+                        className="px-2.5 py-1.5 bg-[#040407] border border-white/15 text-[#FFFFFF]"
                       />
                     </div>
                   ) : (
-                    <p className="text-[11px] text-[#5E5C56]">
+                    <p className="text-[11px] text-[#9D9FAA]">
                       Custom {editing.customSizeChart.mode} chart initialized from global template
                       and will save to `customSizeChart`.
                     </p>
@@ -805,14 +807,14 @@ export function CatalogTab() {
               <button
                 type="button"
                 onClick={() => setEditing(null)}
-                className="px-4 py-2 border border-[#DCDAD3] bg-[#FFFFFF] cursor-pointer"
+                className="px-4 py-2 border border-white/20 bg-white/[0.04] text-[#9D9FAA] hover:text-[#FFFFFF] cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="px-5 py-2 bg-[#121211] text-[#F7F6F3] font-semibold cursor-pointer"
+                className="y2k-chamfer y2k-chrome-btn px-5 py-2 font-bold transition-all cursor-pointer"
               >
                 {saving ? 'Saving...' : 'Save Product'}
               </button>

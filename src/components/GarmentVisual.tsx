@@ -63,55 +63,55 @@ function GarmentSchematicSvg({ garmentType }: { garmentType: GarmentType }) {
   switch (garmentType) {
     case 'beanie':
       return (
-        <svg viewBox="0 0 200 160" fill="none" className="w-44 h-36 text-[#1C1C1A]" aria-hidden="true">
+        <svg viewBox="0 0 200 160" fill="none" className="w-44 h-36" aria-hidden="true">
           <path
             d="M44 106C44 62 66 36 100 36C134 36 156 62 156 106"
-            fill="#232320"
-            stroke="#121211"
-            strokeWidth="2.2"
+            fill="#14151D"
+            stroke="#A8AAB8"
+            strokeWidth="2"
           />
-          <rect x="40" y="96" width="120" height="32" rx="6" fill="#181816" stroke="#121211" strokeWidth="2.2" />
+          <rect x="40" y="96" width="120" height="32" rx="6" fill="#0D0E14" stroke="#E2E4EC" strokeWidth="2" />
           {[56, 70, 84, 98, 112, 126, 140].map((x) => (
-            <path key={x} d={`M${x} 42V126`} stroke="#3B3B36" strokeWidth="1.4" strokeLinecap="round" />
+            <path key={x} d={`M${x} 42V126`} stroke="#38394A" strokeWidth="1.4" strokeLinecap="round" />
           ))}
-          <rect x="88" y="106" width="24" height="12" rx="1.5" fill="#B8292F" />
-          <circle cx="100" cy="112" r="2.5" stroke="#F7F6F3" strokeWidth="1.2" />
+          <rect x="88" y="106" width="24" height="12" rx="1.5" fill="#FFFFFF" />
+          <circle cx="100" cy="112" r="2.5" stroke="#040407" strokeWidth="1.3" />
         </svg>
       );
     case 'cap':
       return (
-        <svg viewBox="0 0 200 160" fill="none" className="w-44 h-36 text-[#1C1C1A]" aria-hidden="true">
-          <path d="M46 104C46 66 72 44 104 44C136 44 154 68 154 104H46Z" fill="#20201E" stroke="#121211" strokeWidth="2.2" />
-          <path d="M42 104C78 96 132 96 172 112C142 122 84 122 42 104Z" fill="#141413" stroke="#121211" strokeWidth="2.2" />
+        <svg viewBox="0 0 200 160" fill="none" className="w-44 h-36" aria-hidden="true">
+          <path d="M46 104C46 66 72 44 104 44C136 44 154 68 154 104H46Z" fill="#14151D" stroke="#E2E4EC" strokeWidth="2" />
+          <path d="M42 104C78 96 132 96 172 112C142 122 84 122 42 104Z" fill="#0D0E14" stroke="#A8AAB8" strokeWidth="2" />
         </svg>
       );
     case 'cargo':
       return (
-        <svg viewBox="0 0 200 160" fill="none" className="w-44 h-36 text-[#1C1C1A]" aria-hidden="true">
-          <path d="M62 24H138L148 138H112L100 72L88 138H52L62 24Z" fill="#20201E" stroke="#121211" strokeWidth="2.2" />
-          <rect x="50" y="66" width="20" height="26" fill="#2B2B28" stroke="#121211" strokeWidth="1.6" />
-          <rect x="130" y="66" width="20" height="26" fill="#2B2B28" stroke="#121211" strokeWidth="1.6" />
+        <svg viewBox="0 0 200 160" fill="none" className="w-44 h-36" aria-hidden="true">
+          <path d="M62 24H138L148 138H112L100 72L88 138H52L62 24Z" fill="#14151D" stroke="#E2E4EC" strokeWidth="2" />
+          <rect x="50" y="66" width="20" height="26" fill="#1D1E29" stroke="#A8AAB8" strokeWidth="1.5" />
+          <rect x="130" y="66" width="20" height="26" fill="#1D1E29" stroke="#A8AAB8" strokeWidth="1.5" />
         </svg>
       );
     case 'tee':
       return (
-        <svg viewBox="0 0 200 160" fill="none" className="w-44 h-36 text-[#1C1C1A]" aria-hidden="true">
-          <path d="M72 28L34 48L48 76L66 68V134H134V68L152 76L166 48L128 28C118 38 82 38 72 28Z" fill="#EBE9E3" stroke="#121211" strokeWidth="2.2" />
+        <svg viewBox="0 0 200 160" fill="none" className="w-44 h-36" aria-hidden="true">
+          <path d="M72 28L34 48L48 76L66 68V134H134V68L152 76L166 48L128 28C118 38 82 38 72 28Z" fill="#151620" stroke="#E2E4EC" strokeWidth="2" />
         </svg>
       );
     case 'jacket':
       return (
-        <svg viewBox="0 0 200 160" fill="none" className="w-44 h-36 text-[#1C1C1A]" aria-hidden="true">
-          <path d="M76 26H124L162 56L150 132H132L126 76V134H74V76L68 132H50L38 56L76 26Z" fill="#1D1D1B" stroke="#121211" strokeWidth="2.2" />
-          <path d="M100 28V134" stroke="#42423D" strokeWidth="1.8" />
-          <rect x="108" y="54" width="3" height="14" fill="#B8292F" />
+        <svg viewBox="0 0 200 160" fill="none" className="w-44 h-36" aria-hidden="true">
+          <path d="M76 26H124L162 56L150 132H132L126 76V134H74V76L68 132H50L38 56L76 26Z" fill="#14151D" stroke="#E2E4EC" strokeWidth="2" />
+          <path d="M100 28V134" stroke="#4D4E63" strokeWidth="1.8" />
+          <rect x="108" y="54" width="3" height="14" fill="#FFFFFF" />
         </svg>
       );
     default:
       return (
-        <svg viewBox="0 0 200 160" fill="none" className="w-44 h-36 text-[#1C1C1A]" aria-hidden="true">
-          <path d="M74 32C74 20 126 20 126 32L164 56L152 132H134L128 76V134H72V76L66 132H48L36 56L74 32Z" fill="#20201E" stroke="#121211" strokeWidth="2.2" />
-          <path d="M78 96H122L128 122H72L78 96Z" stroke="#3F3F3A" strokeWidth="1.6" />
+        <svg viewBox="0 0 200 160" fill="none" className="w-44 h-36" aria-hidden="true">
+          <path d="M74 32C74 20 126 20 126 32L164 56L152 132H134L128 76V134H72V76L66 132H48L36 56L74 32Z" fill="#14151D" stroke="#E2E4EC" strokeWidth="2" />
+          <path d="M78 96H122L128 122H72L78 96Z" stroke="#4D4E63" strokeWidth="1.6" />
         </svg>
       );
   }
@@ -141,21 +141,20 @@ export function GarmentVisual({
 
   return (
     <div
-      className={`${className} relative flex flex-col items-center justify-center bg-[#E7E5DF] text-[#121211] select-none overflow-hidden`}
+      className={`${className} relative flex flex-col items-center justify-center bg-[#09090E] text-[#F5F6FA] select-none overflow-hidden`}
       aria-label={name}
     >
       <div
         className="absolute inset-0 opacity-30"
         style={{
-          backgroundImage:
-            'radial-gradient(#9E9B92 0.75px, transparent 0.75px)',
-          backgroundSize: '18px 18px',
+          backgroundImage: 'radial-gradient(rgba(255,255,255,0.28) 0.85px, transparent 0.85px)',
+          backgroundSize: '20px 20px',
         }}
       />
       <div className="relative z-10 flex flex-col items-center gap-3 px-4 text-center">
         <GarmentSchematicSvg garmentType={garmentType} />
-        <div className="flex items-center gap-2 text-[11px] font-mono tracking-wider text-[#5E5C56]">
-          <MotifGlyph motifType={motifType} className="w-3.5 h-3.5 text-[#121211]" />
+        <div className="flex items-center gap-2 text-[11px] font-mono tracking-wider text-[#9D9FAA]">
+          <MotifGlyph motifType={motifType} className="w-3.5 h-3.5 text-[#FFFFFF]" />
           <span>{sku || garmentType.toUpperCase()}</span>
           <span aria-hidden="true">·</span>
           <span>Studio Archive</span>
