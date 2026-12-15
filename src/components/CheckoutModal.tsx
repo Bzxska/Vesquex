@@ -1,0 +1,781 @@
+import React, { useMemo, useState } from 'react';
+import { Check, Copy, X } from 'lucide-react';
+import { useStore } from '../context/StoreContext';
+import {
+  MONGOLIA_REGIONS,
+  MONGOLIAN_BANKS,
+  OTHER_BANK_VALUE,
+} from '../data/mongoliaLocations';
+import { createBankTransferOrder } from '../lib/firestoreService';
+import type { Order } from '../types/vesquex';
+import {
+  calculateCheckoutTotals,
+  formatMnt,
+  formatShippingAddress,
+  isValidMongolianPhone,
+  normalizePhone,
+  validateAndApplyPromo,
+} from '../utils/commerce';
+
+export function CheckoutModal() {
+  const {
+    isCheckoutOpen,
+    setCheckoutOpen,
+    setTrackerOpen,
+    cart,
+    cartSubtotal,
+    products,
+    storeConfig,
+    user,
+    clearCart,
+    addGuestSessionOrder,
+  } = useStore();
+
+  const [customerName, setCustomerName] = useState(user?.displayName || '');
+  const [customerEmail, setCustomerEmail] = useState(user?.email || '');
+  const [customerPhone, setCustomerPhone] = useState('');
+
+  // Structured Mongolian Address
+  const [regionId, setRegionId] = useState(MONGOLIA_REGIONS[0].id);
+  const [subdivisionName, setSubdivisionName] = useState(
+    MONGOLIA_REGIONS[0].subdivisions[0].name,
+  );
+  const [unitName, setUnitName] = useState(MONGOLIA_REGIONS[0].subdivisions[0].units[0]);
+  const [building, setBuilding] = useState('');
+  const [apartment, setApartment] = useState('');
+  const [extraNote, setExtraNote] = useState('');
+  const [postalCode, setPostalCode] = useState('');
+
+  // Bank Transfer
+  const [selectedBank, setSelectedBank] = useState(MONGOLIAN_BANKS[0]);
+  const [customBankName, setCustomBankName] = useState('');
+  const [senderAccountName, setSenderAccountName] = useState('');
+  const [transferNote, setTransferNote] = useState('');
+  const [memoConfirmed, setMemoConfirmed] = useState(false);
+
+  // Promo code
+  const [promoInput, setPromoInput] = useState('');
+  const [appliedPromoCode, setAppliedPromoCode] = useState<string | undefined>(undefined);
+  const [appliedDiscount, setAppliedDiscount] = useState<number>(0);
+  const [promoFeedback, setPromoFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [receiptOrder, setReceiptOrder] = useState<Order | null>(null);
+
+  const currentRegion = useMemo(
+    () => MONGOLIA_REGIONS.find((r) => r.id === regionId) || MONGOLIA_REGIONS[0],
+    [regionId],
+  );
+
+  const currentSubdivision = useMemo(
+    () =>
+      currentRegion.subdivisions.find((s) => s.name === subdivisionName) ||
+      currentRegion.subdivisions[0],
+    [currentRegion, subdivisionName],
+  );
+
+  const totals = useMemo(
+    () => calculateCheckoutTotals(cartSubtotal, appliedDiscount, storeConfig),
+    [cartSubtotal, appliedDiscount, storeConfig],
+  );
+
+  if (!isCheckoutOpen) return null;
+
+  const suggestedMemo = `${customerName.trim() || 'Нэр'} ${normalizePhone(customerPhone) || '99000000'}`;
+
+  const copyText = async (key: string, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedKey(key);
+      window.setTimeout(() => setCopiedKey(null), 1800);
+    } catch {
+      // Clipboard fallback ignored
+    }
+  };
+
+  const handleRegionChange = (nextId: string) => {
+    setRegionId(nextId);
+    const nextReg = MONGOLIA_REGIONS.find((r) => r.id === nextId) || MONGOLIA_REGIONS[0];
+    setSubdivisionName(nextReg.subdivisions[0].name);
+    setUnitName(nextReg.subdivisions[0].units[0]);
+  };
+
+  const handleSubdivisionChange = (nextSub: string) => {
+    setSubdivisionName(nextSub);
+    const sub =
+      currentRegion.subdivisions.find((s) => s.name === nextSub) || currentRegion.subdivisions[0];
+    setUnitName(sub.units[0]);
+  };
+
+  const handleApplyPromo = () => {
+    const res = validateAndApplyPromo(promoInput, cartSubtotal, storeConfig.promoCodes);
+    if (!res.valid) {
+      setAppliedPromoCode(undefined);
+      setAppliedDiscount(0);
+      setPromoFeedback({ ok: false, text: res.message });
+      return;
+    }
+    setAppliedPromoCode(res.code);
+    setAppliedDiscount(res.discountAmount);
+    setPromoFeedback({ ok: true, text: res.message });
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+
+    if (cart.length === 0) {
+      setFormError('Таны сагс хоосон байна.');
+      return;
+    }
+
+    const cleanName = customerName.trim();
+    const cleanEmail = customerEmail.trim();
+    const cleanPhone = normalizePhone(customerPhone);
+    const resolvedBank =
+      selectedBank === OTHER_BANK_VALUE ? customBankName.trim() : selectedBank.trim();
+    const cleanSenderAccount = senderAccountName.trim();
+    const formattedAddress = formatShippingAddress({
+      region: currentRegion.name,
+      subdivision: currentSubdivision.name,
+      unit: unitName,
+      building,
+      apartment,
+      extraNote,
+    });
+
+    if (cleanName.length < 2 || cleanName.length > 100) {
+      setFormError('Захиалагчийн нэр 2–100 тэмдэгт байх ёстой.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setFormError('Хүчинтэй и-мэйл хаяг оруулна уу.');
+      return;
+    }
+    if (!isValidMongolianPhone(cleanPhone)) {
+      setFormError('Утасны дугаар яг 8 оронтой тоо байх ёстой (Жишээ: 99112233).');
+      return;
+    }
+    if (!building.trim() || formattedAddress.length < 5) {
+      setFormError('Хүргэлтийн хаягийн байр/гудамж мэдээллийг бүрэн оруулна уу.');
+      return;
+    }
+    if (resolvedBank.length < 2) {
+      setFormError('Шилжүүлэг хийсэн банк эсвэл цахим хэтэвчийн нэрийг оруулна уу.');
+      return;
+    }
+    if (cleanSenderAccount.length < 2) {
+      setFormError('Шилжүүлэг хийсэн данс эзэмшигчийн нэрийг оруулна уу.');
+      return;
+    }
+    if (!memoConfirmed) {
+      setFormError('Гүйлгээний утга дээр Нэр + Утасны дугаар бичсэн гэдгээ баталгаажуулна уу.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const created = await createBankTransferOrder({
+        user,
+        customerName: cleanName,
+        customerEmail: cleanEmail,
+        customerPhone: cleanPhone,
+        shippingAddress: formattedAddress,
+        city: currentRegion.name,
+        postalCode: postalCode.trim() || '00000',
+        items: cart.map((c) => ({
+          productId: c.productId,
+          sku: c.sku,
+          name: c.name,
+          category: c.category,
+          size: c.size,
+          unitPrice: c.unitPrice,
+          quantity: c.quantity,
+        })),
+        subtotal: totals.subtotal,
+        discountAmount: totals.discountAmount > 0 ? totals.discountAmount : undefined,
+        promoCode: appliedPromoCode,
+        shippingFee: totals.shippingFee,
+        total: totals.total,
+        bankTransferRef: `${cleanName} ${cleanPhone}`,
+        senderBankName: resolvedBank,
+        senderAccountName: cleanSenderAccount,
+        transferNote: transferNote.trim() || undefined,
+        liveProducts: products,
+      });
+
+      clearCart();
+      if (!user || !user.emailVerified) {
+        addGuestSessionOrder(created);
+      }
+      setReceiptOrder(created);
+    } catch (err: unknown) {
+      setFormError(err instanceof Error ? err.message : 'Захиалга үүсгэхэд алдаа гарлаа.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleClose = () => {
+    setReceiptOrder(null);
+    setFormError(null);
+    setCheckoutOpen(false);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#121211]/65 backdrop-blur-[2px] p-0 sm:p-6 overflow-y-auto"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="checkout-heading"
+    >
+      <div className="relative bg-[#F7F6F3] border border-[#DCDAD3] w-full max-w-[1060px] max-h-[100dvh] sm:max-h-[92vh] overflow-y-auto">
+        <div className="sticky top-0 z-20 px-6 py-4 bg-[#F7F6F3] border-b border-[#DCDAD3] flex items-center justify-between">
+          <div>
+            <h2 id="checkout-heading" className="font-display text-2xl font-semibold text-[#121211]">
+              {receiptOrder ? 'Order Received' : 'Bank Transfer Checkout'}
+            </h2>
+            <p className="text-xs text-[#5E5C56]">
+              {receiptOrder
+                ? 'Save your order number to track verification and dispatch from any device.'
+                : 'Complete your Mongolian delivery details and bank transfer confirmation.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleClose}
+            aria-label="Close checkout"
+            className="p-2 text-[#121211] hover:bg-[#EAE8E1] cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Post-Submission Receipt View */}
+        {receiptOrder ? (
+          <div className="p-6 sm:p-10 max-w-2xl mx-auto flex flex-col gap-6">
+            <div className="p-6 bg-[#FFFFFF] border border-[#DCDAD3]">
+              <p className="text-xs font-mono text-[#5E5C56]">Order Number</p>
+              <div className="mt-1 flex items-center justify-between gap-4">
+                <p
+                  data-testid="receipt-order-number"
+                  className="font-mono text-2xl sm:text-3xl font-semibold text-[#121211] tracking-tight"
+                >
+                  {receiptOrder.orderNumber}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => copyText('orderNumber', receiptOrder.orderNumber)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#DCDAD3] text-xs font-medium text-[#121211] hover:bg-[#EFECE6] cursor-pointer"
+                >
+                  {copiedKey === 'orderNumber' ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-[#16A34A]" />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>Copy</span>
+                    </>
+                  )}
+                </button>
+              </div>
+              <p className="mt-3 text-sm text-[#4A4843]">
+                Статус:{' '}
+                <strong className="text-[#121211]">
+                  {storeConfig.siteContent.statusPendingLabel || 'Шилжүүлэг шалгаж байна'}
+                </strong>
+              </p>
+              <p className="mt-2 text-xs text-[#5E5C56] leading-relaxed">
+                Та ямар ч төхөөрөмжөөс <strong>Track Order</strong> хэсэгт өөрийн{' '}
+                <span className="font-mono">{receiptOrder.orderNumber}</span> дугаар болон{' '}
+                <span className="font-mono">{receiptOrder.customerPhone}</span> утасны дугаарыг
+                оруулж баталгаажилт болон хүргэлтийн явцыг шалгах боломжтой.
+              </p>
+            </div>
+
+            <div className="p-6 bg-[#FFFFFF] border border-[#DCDAD3] flex flex-col gap-3 text-sm">
+              <p className="font-semibold text-[#121211]">Order Summary</p>
+              {receiptOrder.items.map((item) => (
+                <div
+                  key={`${item.productId}-${item.size}`}
+                  className="flex items-center justify-between text-xs text-[#4A4843]"
+                >
+                  <span>
+                    {item.quantity}x {item.name} ({item.size})
+                  </span>
+                  <span className="font-mono tabular-nums text-[#121211]">
+                    {formatMnt(item.unitPrice * item.quantity)}
+                  </span>
+                </div>
+              ))}
+              <div className="pt-3 border-t border-[#DCDAD3] flex items-center justify-between font-semibold text-[#121211]">
+                <span>Total Paid via {receiptOrder.senderBankName}</span>
+                <span className="font-mono tabular-nums">{formatMnt(receiptOrder.total)}</span>
+              </div>
+              <p className="text-xs text-[#5E5C56]">
+                Delivery: {receiptOrder.shippingAddress}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  handleClose();
+                  setTrackerOpen(true);
+                }}
+                className="px-5 py-2.5 bg-[#121211] text-[#F7F6F3] text-sm font-semibold hover:bg-[#2A2A27] cursor-pointer"
+              >
+                Track This Order
+              </button>
+              <button
+                type="button"
+                onClick={handleClose}
+                className="px-5 py-2.5 border border-[#DCDAD3] bg-[#FFFFFF] text-sm font-medium text-[#121211] hover:bg-[#EFECE6] cursor-pointer"
+              >
+                Continue Shopping
+              </button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12">
+            {/* Left: Customer, Address & Bank Transfer Form */}
+            <div className="lg:col-span-7 p-6 sm:p-8 flex flex-col gap-6 border-b lg:border-b-0 lg:border-r border-[#DCDAD3]">
+              {/* 1. Contact Info */}
+              <fieldset className="flex flex-col gap-4">
+                <legend className="font-display text-lg font-semibold text-[#121211] mb-1">
+                  01. Contact Details
+                </legend>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="co-name" className="text-xs font-semibold text-[#121211]">
+                      Full Name *
+                    </label>
+                    <input
+                      id="co-name"
+                      type="text"
+                      required
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      placeholder="Бат-Эрдэнэ"
+                      className="px-3 py-2.5 bg-[#FFFFFF] border border-[#DCDAD3] text-sm focus:outline-none focus:border-[#121211]"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="co-phone" className="text-xs font-semibold text-[#121211]">
+                      Phone (8 digits) *
+                    </label>
+                    <input
+                      id="co-phone"
+                      type="tel"
+                      required
+                      maxLength={14}
+                      value={customerPhone}
+                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      placeholder="99112233"
+                      className="px-3 py-2.5 bg-[#FFFFFF] border border-[#DCDAD3] font-mono text-sm focus:outline-none focus:border-[#121211]"
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="co-email" className="text-xs font-semibold text-[#121211]">
+                    Email Address *
+                  </label>
+                  <input
+                    id="co-email"
+                    type="email"
+                    required
+                    value={customerEmail}
+                    onChange={(e) => setCustomerEmail(e.target.value)}
+                    placeholder="name@example.mn"
+                    className="px-3 py-2.5 bg-[#FFFFFF] border border-[#DCDAD3] text-sm focus:outline-none focus:border-[#121211]"
+                  />
+                </div>
+              </fieldset>
+
+              {/* 2. Structured Mongolian Delivery Address */}
+              <fieldset className="flex flex-col gap-4 pt-4 border-t border-[#DCDAD3]">
+                <legend className="font-display text-lg font-semibold text-[#121211] mb-1">
+                  02. Mongolian Delivery Address
+                </legend>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="co-region" className="text-xs font-semibold text-[#121211]">
+                      City / Aimag *
+                    </label>
+                    <select
+                      id="co-region"
+                      value={regionId}
+                      onChange={(e) => handleRegionChange(e.target.value)}
+                      className="px-3 py-2.5 bg-[#FFFFFF] border border-[#DCDAD3] text-sm focus:outline-none focus:border-[#121211]"
+                    >
+                      {MONGOLIA_REGIONS.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="co-sub" className="text-xs font-semibold text-[#121211]">
+                      {currentRegion.isCapital ? 'District (Дүүрэг) *' : 'Soum (Сум) *'}
+                    </label>
+                    <select
+                      id="co-sub"
+                      value={currentSubdivision.name}
+                      onChange={(e) => handleSubdivisionChange(e.target.value)}
+                      className="px-3 py-2.5 bg-[#FFFFFF] border border-[#DCDAD3] text-sm focus:outline-none focus:border-[#121211]"
+                    >
+                      {currentRegion.subdivisions.map((s) => (
+                        <option key={s.name} value={s.name}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="co-unit" className="text-xs font-semibold text-[#121211]">
+                      {currentSubdivision.unitsLabel} *
+                    </label>
+                    <select
+                      id="co-unit"
+                      value={unitName}
+                      onChange={(e) => setUnitName(e.target.value)}
+                      className="px-3 py-2.5 bg-[#FFFFFF] border border-[#DCDAD3] text-sm focus:outline-none focus:border-[#121211]"
+                    >
+                      {currentSubdivision.units.map((u) => (
+                        <option key={u} value={u}>
+                          {u}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="co-building" className="text-xs font-semibold text-[#121211]">
+                      Building / Street (Байр/Гудамж) *
+                    </label>
+                    <input
+                      id="co-building"
+                      type="text"
+                      required
+                      value={building}
+                      onChange={(e) => setBuilding(e.target.value)}
+                      placeholder="45-р байр"
+                      className="px-3 py-2.5 bg-[#FFFFFF] border border-[#DCDAD3] text-sm focus:outline-none focus:border-[#121211]"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="co-apt" className="text-xs font-semibold text-[#121211]">
+                      Apartment / Gate (Тоот)
+                    </label>
+                    <input
+                      id="co-apt"
+                      type="text"
+                      value={apartment}
+                      onChange={(e) => setApartment(e.target.value)}
+                      placeholder="12"
+                      className="px-3 py-2.5 bg-[#FFFFFF] border border-[#DCDAD3] text-sm focus:outline-none focus:border-[#121211]"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="co-postal" className="text-xs font-semibold text-[#121211]">
+                      Postal Code (Optional)
+                    </label>
+                    <input
+                      id="co-postal"
+                      type="text"
+                      maxLength={24}
+                      value={postalCode}
+                      onChange={(e) => setPostalCode(e.target.value)}
+                      placeholder="14200"
+                      className="px-3 py-2.5 bg-[#FFFFFF] border border-[#DCDAD3] font-mono text-sm focus:outline-none focus:border-[#121211]"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="co-note" className="text-xs font-semibold text-[#121211]">
+                    Extra Delivery Note (Орцны код, нэмэлт тайлбар)
+                  </label>
+                  <input
+                    id="co-note"
+                    type="text"
+                    maxLength={140}
+                    value={extraNote}
+                    onChange={(e) => setExtraNote(e.target.value)}
+                    placeholder="2-р орц, код #4820"
+                    className="px-3 py-2.5 bg-[#FFFFFF] border border-[#DCDAD3] text-sm focus:outline-none focus:border-[#121211]"
+                  />
+                </div>
+              </fieldset>
+
+              {/* 3. Bank Transfer Sender Info */}
+              <fieldset className="flex flex-col gap-4 pt-4 border-t border-[#DCDAD3]">
+                <legend className="font-display text-lg font-semibold text-[#121211] mb-1">
+                  03. Bank Transfer Verification
+                </legend>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="co-bank" className="text-xs font-semibold text-[#121211]">
+                      Your Sending Bank *
+                    </label>
+                    <select
+                      id="co-bank"
+                      value={selectedBank}
+                      onChange={(e) => setSelectedBank(e.target.value)}
+                      className="px-3 py-2.5 bg-[#FFFFFF] border border-[#DCDAD3] text-sm focus:outline-none focus:border-[#121211]"
+                    >
+                      {MONGOLIAN_BANKS.map((bank) => (
+                        <option key={bank} value={bank}>
+                          {bank}
+                        </option>
+                      ))}
+                      <option value={OTHER_BANK_VALUE}>Other bank / E-wallet</option>
+                    </select>
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="co-sender-name" className="text-xs font-semibold text-[#121211]">
+                      Sender Account Holder Name *
+                    </label>
+                    <input
+                      id="co-sender-name"
+                      type="text"
+                      required
+                      value={senderAccountName}
+                      onChange={(e) => setSenderAccountName(e.target.value)}
+                      placeholder="Бат-Эрдэнэ Дорж"
+                      className="px-3 py-2.5 bg-[#FFFFFF] border border-[#DCDAD3] text-sm focus:outline-none focus:border-[#121211]"
+                    />
+                  </div>
+                </div>
+
+                {selectedBank === OTHER_BANK_VALUE && (
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="co-custom-bank" className="text-xs font-semibold text-[#121211]">
+                      Custom Bank / E-Wallet Name *
+                    </label>
+                    <input
+                      id="co-custom-bank"
+                      type="text"
+                      required
+                      value={customBankName}
+                      onChange={(e) => setCustomBankName(e.target.value)}
+                      placeholder="SocialPay / QPay / MonPay"
+                      className="px-3 py-2.5 bg-[#FFFFFF] border border-[#DCDAD3] text-sm focus:outline-none focus:border-[#121211]"
+                    />
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="co-transfer-note" className="text-xs font-semibold text-[#121211]">
+                    Optional Transfer Note
+                  </label>
+                  <input
+                    id="co-transfer-note"
+                    type="text"
+                    maxLength={300}
+                    value={transferNote}
+                    onChange={(e) => setTransferNote(e.target.value)}
+                    placeholder="Additional reference if needed"
+                    className="px-3 py-2.5 bg-[#FFFFFF] border border-[#DCDAD3] text-sm focus:outline-none focus:border-[#121211]"
+                  />
+                </div>
+
+                <label className="flex items-start gap-2.5 text-xs text-[#121211] cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    checked={memoConfirmed}
+                    onChange={(e) => setMemoConfirmed(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 accent-[#121211] cursor-pointer"
+                  />
+                  <span>
+                    Гүйлгээний утга дээр өөрийн <strong>Нэр + 8 оронтой утасны дугаар</strong> (
+                    <span className="font-mono">{suggestedMemo}</span>) бичсэн гэдгээ баталгаажуулж
+                    байна.
+                  </span>
+                </label>
+              </fieldset>
+
+              {formError && (
+                <div
+                  role="alert"
+                  className="p-3 bg-[#FDF2F2] border border-[#E8B4B6] text-xs font-medium text-[#B8292F]"
+                >
+                  {formError}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full py-3.5 px-6 bg-[#121211] text-[#F7F6F3] text-sm font-semibold hover:bg-[#2A2A27] disabled:bg-[#9E9B92] transition-colors cursor-pointer"
+              >
+                {submitting
+                  ? 'Submitting Order...'
+                  : `Confirm Bank Transfer Order · ${formatMnt(totals.total)}`}
+              </button>
+            </div>
+
+            {/* Right: Receiving Bank Instructions, Promo Code & Summary */}
+            <div className="lg:col-span-5 p-6 sm:p-8 bg-[#EFECE6] flex flex-col gap-6">
+              {/* Receiving Account Info */}
+              <div className="bg-[#FFFFFF] border border-[#DCDAD3] p-5 flex flex-col gap-3">
+                <p className="text-xs font-mono text-[#5E5C56]">Receiving Bank Account</p>
+                <div className="flex items-center justify-between gap-2 text-sm">
+                  <span className="text-[#5E5C56]">Bank</span>
+                  <span className="font-semibold text-[#121211]">{storeConfig.bankName}</span>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-sm">
+                  <span className="text-[#5E5C56]">Account Holder</span>
+                  <button
+                    type="button"
+                    onClick={() => copyText('holder', storeConfig.accountHolder)}
+                    className="inline-flex items-center gap-1.5 font-semibold text-[#121211] hover:text-[#B8292F] cursor-pointer"
+                  >
+                    <span>{storeConfig.accountHolder}</span>
+                    {copiedKey === 'holder' ? (
+                      <Check className="w-3.5 h-3.5 text-[#16A34A]" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5 text-[#727069]" />
+                    )}
+                  </button>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-sm">
+                  <span className="text-[#5E5C56]">Account Number</span>
+                  <button
+                    type="button"
+                    onClick={() => copyText('acct', storeConfig.accountNumber)}
+                    className="inline-flex items-center gap-1.5 font-mono font-semibold text-[#121211] hover:text-[#B8292F] cursor-pointer"
+                  >
+                    <span>{storeConfig.accountNumber}</span>
+                    {copiedKey === 'acct' ? (
+                      <Check className="w-3.5 h-3.5 text-[#16A34A]" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5 text-[#727069]" />
+                    )}
+                  </button>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-sm pt-2 border-t border-[#EAE8E1]">
+                  <span className="text-[#5E5C56]">Suggested Memo</span>
+                  <button
+                    type="button"
+                    onClick={() => copyText('memo', suggestedMemo)}
+                    className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-[#B8292F] cursor-pointer"
+                  >
+                    <span>{suggestedMemo}</span>
+                    {copiedKey === 'memo' ? (
+                      <Check className="w-3.5 h-3.5 text-[#16A34A]" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                </div>
+                <p className="text-xs text-[#5E5C56] leading-relaxed pt-1">
+                  {storeConfig.transferInstructions}
+                </p>
+              </div>
+
+              {/* Promo Code */}
+              <div className="bg-[#FFFFFF] border border-[#DCDAD3] p-5 flex flex-col gap-2.5">
+                <label htmlFor="co-promo" className="text-xs font-semibold text-[#121211]">
+                  Promo Code
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    id="co-promo"
+                    type="text"
+                    value={promoInput}
+                    onChange={(e) => setPromoInput(e.target.value)}
+                    placeholder="ZYV10"
+                    className="flex-1 px-3 py-2 bg-[#F7F6F3] border border-[#DCDAD3] font-mono text-xs uppercase focus:outline-none focus:border-[#121211]"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleApplyPromo}
+                    className="px-4 py-2 bg-[#121211] text-[#F7F6F3] text-xs font-medium hover:bg-[#2A2A27] cursor-pointer whitespace-nowrap"
+                  >
+                    Apply
+                  </button>
+                </div>
+                {promoFeedback && (
+                  <p
+                    className={`text-xs ${
+                      promoFeedback.ok ? 'text-[#15803D]' : 'text-[#B8292F]'
+                    }`}
+                  >
+                    {promoFeedback.text}
+                  </p>
+                )}
+              </div>
+
+              {/* Totals Summary */}
+              <div className="bg-[#FFFFFF] border border-[#DCDAD3] p-5 flex flex-col gap-2.5 text-sm">
+                <p className="text-xs font-mono text-[#5E5C56] pb-1">
+                  Order Items ({cart.reduce((s, i) => s + i.quantity, 0)})
+                </p>
+                {cart.map((c) => (
+                  <div
+                    key={`${c.productId}-${c.size}`}
+                    className="flex items-center justify-between text-xs text-[#4A4843]"
+                  >
+                    <span className="truncate pr-2">
+                      {c.quantity}x {c.name} ({c.size})
+                    </span>
+                    <span className="font-mono tabular-nums text-[#121211] shrink-0">
+                      {formatMnt(c.unitPrice * c.quantity)}
+                    </span>
+                  </div>
+                ))}
+
+                <div className="pt-3 mt-1 border-t border-[#EAE8E1] flex flex-col gap-1.5 text-xs">
+                  <div className="flex justify-between text-[#5E5C56]">
+                    <span>Subtotal</span>
+                    <span className="font-mono tabular-nums text-[#121211]">
+                      {formatMnt(totals.subtotal)}
+                    </span>
+                  </div>
+                  {totals.discountAmount > 0 && (
+                    <div className="flex justify-between text-[#15803D]">
+                      <span>Discount ({appliedPromoCode})</span>
+                      <span className="font-mono tabular-nums">
+                        -{formatMnt(totals.discountAmount)}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex justify-between text-[#5E5C56]">
+                    <span>Shipping</span>
+                    <span className="font-mono tabular-nums text-[#121211]">
+                      {totals.shippingFee === 0 ? 'Free' : formatMnt(totals.shippingFee)}
+                    </span>
+                  </div>
+                  <div className="pt-2 mt-1 border-t border-[#DCDAD3] flex justify-between text-base font-semibold text-[#121211]">
+                    <span>Total to Transfer</span>
+                    <span className="font-mono tabular-nums">{formatMnt(totals.total)}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Return Policy */}
+              <div className="text-xs text-[#5E5C56] leading-relaxed">
+                <p className="font-semibold text-[#121211]">
+                  {storeConfig.siteContent.returnPolicyTitle || 'Return Policy'}
+                </p>
+                <p className="mt-1">{storeConfig.siteContent.returnPolicyBody}</p>
+              </div>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}

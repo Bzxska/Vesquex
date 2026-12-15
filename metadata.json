@@ -1,0 +1,6 @@
+{
+  "name": "Vesquex",
+  "description": "Mongolian direct-to-consumer architectural streetwear storefront with bank-transfer checkout, height/weight sizing calculator, cross-device order tracking, and Firebase-backed admin portal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

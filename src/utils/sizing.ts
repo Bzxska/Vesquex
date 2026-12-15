@@ -1,0 +1,226 @@
+import type {
+  BottomSizeRow,
+  Product,
+  StoreSizeCharts,
+  TopSizeRow,
+} from '../types/vesquex';
+import { getSizeStock } from './commerce';
+
+export interface SizingRecommendation {
+  outOfRange: boolean;
+  recommendedSize: string;
+  matchedRow?: TopSizeRow | BottomSizeRow;
+  chartType: 'tops' | 'tees' | 'bottoms' | 'accessories';
+  availableStock: number;
+  note: string;
+}
+
+export function parseNumericRange(rangeStr: string): [number, number] | null {
+  const matches = rangeStr.match(/\d+(?:\.\d+)?/g);
+  if (!matches || matches.length === 0) return null;
+  const nums = matches.map(Number).filter(Number.isFinite);
+  if (nums.length === 1) return [nums[0], nums[0]];
+  return [Math.min(nums[0], nums[1]), Math.max(nums[0], nums[1])];
+}
+
+export function resolveChartModeForProduct(
+  product: Pick<Product, 'garmentType' | 'category' | 'customSizeChart'>,
+): 'tops' | 'tees' | 'bottoms' | 'accessories' {
+  if (product.customSizeChart) {
+    if (product.customSizeChart.mode === 'bottoms') return 'bottoms';
+    if (product.customSizeChart.mode === 'accessories') return 'accessories';
+    return product.garmentType === 'tee' ? 'tees' : 'tops';
+  }
+  if (product.garmentType === 'cap' || product.garmentType === 'beanie') {
+    return 'accessories';
+  }
+  if (product.garmentType === 'cargo') {
+    return 'bottoms';
+  }
+  if (product.garmentType === 'tee') {
+    return 'tees';
+  }
+  return 'tops';
+}
+
+export function calculateRecommendedSize(
+  heightCm: number,
+  weightKg: number,
+  product: Product,
+  globalCharts: StoreSizeCharts,
+): SizingRecommendation {
+  const mode = resolveChartModeForProduct(product);
+
+  // Accessories are one-size / universal
+  if (mode === 'accessories') {
+    const primarySize = product.sizes[0] || 'OS';
+    const stock = getSizeStock(product, primarySize);
+    const label =
+      product.customSizeChart?.accessorySizeLabel ||
+      globalCharts.accessorySizeLabel ||
+      primarySize;
+    const note =
+      product.customSizeChart?.accessoryNote ||
+      globalCharts.accessoryNote ||
+      'Universal adjustable fit.';
+    return {
+      outOfRange: false,
+      recommendedSize: primarySize,
+      chartType: 'accessories',
+      availableStock: stock,
+      note: `${label} — ${note}`,
+    };
+  }
+
+  const rawRows: (TopSizeRow | BottomSizeRow)[] =
+    mode === 'bottoms'
+      ? product.customSizeChart?.bottoms?.length
+        ? product.customSizeChart.bottoms
+        : globalCharts.bottoms
+      : product.customSizeChart?.tops?.length
+        ? product.customSizeChart.tops
+        : mode === 'tees'
+          ? globalCharts.tees
+          : globalCharts.tops;
+
+  if (!rawRows || rawRows.length === 0) {
+    return {
+      outOfRange: true,
+      recommendedSize: 'Захиалгаар',
+      chartType: mode,
+      availableStock: 0,
+      note: 'Хэмжээний хүснэгт тохируулагдаагүй тул захиалгаар хийнэ.',
+    };
+  }
+
+  // Parse all row envelopes
+  const parsed = rawRows
+    .map((row, index) => {
+      const h = parseNumericRange(row.heightRange);
+      const w = parseNumericRange(row.weightRange);
+      if (!h || !w) return null;
+      return {
+        index,
+        row,
+        hMin: h[0],
+        hMax: h[1],
+        hMid: (h[0] + h[1]) / 2,
+        wMin: w[0],
+        wMax: w[1],
+        wMid: (w[0] + w[1]) / 2,
+      };
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null);
+
+  if (parsed.length === 0) {
+    return {
+      outOfRange: true,
+      recommendedSize: 'Захиалгаар',
+      chartType: mode,
+      availableStock: 0,
+      note: 'Хэмжээний өгөгдөл хангалтгүй тул захиалгаар хийнэ.',
+    };
+  }
+
+  const globalHMin = Math.min(...parsed.map((p) => p.hMin));
+  const globalHMax = Math.max(...parsed.map((p) => p.hMax));
+  const globalWMin = Math.min(...parsed.map((p) => p.wMin));
+  const globalWMax = Math.max(...parsed.map((p) => p.wMax));
+
+  // Check overall min/max envelope
+  if (
+    !Number.isFinite(heightCm) ||
+    !Number.isFinite(weightKg) ||
+    heightCm < globalHMin ||
+    heightCm > globalHMax ||
+    weightKg < globalWMin ||
+    weightKg > globalWMax
+  ) {
+    return {
+      outOfRange: true,
+      recommendedSize: 'Захиалгаар',
+      chartType: mode,
+      availableStock: 0,
+      note: `Стандарт хэмжээний хязгаар (${globalHMin}–${globalHMax} см, ${globalWMin}–${globalWMax} кг)-аас хэтэрсэн тул тусгай захиалгаар урлана.`,
+    };
+  }
+
+  // Check for chart gaps (must fall inside at least one row's height range AND at least one row's weight range)
+  const heightMatches = parsed.filter((p) => heightCm >= p.hMin && heightCm <= p.hMax);
+  const weightMatches = parsed.filter((p) => weightKg >= p.wMin && weightKg <= p.wMax);
+
+  if (heightMatches.length === 0 || weightMatches.length === 0) {
+    return {
+      outOfRange: true,
+      recommendedSize: 'Захиалгаар',
+      chartType: mode,
+      availableStock: 0,
+      note: 'Оруулсан өндөр, жин стандарт хэмжээний завсарт таарч байгаа тул Захиалгаар хийлгэхийг зөвлөж байна.',
+    };
+  }
+
+  // Compute fractional row index for height and weight independently
+  const computeAxisIndex = (value: number, axis: 'h' | 'w'): number => {
+    const covering = parsed.filter((p) =>
+      axis === 'h' ? value >= p.hMin && value <= p.hMax : value >= p.wMin && value <= p.wMax,
+    );
+    if (covering.length === 1) {
+      return covering[0].index;
+    }
+    // Average closest midpoint among covering rows
+    let best = covering[0];
+    let bestDist = Infinity;
+    for (const c of covering) {
+      const mid = axis === 'h' ? c.hMid : c.wMid;
+      const dist = Math.abs(value - mid);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = c;
+      }
+    }
+    return best.index;
+  };
+
+  const heightIdx = computeAxisIndex(heightCm, 'h');
+  const weightIdx = computeAxisIndex(weightKg, 'w');
+
+  // Strict prompt weight ratios: 0.42 height weight for tops/tees, 0.25 for bottoms
+  const heightWeight = mode === 'bottoms' ? 0.25 : 0.42;
+  const weightWeight = 1 - heightWeight;
+  const weightedIndex = Math.round(heightIdx * heightWeight + weightIdx * weightWeight);
+  const clampedIdx = Math.max(0, Math.min(parsed.length - 1, weightedIndex));
+
+  // Map to available product sizes (prefer exact size in product.sizes; else nearest available in product.sizes)
+  const targetEntry = parsed[clampedIdx];
+  let matchedEntry = targetEntry;
+
+  if (!product.sizes.includes(targetEntry.row.size)) {
+    const validEntries = parsed.filter((p) => product.sizes.includes(p.row.size));
+    if (validEntries.length === 0) {
+      return {
+        outOfRange: true,
+        recommendedSize: 'Захиалгаар',
+        chartType: mode,
+        availableStock: 0,
+        note: 'Энэ загварт тохирох бэлэн хэмжээ байхгүй тул захиалгаар хийнэ.',
+      };
+    }
+    matchedEntry = validEntries.reduce((best, cur) =>
+      Math.abs(cur.index - clampedIdx) < Math.abs(best.index - clampedIdx) ? cur : best,
+    );
+  }
+
+  const stock = getSizeStock(product, matchedEntry.row.size);
+
+  return {
+    outOfRange: false,
+    recommendedSize: matchedEntry.row.size,
+    matchedRow: matchedEntry.row,
+    chartType: mode,
+    availableStock: stock,
+    note:
+      stock > 0
+        ? `${heightCm} см / ${weightKg} кг биеийн харьцаанд ${matchedEntry.row.size} хэмжээ хамгийн тохиромжтой (${stock} ширхэг бэлэн).`
+        : `${heightCm} см / ${weightKg} кг биеийн харьцаанд ${matchedEntry.row.size} хэмжээ таарна (Одоогоор дууссан).`,
+  };
+}

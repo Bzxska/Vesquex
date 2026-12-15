@@ -1,0 +1,189 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "Direct-to-consumer streetwear garment in the Vesquex catalog.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "sku": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[A-Z0-9_-]+$" },
+        "category": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "price": { "type": "number", "description": "Integer price in MNT (0-50000000)" },
+        "description": { "type": "string", "minLength": 5, "maxLength": 600 },
+        "fabricSpec": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "motifType": { "type": "string", "enum": ["spike", "chain", "fluid", "reticle", "orb", "crest"] },
+        "garmentType": { "type": "string", "enum": ["hoodie", "tee", "jacket", "cargo", "cap", "beanie"] },
+        "sizes": { "type": "array", "description": "1-10 size labels, each <= 16 chars" },
+        "stock": { "type": "number", "description": "Total stock integer 0-100000" },
+        "active": { "type": "boolean" },
+        "sizeStock": { "type": "object", "description": "Optional per-size stock map, max 10 keys" },
+        "featured": { "type": "boolean" },
+        "displayOrder": { "type": "number" },
+        "dropTag": { "type": "string", "maxLength": 40 },
+        "imageUrl": { "type": "string", "maxLength": 450000 },
+        "galleryUrls": { "type": "array", "description": "Max 4 image URLs or data URIs" },
+        "customSizeChart": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "name",
+        "sku",
+        "category",
+        "price",
+        "description",
+        "fabricSpec",
+        "motifType",
+        "garmentType",
+        "sizes",
+        "stock",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Bank-transfer customer order containing PII restricted to order owner and admins.",
+      "type": "object",
+      "properties": {
+        "orderNumber": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^[A-Z0-9-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "customerEmail": { "type": "string", "minLength": 5, "maxLength": 150 },
+        "customerPhone": { "type": "string", "minLength": 5, "maxLength": 40 },
+        "shippingAddress": { "type": "string", "minLength": 5, "maxLength": 300 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "postalCode": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "items": { "type": "array", "description": "1-15 ordered garment line items" },
+        "itemsCount": { "type": "number" },
+        "subtotal": { "type": "number" },
+        "shippingFee": { "type": "number" },
+        "total": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["bank_transfer"] },
+        "bankTransferRef": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "senderBankName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "senderAccountName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "status": { "type": "string", "enum": ["pending_verification", "verified", "shipped", "cancelled"] },
+        "discountAmount": { "type": "number" },
+        "promoCode": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "transferNote": { "type": "string", "maxLength": 300 },
+        "stockDeducted": { "type": "boolean" },
+        "adminNotes": { "type": "string", "maxLength": 300 },
+        "verifiedBy": { "type": "string", "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "orderNumber",
+        "userId",
+        "customerName",
+        "customerEmail",
+        "customerPhone",
+        "shippingAddress",
+        "city",
+        "postalCode",
+        "items",
+        "itemsCount",
+        "subtotal",
+        "shippingFee",
+        "total",
+        "paymentMethod",
+        "bankTransferRef",
+        "senderBankName",
+        "senderAccountName",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OrderStatus": {
+      "title": "OrderStatus",
+      "description": "Zero-PII cross-device order status document keyed by SHA-256 lookup ID.",
+      "type": "object",
+      "properties": {
+        "orderNumber": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^[A-Z0-9-]+$" },
+        "status": { "type": "string", "enum": ["pending_verification", "verified", "shipped", "cancelled"] },
+        "itemsCount": { "type": "number" },
+        "itemsSummary": { "type": "array", "description": "1-15 item summary strings <= 140 chars" },
+        "total": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "orderNumber",
+        "status",
+        "itemsCount",
+        "itemsSummary",
+        "total",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StoreConfig": {
+      "title": "StoreConfig",
+      "description": "Global storefront configuration document at /storeConfig/main.",
+      "type": "object",
+      "properties": {
+        "bankName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "accountHolder": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "accountNumber": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "transferInstructions": { "type": "string", "minLength": 5, "maxLength": 400 },
+        "currency": { "type": "string", "minLength": 3, "maxLength": 8 },
+        "freeShippingThreshold": { "type": "number" },
+        "flatShippingFee": { "type": "number" },
+        "categories": { "type": "array" },
+        "promoCodes": { "type": "array" },
+        "sizeCharts": { "type": "object" },
+        "siteContent": { "type": "object" },
+        "textOffsets": { "type": "object" },
+        "textStyles": { "type": "object" },
+        "customTexts": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "bankName",
+        "accountHolder",
+        "accountNumber",
+        "transferInstructions",
+        "currency",
+        "freeShippingThreshold",
+        "flatShippingFee",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Delegated admin record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 5, "maxLength": 150 },
+        "role": { "type": "string", "enum": ["admin", "owner"] },
+        "addedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "role", "addedAt"]
+    }
+  },
+  "firestore": {
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Public storefront product catalog; admin-only writes."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer bank-transfer orders with PII restricted to owner and admins."
+    },
+    "/orderStatus/{lookupId}": {
+      "schema": { "$ref": "#/entities/OrderStatus" },
+      "description": "Zero-PII cross-device lookup documents (direct get only, no list)."
+    },
+    "/storeConfig/main": {
+      "schema": { "$ref": "#/entities/StoreConfig" },
+      "description": "Singleton store configuration (public get, admin create/update)."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Delegated administrator registry keyed by Firebase Auth UID."
+    }
+  }
+}

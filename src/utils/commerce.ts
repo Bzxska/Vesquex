@@ -1,0 +1,583 @@
+import type { Order, OrderItem, OrderStatus, Product, PromoCode, StoreConfig } from '../types/vesquex';
+
+export function formatMnt(amount: number): string {
+  const safe = Number.isFinite(amount) ? Math.round(amount) : 0;
+  return `${safe.toLocaleString('en-US')}₮`;
+}
+
+export function sanitizeDocId(raw: string): string {
+  const cleaned = raw
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .toLowerCase()
+    .slice(0, 128);
+  return cleaned || `item-${Date.now()}`;
+}
+
+export function normalizePhone(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length === 11 && digits.startsWith('976')) {
+    return digits.slice(3);
+  }
+  return digits;
+}
+
+export function isValidMongolianPhone(raw: string): boolean {
+  return /^\d{8}$/.test(normalizePhone(raw));
+}
+
+export function normalizeOrderNumber(raw: string): string {
+  return raw
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, '')
+    .replace(/[^A-Z0-9-]/g, '');
+}
+
+export async function buildOrderLookupId(
+  orderNumber: string,
+  customerPhone: string,
+): Promise<string> {
+  const cleanOrder = normalizeOrderNumber(orderNumber);
+  const cleanPhone = normalizePhone(customerPhone);
+
+  if (cleanOrder.length < 4 || cleanPhone.length < 8) {
+    throw new Error('Захиалгын дугаар (дор хаяж 4 тэмдэгт) болон 8 оронтой утасны дугаараа зөв оруулна уу.');
+  }
+
+  const input = `${cleanOrder}::${cleanPhone}`;
+  const encoded = new TextEncoder().encode(input);
+  const hashBuffer = await globalThis.crypto.subtle.digest('SHA-256', encoded);
+  const hex = Array.from(new Uint8Array(hashBuffer))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+  return `trk_${hex.slice(0, 32)}`;
+}
+
+export function generateOrderId(now = Date.now()): string {
+  const alphabet = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  let suffix = '';
+  for (let i = 0; i < 4; i++) {
+    suffix += alphabet[Math.floor(Math.random() * alphabet.length)];
+  }
+  return `ord_${now}_${suffix}`;
+}
+
+export function generateOrderNumber(date = new Date()): string {
+  const yy = String(date.getUTCFullYear()).slice(-2);
+  const mm = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(date.getUTCDate()).padStart(2, '0');
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+  let rand = '';
+  for (let i = 0; i < 4; i++) {
+    rand += alphabet[Math.floor(Math.random() * alphabet.length)];
+  }
+  return `ZYV-${yy}${mm}${dd}-${rand}`;
+}
+
+export function deriveProductStock(product: Pick<Product, 'stock' | 'sizeStock' | 'sizes'>): number {
+  if (product.sizeStock && Object.keys(product.sizeStock).length > 0) {
+    return Object.values(product.sizeStock).reduce((sum, qty) => {
+      const n = Number.isFinite(qty) ? Math.max(0, Math.floor(qty)) : 0;
+      return sum + n;
+    }, 0);
+  }
+  return Number.isFinite(product.stock) ? Math.max(0, Math.floor(product.stock)) : 0;
+}
+
+export function getSizeStock(product: Pick<Product, 'stock' | 'sizeStock' | 'sizes'>, size: string): number {
+  if (product.sizeStock && Object.prototype.hasOwnProperty.call(product.sizeStock, size)) {
+    const val = product.sizeStock[size];
+    return Number.isFinite(val) ? Math.max(0, Math.floor(val)) : 0;
+  }
+  if (product.sizes.includes(size)) {
+    return Math.max(0, Math.floor(product.stock));
+  }
+  return 0;
+}
+
+export interface PromoValidationResult {
+  valid: boolean;
+  code?: string;
+  discountAmount: number;
+  message: string;
+}
+
+export function validateAndApplyPromo(
+  rawCode: string,
+  subtotal: number,
+  promoCodes: PromoCode[],
+): PromoValidationResult {
+  const cleanCode = rawCode.trim().toUpperCase();
+  if (!cleanCode) {
+    return { valid: false, discountAmount: 0, message: 'Промо кодоо оруулна уу.' };
+  }
+  const match = promoCodes.find((p) => p.code.toUpperCase() === cleanCode);
+  if (!match || !match.active) {
+    return { valid: false, discountAmount: 0, message: 'Хүчингүй эсвэл идэвхгүй промо код байна.' };
+  }
+  if (match.minSubtotal && subtotal < match.minSubtotal) {
+    return {
+      valid: false,
+      discountAmount: 0,
+      message: `Энэ код ${formatMnt(match.minSubtotal)}-с дээш захиалгад үйлчилнэ.`,
+    };
+  }
+  const rawDiscount =
+    match.type === 'percent'
+      ? Math.round((subtotal * Math.min(100, Math.max(0, match.value))) / 100)
+      : Math.round(Math.max(0, match.value));
+  const discountAmount = Math.min(subtotal, Math.max(0, rawDiscount));
+  return {
+    valid: true,
+    code: match.code.toUpperCase(),
+    discountAmount,
+    message:
+      match.type === 'percent'
+        ? `${match.code.toUpperCase()} (-${match.value}%) амжилттай хэрэгжлээ.`
+        : `${match.code.toUpperCase()} (-${formatMnt(discountAmount)}) амжилттай хэрэгжлээ.`,
+  };
+}
+
+export interface CheckoutTotals {
+  subtotal: number;
+  discountAmount: number;
+  discountedSubtotal: number;
+  shippingFee: number;
+  total: number;
+  freeShippingRemaining: number;
+}
+
+export function calculateCheckoutTotals(
+  subtotal: number,
+  discountAmount: number,
+  config: Pick<StoreConfig, 'freeShippingThreshold' | 'flatShippingFee'>,
+): CheckoutTotals {
+  const safeSubtotal = Math.max(0, Math.round(subtotal));
+  const safeDiscount = Math.min(safeSubtotal, Math.max(0, Math.round(discountAmount)));
+  const discountedSubtotal = Math.max(0, safeSubtotal - safeDiscount);
+  const shippingFee =
+    discountedSubtotal === 0 || discountedSubtotal >= config.freeShippingThreshold
+      ? 0
+      : Math.max(0, Math.round(config.flatShippingFee));
+  const total = discountedSubtotal + shippingFee;
+  const freeShippingRemaining = Math.max(0, config.freeShippingThreshold - discountedSubtotal);
+  return {
+    subtotal: safeSubtotal,
+    discountAmount: safeDiscount,
+    discountedSubtotal,
+    shippingFee,
+    total,
+    freeShippingRemaining,
+  };
+}
+
+export interface MongolianAddressParts {
+  region: string;
+  subdivision: string;
+  unit: string;
+  building: string;
+  apartment: string;
+  extraNote?: string;
+}
+
+export function formatShippingAddress(parts: MongolianAddressParts): string {
+  const segments = [
+    parts.region.trim(),
+    parts.subdivision.trim(),
+    parts.unit.trim(),
+    parts.building.trim() ? `${parts.building.trim()} байр` : '',
+    parts.apartment.trim() ? `${parts.apartment.trim()} тоот` : '',
+    parts.extraNote?.trim() || '',
+  ].filter(Boolean);
+  return segments.join(', ').slice(0, 300);
+}
+
+export function buildItemsSummary(items: OrderItem[]): string[] {
+  return items.slice(0, 15).map((item) => {
+    const line = `${item.quantity}x ${item.name} (${item.size})`;
+    return line.slice(0, 140);
+  });
+}
+
+function escapeCsvCell(value: unknown): string {
+  const str = String(value ?? '');
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+export function exportOrdersToCsv(orders: Order[]): string {
+  const headers = [
+    'Order Number',
+    'Status',
+    'Created At',
+    'Updated At',
+    'Customer Name',
+    'Customer Email',
+    'Customer Phone',
+    'City',
+    'Postal Code',
+    'Shipping Address',
+    'Items Count',
+    'Items Summary',
+    'Subtotal (MNT)',
+    'Discount (MNT)',
+    'Promo Code',
+    'Shipping Fee (MNT)',
+    'Total / Transfer Ref',
+  ];
+
+  const rows = orders.map((order) => [
+    order.orderNumber,
+    order.status,
+    new Date(order.createdAtMs).toISOString(),
+    new Date(order.updatedAtMs).toISOString(),
+    order.customerName,
+    order.customerEmail,
+    order.customerPhone,
+    order.city,
+    order.postalCode,
+    order.shippingAddress,
+    order.itemsCount,
+    buildItemsSummary(order.items).join(' | '),
+    order.subtotal,
+    order.discountAmount ?? 0,
+    order.promoCode ?? '',
+    order.shippingFee,
+    `${order.total} MNT | ${order.senderBankName} / ${order.senderAccountName} / ${order.bankTransferRef}`,
+  ]);
+
+  return [headers, ...rows].map((row) => row.map(escapeCsvCell).join(',')).join('\r\n');
+}
+
+export type AnalyticsDateRange = 'today' | '7d' | '30d' | 'month' | 'all';
+
+export interface PeriodDelta {
+  current: number;
+  previous: number;
+  percentDelta: number | null;
+}
+
+export interface RevenueBucket {
+  label: string;
+  revenue: number;
+  orders: number;
+}
+
+export interface ProductPerformanceRow {
+  productId: string;
+  name: string;
+  sku: string;
+  category: string;
+  units: number;
+  revenue: number;
+}
+
+export interface CategoryBreakdownRow {
+  category: string;
+  units: number;
+  revenue: number;
+  sharePercent: number;
+}
+
+export interface SizeDemandRow {
+  size: string;
+  orderedUnits: number;
+  currentStock: number;
+}
+
+export interface LowStockAlertRow {
+  productId: string;
+  productName: string;
+  sku: string;
+  size: string;
+  stock: number;
+}
+
+export interface AdminAnalyticsSummary {
+  grossRevenue: PeriodDelta;
+  verifiedRevenue: PeriodDelta;
+  pendingRevenue: number;
+  averageOrderValue: PeriodDelta;
+  nonCancelledOrders: PeriodDelta;
+  countsByStatus: Record<OrderStatus, number>;
+  verificationRate: number;
+  fulfillmentRate: number;
+  cancellationRate: number;
+  revenueBuckets: RevenueBucket[];
+  topProducts: ProductPerformanceRow[];
+  categoryBreakdown: CategoryBreakdownRow[];
+  sizeDemand: SizeDemandRow[];
+  lowStockAlerts: LowStockAlertRow[];
+}
+
+function getRangeBounds(range: AnalyticsDateRange, nowMs: number): {
+  startMs: number;
+  endMs: number;
+  prevStartMs: number | null;
+  prevEndMs: number | null;
+} {
+  const now = new Date(nowMs);
+  if (range === 'all') {
+    return { startMs: 0, endMs: nowMs + 1, prevStartMs: null, prevEndMs: null };
+  }
+  if (range === 'today') {
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const dayMs = 24 * 60 * 60 * 1000;
+    return {
+      startMs: startOfToday,
+      endMs: nowMs + 1,
+      prevStartMs: startOfToday - dayMs,
+      prevEndMs: startOfToday,
+    };
+  }
+  if (range === 'month') {
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+    const startOfPrevMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1).getTime();
+    return {
+      startMs: startOfMonth,
+      endMs: nowMs + 1,
+      prevStartMs: startOfPrevMonth,
+      prevEndMs: startOfMonth,
+    };
+  }
+  const days = range === '7d' ? 7 : 30;
+  const spanMs = days * 24 * 60 * 60 * 1000;
+  return {
+    startMs: nowMs - spanMs,
+    endMs: nowMs + 1,
+    prevStartMs: nowMs - spanMs * 2,
+    prevEndMs: nowMs - spanMs,
+  };
+}
+
+function computeDelta(current: number, previous: number, hasPrev: boolean): PeriodDelta {
+  if (!hasPrev) {
+    return { current, previous: 0, percentDelta: null };
+  }
+  if (previous === 0) {
+    return { current, previous, percentDelta: current > 0 ? 100 : 0 };
+  }
+  return {
+    current,
+    previous,
+    percentDelta: Math.round(((current - previous) / previous) * 1000) / 10,
+  };
+}
+
+export function computeAdminAnalytics(
+  orders: Order[],
+  products: Product[],
+  range: AnalyticsDateRange,
+  nowMs = Date.now(),
+): AdminAnalyticsSummary {
+  const bounds = getRangeBounds(range, nowMs);
+  const currentOrders = orders.filter(
+    (o) => o.createdAtMs >= bounds.startMs && o.createdAtMs < bounds.endMs,
+  );
+  const prevOrders =
+    bounds.prevStartMs !== null && bounds.prevEndMs !== null
+      ? orders.filter(
+          (o) => o.createdAtMs >= bounds.prevStartMs! && o.createdAtMs < bounds.prevEndMs!,
+        )
+      : [];
+
+  const summarize = (list: Order[]) => {
+    const active = list.filter((o) => o.status !== 'cancelled');
+    const gross = active.reduce((s, o) => s + o.total, 0);
+    const verified = active
+      .filter((o) => o.status === 'verified' || o.status === 'shipped')
+      .reduce((s, o) => s + o.total, 0);
+    const pending = active
+      .filter((o) => o.status === 'pending_verification')
+      .reduce((s, o) => s + o.total, 0);
+    const aov = active.length > 0 ? Math.round(gross / active.length) : 0;
+    return { gross, verified, pending, aov, activeCount: active.length };
+  };
+
+  const curr = summarize(currentOrders);
+  const prev = summarize(prevOrders);
+  const hasPrev = bounds.prevStartMs !== null;
+
+  const countsByStatus: Record<OrderStatus, number> = {
+    pending_verification: 0,
+    verified: 0,
+    shipped: 0,
+    cancelled: 0,
+  };
+  for (const o of currentOrders) {
+    countsByStatus[o.status] = (countsByStatus[o.status] ?? 0) + 1;
+  }
+
+  const totalOrderCount = currentOrders.length;
+  const verifiedOrShippedCount = countsByStatus.verified + countsByStatus.shipped;
+  const verificationRate =
+    totalOrderCount > 0 ? Math.round((verifiedOrShippedCount / totalOrderCount) * 1000) / 10 : 0;
+  const fulfillmentRate =
+    verifiedOrShippedCount > 0
+      ? Math.round((countsByStatus.shipped / verifiedOrShippedCount) * 1000) / 10
+      : 0;
+  const cancellationRate =
+    totalOrderCount > 0 ? Math.round((countsByStatus.cancelled / totalOrderCount) * 1000) / 10 : 0;
+
+  // Trend buckets
+  const activeOrders = currentOrders.filter((o) => o.status !== 'cancelled');
+  const bucketMap = new Map<string, { revenue: number; orders: number }>();
+  const bucketCount = range === 'today' ? 6 : range === '7d' ? 7 : range === '30d' ? 10 : 8;
+
+  if (range === '7d') {
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(nowMs - i * 86400000);
+      const key = `${d.getMonth() + 1}/${d.getDate()}`;
+      bucketMap.set(key, { revenue: 0, orders: 0 });
+    }
+    for (const o of activeOrders) {
+      const d = new Date(o.createdAtMs);
+      const key = `${d.getMonth() + 1}/${d.getDate()}`;
+      const existing = bucketMap.get(key);
+      if (existing) {
+        existing.revenue += o.total;
+        existing.orders += 1;
+      }
+    }
+  } else {
+    const minTs =
+      range === 'all' && activeOrders.length > 0
+        ? Math.min(...activeOrders.map((o) => o.createdAtMs))
+        : bounds.startMs;
+    const span = Math.max(1, nowMs - minTs);
+    const step = span / bucketCount;
+    for (let i = 0; i < bucketCount; i++) {
+      const bStart = minTs + i * step;
+      const d = new Date(bStart);
+      const label =
+        range === 'today'
+          ? `${String(d.getHours()).padStart(2, '0')}:00`
+          : `${d.getMonth() + 1}/${d.getDate()}`;
+      const uniqueLabel = bucketMap.has(label) ? `${label} (${i + 1})` : label;
+      bucketMap.set(uniqueLabel, { revenue: 0, orders: 0 });
+    }
+    const keys = Array.from(bucketMap.keys());
+    for (const o of activeOrders) {
+      const idx = Math.min(
+        bucketCount - 1,
+        Math.max(0, Math.floor((o.createdAtMs - minTs) / step)),
+      );
+      const bucket = bucketMap.get(keys[idx]);
+      if (bucket) {
+        bucket.revenue += o.total;
+        bucket.orders += 1;
+      }
+    }
+  }
+
+  const revenueBuckets: RevenueBucket[] = Array.from(bucketMap.entries()).map(([label, v]) => ({
+    label,
+    revenue: v.revenue,
+    orders: v.orders,
+  }));
+
+  // Product & Category & Size breakdown
+  const prodMap = new Map<string, ProductPerformanceRow>();
+  const catMap = new Map<string, { units: number; revenue: number }>();
+  const sizeOrderedMap = new Map<string, number>();
+
+  for (const o of activeOrders) {
+    for (const item of o.items) {
+      const lineRev = item.unitPrice * item.quantity;
+      const pEntry = prodMap.get(item.productId) ?? {
+        productId: item.productId,
+        name: item.name,
+        sku: item.sku,
+        category: item.category,
+        units: 0,
+        revenue: 0,
+      };
+      pEntry.units += item.quantity;
+      pEntry.revenue += lineRev;
+      prodMap.set(item.productId, pEntry);
+
+      const cEntry = catMap.get(item.category) ?? { units: 0, revenue: 0 };
+      cEntry.units += item.quantity;
+      cEntry.revenue += lineRev;
+      catMap.set(item.category, cEntry);
+
+      sizeOrderedMap.set(item.size, (sizeOrderedMap.get(item.size) ?? 0) + item.quantity);
+    }
+  }
+
+  const topProducts = Array.from(prodMap.values())
+    .sort((a, b) => b.revenue - a.revenue)
+    .slice(0, 8);
+
+  const totalCatRev = Array.from(catMap.values()).reduce((s, c) => s + c.revenue, 0);
+  const categoryBreakdown: CategoryBreakdownRow[] = Array.from(catMap.entries())
+    .map(([category, v]) => ({
+      category,
+      units: v.units,
+      revenue: v.revenue,
+      sharePercent: totalCatRev > 0 ? Math.round((v.revenue / totalCatRev) * 1000) / 10 : 0,
+    }))
+    .sort((a, b) => b.revenue - a.revenue);
+
+  // Size stock aggregation & Low-stock alerts (<= 3)
+  const sizeStockMap = new Map<string, number>();
+  const lowStockAlerts: LowStockAlertRow[] = [];
+
+  for (const p of products) {
+    if (!p.active) continue;
+    for (const sz of p.sizes) {
+      const qty = getSizeStock(p, sz);
+      sizeStockMap.set(sz, (sizeStockMap.get(sz) ?? 0) + qty);
+      if (qty <= 3) {
+        lowStockAlerts.push({
+          productId: p.id,
+          productName: p.name,
+          sku: p.sku,
+          size: sz,
+          stock: qty,
+        });
+      }
+    }
+  }
+
+  const allSizes = Array.from(new Set([...sizeOrderedMap.keys(), ...sizeStockMap.keys()]));
+  const sizeOrderRank = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'OS'];
+  allSizes.sort((a, b) => {
+    const ia = sizeOrderRank.indexOf(a);
+    const ib = sizeOrderRank.indexOf(b);
+    if (ia === -1 && ib === -1) return a.localeCompare(b);
+    if (ia === -1) return 1;
+    if (ib === -1) return -1;
+    return ia - ib;
+  });
+
+  const sizeDemand: SizeDemandRow[] = allSizes.map((size) => ({
+    size,
+    orderedUnits: sizeOrderedMap.get(size) ?? 0,
+    currentStock: sizeStockMap.get(size) ?? 0,
+  }));
+
+  lowStockAlerts.sort((a, b) => a.stock - b.stock || a.productName.localeCompare(b.productName));
+
+  return {
+    grossRevenue: computeDelta(curr.gross, prev.gross, hasPrev),
+    verifiedRevenue: computeDelta(curr.verified, prev.verified, hasPrev),
+    pendingRevenue: curr.pending,
+    averageOrderValue: computeDelta(curr.aov, prev.aov, hasPrev),
+    nonCancelledOrders: computeDelta(curr.activeCount, prev.activeCount, hasPrev),
+    countsByStatus,
+    verificationRate,
+    fulfillmentRate,
+    cancellationRate,
+    revenueBuckets,
+    topProducts,
+    categoryBreakdown,
+    sizeDemand,
+    lowStockAlerts,
+  };
+}

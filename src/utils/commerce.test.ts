@@ -1,0 +1,177 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  buildOrderLookupId,
+  calculateCheckoutTotals,
+  computeAdminAnalytics,
+  deriveProductStock,
+  exportOrdersToCsv,
+  formatShippingAddress,
+  generateOrderNumber,
+  isValidMongolianPhone,
+  normalizePhone,
+  validateAndApplyPromo,
+} from './commerce';
+import { DEFAULT_STORE_CONFIG, SEED_PRODUCTS } from '../data/seedData';
+import type { Order } from '../types/vesquex';
+
+test('normalizePhone strips +976 prefix and non-digits', () => {
+  assert.equal(normalizePhone('+976 9911-2233'), '99112233');
+  assert.equal(normalizePhone('97688112233'), '88112233');
+  assert.equal(normalizePhone('9911 2233'), '99112233');
+  assert.equal(isValidMongolianPhone('+976 9911-2233'), true);
+  assert.equal(isValidMongolianPhone('991122'), false);
+});
+
+test('buildOrderLookupId produces deterministic trk_ SHA-256 hash and normalizes inputs', async () => {
+  const id1 = await buildOrderLookupId('zyv-261214-ab12', '+976 9911-2233');
+  const id2 = await buildOrderLookupId('  ZYV-261214-AB12 ', '99112233');
+  assert.equal(id1, id2);
+  assert.match(id1, /^trk_[a-f0-9]{32}$/);
+  await assert.rejects(() => buildOrderLookupId('AB', '99112233'));
+  await assert.rejects(() => buildOrderLookupId('ZYV-261214-AB12', '12345'));
+});
+
+test('generateOrderNumber follows ZYV-YYMMDD-XXXX UTC format', () => {
+  const fixedDate = new Date('2026-12-14T08:00:00Z');
+  const num = generateOrderNumber(fixedDate);
+  assert.match(num, /^ZYV-261214-[A-Z0-9]{4}$/);
+});
+
+test('promo validation and shipping threshold calculation apply discount before shipping', () => {
+  const valid = validateAndApplyPromo('zyv10', 520000, DEFAULT_STORE_CONFIG.promoCodes);
+  assert.equal(valid.valid, true);
+  assert.equal(valid.discountAmount, 52000);
+
+  // Discounted subtotal = 468,000 < 500,000 => flat 10,000 shipping applies
+  const totals = calculateCheckoutTotals(520000, valid.discountAmount, DEFAULT_STORE_CONFIG);
+  assert.equal(totals.discountedSubtotal, 468000);
+  assert.equal(totals.shippingFee, 10000);
+  assert.equal(totals.total, 478000);
+
+  // Below minSubtotal 100,000 => rejected
+  const tooLow = validateAndApplyPromo('ZYV10', 80000, DEFAULT_STORE_CONFIG.promoCodes);
+  assert.equal(tooLow.valid, false);
+});
+
+test('deriveProductStock sums sizeStock cleanly', () => {
+  assert.equal(
+    deriveProductStock({ sizes: ['S', 'M'], stock: 99, sizeStock: { S: 2, M: 5 } }),
+    7,
+  );
+});
+
+test('formatShippingAddress combines Mongolian hierarchy under 300 chars', () => {
+  const addr = formatShippingAddress({
+    region: 'Улаанбаатар',
+    subdivision: 'Хан-Уул дүүрэг',
+    unit: '15-р хороо',
+    building: '45',
+    apartment: '12',
+    extraNote: 'Орцны код 1234',
+  });
+  assert.equal(addr, 'Улаанбаатар, Хан-Уул дүүрэг, 15-р хороо, 45 байр, 12 тоот, Орцны код 1234');
+  assert.ok(addr.length <= 300);
+});
+
+test('exportOrdersToCsv emits 17 RFC-4180 columns', () => {
+  const sampleOrder: Order = {
+    id: 'ord_1_abcd',
+    orderNumber: 'ZYV-261214-AA11',
+    userId: 'guest',
+    customerName: 'Bat-Erdene "Bataa"',
+    customerEmail: 'bataa@example.mn',
+    customerPhone: '99112233',
+    shippingAddress: 'Улаанбаатар, Сүхбаатар дүүрэг, 1-р хороо',
+    city: 'Улаанбаатар',
+    postalCode: '00000',
+    items: [
+      {
+        productId: 'vsq-obsidian-520-hoodie',
+        sku: 'VSQ-HD-001',
+        name: 'Obsidian 520gsm Boxy Hoodie',
+        category: 'Hoodies',
+        size: 'L',
+        unitPrice: 265000,
+        quantity: 2,
+      },
+    ],
+    itemsCount: 2,
+    subtotal: 530000,
+    shippingFee: 0,
+    total: 530000,
+    paymentMethod: 'bank_transfer',
+    bankTransferRef: 'Bat-Erdene 99112233',
+    senderBankName: 'Хаан Банк (Khan Bank)',
+    senderAccountName: 'Bat-Erdene',
+    status: 'verified',
+    createdAtMs: Date.UTC(2026, 11, 14, 10, 0, 0),
+    updatedAtMs: Date.UTC(2026, 11, 14, 11, 0, 0),
+  };
+
+  const csv = exportOrdersToCsv([sampleOrder]);
+  const lines = csv.split('\r\n');
+  assert.equal(lines.length, 2);
+  assert.equal(lines[0].split(',').length, 17);
+  assert.ok(lines[1].includes('""Bataa""'));
+});
+
+test('computeAdminAnalytics excludes cancelled orders from revenue and identifies low stock <= 3', () => {
+  const now = Date.UTC(2026, 11, 14, 12, 0, 0);
+  const orders: Order[] = [
+    {
+      id: 'ord_1',
+      orderNumber: 'ZYV-261214-0001',
+      userId: 'u1',
+      customerName: 'Customer A',
+      customerEmail: 'a@test.mn',
+      customerPhone: '99110001',
+      shippingAddress: 'UB',
+      city: 'Улаанбаатар',
+      postalCode: '00000',
+      items: [{ productId: 'vsq-obsidian-520-hoodie', sku: 'VSQ-HD-001', name: 'Hoodie', category: 'Hoodies', size: 'M', unitPrice: 265000, quantity: 1 }],
+      itemsCount: 1,
+      subtotal: 265000,
+      shippingFee: 10000,
+      total: 275000,
+      paymentMethod: 'bank_transfer',
+      bankTransferRef: 'A 99110001',
+      senderBankName: 'Khan',
+      senderAccountName: 'A',
+      status: 'verified',
+      createdAtMs: now - 3600000,
+      updatedAtMs: now - 1800000,
+    },
+    {
+      id: 'ord_2',
+      orderNumber: 'ZYV-261214-0002',
+      userId: 'u2',
+      customerName: 'Customer B',
+      customerEmail: 'b@test.mn',
+      customerPhone: '99110002',
+      shippingAddress: 'UB',
+      city: 'Улаанбаатар',
+      postalCode: '00000',
+      items: [{ productId: 'vsq-steppe-3l-shell-jacket', sku: 'VSQ-JK-002', name: 'Shell', category: 'Outerwear', size: 'L', unitPrice: 485000, quantity: 1 }],
+      itemsCount: 1,
+      subtotal: 485000,
+      shippingFee: 10000,
+      total: 495000,
+      paymentMethod: 'bank_transfer',
+      bankTransferRef: 'B 99110002',
+      senderBankName: 'Golomt',
+      senderAccountName: 'B',
+      status: 'cancelled',
+      createdAtMs: now - 7200000,
+      updatedAtMs: now - 3600000,
+    },
+  ];
+
+  const analytics = computeAdminAnalytics(orders, SEED_PRODUCTS, '7d', now);
+  assert.equal(analytics.grossRevenue.current, 275000);
+  assert.equal(analytics.verifiedRevenue.current, 275000);
+  assert.equal(analytics.countsByStatus.cancelled, 1);
+  assert.equal(analytics.cancellationRate, 50);
+  assert.ok(analytics.lowStockAlerts.every((row) => row.stock <= 3));
+  assert.ok(analytics.lowStockAlerts.length > 0);
+});

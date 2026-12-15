@@ -1,0 +1,170 @@
+export type MotifType = 'spike' | 'chain' | 'fluid' | 'reticle' | 'orb' | 'crest';
+
+export type GarmentType = 'hoodie' | 'tee' | 'jacket' | 'cargo' | 'cap' | 'beanie';
+
+export type OrderStatus = 'pending_verification' | 'verified' | 'shipped' | 'cancelled';
+
+export interface TopSizeRow {
+  size: string;
+  heightRange: string;
+  weightRange: string;
+  chestCm: string;
+  shoulderCm: string;
+  lengthCm: string;
+  sleeveCm: string;
+}
+
+export interface BottomSizeRow {
+  size: string;
+  heightRange: string;
+  weightRange: string;
+  waistCm: string;
+  lengthCm: string;
+  thighCm: string;
+}
+
+export interface CustomSizeChart {
+  mode: 'tops' | 'bottoms' | 'accessories';
+  tops?: TopSizeRow[];
+  bottoms?: BottomSizeRow[];
+  accessorySizeLabel?: string;
+  accessoryRange?: string;
+  accessoryNote?: string;
+}
+
+export interface Product {
+  id: string;
+  name: string;
+  sku: string;
+  category: string;
+  price: number;
+  description: string;
+  fabricSpec: string;
+  motifType: MotifType;
+  garmentType: GarmentType;
+  sizes: string[];
+  stock: number;
+  active: boolean;
+  sizeStock?: Record<string, number>;
+  featured?: boolean;
+  displayOrder?: number;
+  dropTag?: string;
+  imageUrl?: string;
+  galleryUrls?: string[];
+  customSizeChart?: CustomSizeChart;
+  createdAtMs?: number;
+  updatedAtMs?: number;
+}
+
+export interface OrderItem {
+  productId: string;
+  sku: string;
+  name: string;
+  category: string;
+  size: string;
+  unitPrice: number;
+  quantity: number;
+}
+
+export interface Order {
+  id: string;
+  orderNumber: string;
+  userId: string;
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  shippingAddress: string;
+  city: string;
+  postalCode: string;
+  items: OrderItem[];
+  itemsCount: number;
+  subtotal: number;
+  shippingFee: number;
+  total: number;
+  paymentMethod: 'bank_transfer';
+  bankTransferRef: string;
+  senderBankName: string;
+  senderAccountName: string;
+  status: OrderStatus;
+  discountAmount?: number;
+  promoCode?: string;
+  transferNote?: string;
+  stockDeducted?: boolean;
+  adminNotes?: string;
+  verifiedBy?: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface OrderStatusLookup {
+  orderNumber: string;
+  status: OrderStatus;
+  itemsCount: number;
+  itemsSummary: string[];
+  total: number;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface StoreCategory {
+  id: string;
+  label: string;
+}
+
+export interface PromoCode {
+  code: string;
+  type: 'percent' | 'fixed';
+  value: number;
+  minSubtotal?: number;
+  active: boolean;
+}
+
+export interface StoreSizeCharts {
+  tops: TopSizeRow[];
+  tees: TopSizeRow[];
+  bottoms: BottomSizeRow[];
+  accessorySizeLabel: string;
+  accessoryRange: string;
+  accessoryNote: string;
+}
+
+export interface StoreConfig {
+  bankName: string;
+  accountHolder: string;
+  accountNumber: string;
+  transferInstructions: string;
+  currency: string;
+  freeShippingThreshold: number;
+  flatShippingFee: number;
+  categories: StoreCategory[];
+  promoCodes: PromoCode[];
+  sizeCharts: StoreSizeCharts;
+  siteContent: Record<string, string>;
+  // Preserved optional legacy fields from existing Firestore docs
+  textOffsets?: Record<string, unknown>;
+  textStyles?: Record<string, unknown>;
+  customTexts?: Record<string, unknown>;
+  updatedAtMs?: number;
+}
+
+export interface AdminRecord {
+  uid: string;
+  email: string;
+  role: 'admin' | 'owner';
+  addedAtMs?: number;
+}
+
+export interface CartItem {
+  productId: string;
+  sku: string;
+  name: string;
+  category: string;
+  size: string;
+  unitPrice: number;
+  quantity: number;
+  imageUrl?: string;
+  garmentType: GarmentType;
+  motifType: MotifType;
+}
+
+export type AppRoute = '/' | '/collection' | '/sizing' | '/admin';

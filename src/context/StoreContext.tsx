@@ -1,0 +1,473 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import { collection, doc, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
+import { auth, db, googleProvider, isFirebaseConfigured, runFirestoreStartupProbe } from '../lib/firebase';
+import { buildFirestoreErrorInfo, OperationType } from '../lib/firestoreError';
+import {
+  checkIsAdmin,
+  mapAdminDoc,
+  mapOrderDoc,
+  mapProductDoc,
+  mapStoreConfigDoc,
+} from '../lib/firestoreService';
+import { DEFAULT_STORE_CONFIG, SEED_PRODUCTS } from '../data/seedData';
+import type {
+  AdminRecord,
+  AppRoute,
+  CartItem,
+  Order,
+  Product,
+  StoreConfig,
+} from '../types/vesquex';
+import { getSizeStock } from '../utils/commerce';
+
+const CART_STORAGE_KEY = 'vesquex_cart_v1';
+const GUEST_ORDERS_KEY = 'vesquex_guest_orders_v1';
+
+interface StoreContextValue {
+  route: AppRoute;
+  navigate: (to: AppRoute) => void;
+  user: User | null;
+  authReady: boolean;
+  isAdmin: boolean;
+  authError: string | null;
+  clearAuthError: () => void;
+  signInWithGoogle: () => Promise<void>;
+  signOutUser: () => Promise<void>;
+  products: Product[];
+  usingSeedFallback: boolean;
+  storeConfig: StoreConfig;
+  customerOrders: Order[];
+  guestSessionOrders: Order[];
+  addGuestSessionOrder: (order: Order) => void;
+  adminOrders: Order[];
+  adminRecords: AdminRecord[];
+  cart: CartItem[];
+  cartCount: number;
+  cartSubtotal: number;
+  addToCart: (product: Product, size: string, quantity: number) => { ok: boolean; message?: string };
+  updateCartQuantity: (productId: string, size: string, nextQty: number) => void;
+  removeFromCart: (productId: string, size: string) => void;
+  clearCart: () => void;
+  isCartOpen: boolean;
+  setCartOpen: (open: boolean) => void;
+  isCheckoutOpen: boolean;
+  setCheckoutOpen: (open: boolean) => void;
+  isTrackerOpen: boolean;
+  setTrackerOpen: (open: boolean) => void;
+  selectedProduct: Product | null;
+  setSelectedProduct: (product: Product | null) => void;
+  sizingTargetProductId: string | null;
+  openSizingForProduct: (productId: string) => void;
+  firebaseOffline: boolean;
+}
+
+const StoreContext = createContext<StoreContextValue | null>(null);
+
+function parseRouteFromPath(pathname: string): AppRoute {
+  if (pathname.startsWith('/collection')) return '/collection';
+  if (pathname.startsWith('/sizing')) return '/sizing';
+  if (pathname.startsWith('/admin')) return '/admin';
+  return '/';
+}
+
+function loadSavedCart(): CartItem[] {
+  try {
+    const raw = localStorage.getItem(CART_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function loadGuestSessionOrders(): Order[] {
+  try {
+    const raw = sessionStorage.getItem(GUEST_ORDERS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function StoreProvider({ children }: { children: React.ReactNode }) {
+  const [route, setRoute] = useState<AppRoute>(() => parseRouteFromPath(window.location.pathname));
+  const [user, setUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [firebaseOffline, setFirebaseOffline] = useState(false);
+
+  const [products, setProducts] = useState<Product[]>(SEED_PRODUCTS);
+  const [usingSeedFallback, setUsingSeedFallback] = useState(true);
+  const [storeConfig, setStoreConfig] = useState<StoreConfig>(DEFAULT_STORE_CONFIG);
+  const [customerOrders, setCustomerOrders] = useState<Order[]>([]);
+  const [guestSessionOrders, setGuestSessionOrders] = useState<Order[]>(loadGuestSessionOrders);
+  const [adminOrders, setAdminOrders] = useState<Order[]>([]);
+  const [adminRecords, setAdminRecords] = useState<AdminRecord[]>([]);
+
+  const [cart, setCart] = useState<CartItem[]>(loadSavedCart);
+  const [isCartOpen, setCartOpen] = useState(false);
+  const [isCheckoutOpen, setCheckoutOpen] = useState(false);
+  const [isTrackerOpen, setTrackerOpen] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [sizingTargetProductId, setSizingTargetProductId] = useState<string | null>(null);
+
+  // History API SPA navigation
+  const navigate = useCallback((to: AppRoute) => {
+    if (window.location.pathname !== to) {
+      window.history.pushState({}, '', to);
+    }
+    setRoute(to);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setRoute(parseRouteFromPath(window.location.pathname));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  // Persist cart & guest session orders
+  useEffect(() => {
+    try {
+      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+    } catch {
+      // Ignore storage quota issues
+    }
+  }, [cart]);
+
+  const addGuestSessionOrder = useCallback((order: Order) => {
+    setGuestSessionOrders((prev) => {
+      const next = [order, ...prev.filter((o) => o.id !== order.id)];
+      try {
+        sessionStorage.setItem(GUEST_ORDERS_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
+  }, []);
+
+  // Non-blocking startup Firestore connection probe
+  useEffect(() => {
+    runFirestoreStartupProbe((offline) => setFirebaseOffline(offline));
+  }, []);
+
+  // Auth Readiness Gate via onAuthStateChanged
+  useEffect(() => {
+    if (!isFirebaseConfigured) {
+      setAuthReady(true);
+      setIsAdmin(false);
+      return;
+    }
+    const unsub = onAuthStateChanged(auth, async (nextUser) => {
+      setUser(nextUser);
+      const adminStatus = await checkIsAdmin(nextUser);
+      setIsAdmin(adminStatus);
+      setAuthReady(true);
+    });
+    return () => unsub();
+  }, []);
+
+  // Public real-time listener: /products (bounded for quota efficiency)
+  useEffect(() => {
+    if (!isFirebaseConfigured) {
+      setProducts(SEED_PRODUCTS);
+      setUsingSeedFallback(true);
+      return;
+    }
+    const unsub = onSnapshot(
+      query(collection(db, 'products'), limit(200)),
+      (snap) => {
+        if (snap.empty) {
+          setProducts(SEED_PRODUCTS);
+          setUsingSeedFallback(true);
+          return;
+        }
+        const list = snap.docs
+          .map((d) => mapProductDoc(d.id, d.data()))
+          .sort((a, b) => (a.displayOrder ?? 999) - (b.displayOrder ?? 999) || a.name.localeCompare(b.name));
+        setProducts(list);
+        setUsingSeedFallback(false);
+      },
+      (err) => {
+        console.error(
+          'Firestore Error: ',
+          JSON.stringify(buildFirestoreErrorInfo(err, OperationType.LIST, 'products')),
+        );
+        setProducts(SEED_PRODUCTS);
+        setUsingSeedFallback(true);
+      },
+    );
+    return () => unsub();
+  }, []);
+
+  // Public real-time listener: /storeConfig/main
+  useEffect(() => {
+    if (!isFirebaseConfigured) {
+      setStoreConfig(DEFAULT_STORE_CONFIG);
+      return;
+    }
+    const unsub = onSnapshot(
+      doc(db, 'storeConfig', 'main'),
+      (snap) => {
+        setStoreConfig(mapStoreConfigDoc(snap.exists() ? snap.data() : undefined));
+      },
+      (err) => {
+        console.error(
+          'Firestore Error: ',
+          JSON.stringify(buildFirestoreErrorInfo(err, OperationType.GET, 'storeConfig/main')),
+        );
+        setStoreConfig(DEFAULT_STORE_CONFIG);
+      },
+    );
+    return () => unsub();
+  }, []);
+
+  // Authenticated customer orders listener (ONLY when authReady && user && user.emailVerified)
+  useEffect(() => {
+    if (!isFirebaseConfigured || !authReady || !user || !user.emailVerified) {
+      setCustomerOrders([]);
+      return;
+    }
+    const q = query(collection(db, 'orders'), where('userId', '==', user.uid), limit(100));
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => mapOrderDoc(d.id, d.data()))
+          .sort((a, b) => b.createdAtMs - a.createdAtMs);
+        setCustomerOrders(list);
+      },
+      (err) => {
+        console.error(
+          'Firestore Error: ',
+          JSON.stringify(buildFirestoreErrorInfo(err, OperationType.LIST, 'orders')),
+        );
+        setCustomerOrders([]);
+      },
+    );
+    return () => unsub();
+  }, [authReady, user]);
+
+  // Admin orders & admins listeners (ONLY when authReady && user && isAdmin)
+  useEffect(() => {
+    if (!isFirebaseConfigured || !authReady || !user || !isAdmin) {
+      setAdminOrders([]);
+      setAdminRecords([]);
+      return;
+    }
+    const unsubOrders = onSnapshot(
+      query(collection(db, 'orders'), orderBy('createdAt', 'desc'), limit(500)),
+      (snap) => {
+        setAdminOrders(snap.docs.map((d) => mapOrderDoc(d.id, d.data())));
+      },
+      (err) => {
+        console.error(
+          'Firestore Error: ',
+          JSON.stringify(buildFirestoreErrorInfo(err, OperationType.LIST, 'orders')),
+        );
+        setAdminOrders([]);
+      },
+    );
+    const unsubAdmins = onSnapshot(
+      query(collection(db, 'admins'), limit(100)),
+      (snap) => {
+        setAdminRecords(snap.docs.map((d) => mapAdminDoc(d.id, d.data())));
+      },
+      (err) => {
+        console.error(
+          'Firestore Error: ',
+          JSON.stringify(buildFirestoreErrorInfo(err, OperationType.LIST, 'admins')),
+        );
+        setAdminRecords([]);
+      },
+    );
+    return () => {
+      unsubOrders();
+      unsubAdmins();
+    };
+  }, [authReady, user, isAdmin]);
+
+  const signInWithGoogle = useCallback(async () => {
+    setAuthError(null);
+    if (!isFirebaseConfigured) {
+      setAuthError(
+        'Firebase тохиргоо (firebase-applet-config.json) оруулаагүй байна. Өөрийн Vesquex Firebase төслийн утгуудыг бөглөснөөр Google нэвтрэлт идэвхжинэ.',
+      );
+      return;
+    }
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code ?? '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return;
+      }
+      if (code === 'auth/unauthorized-domain') {
+        setAuthError(
+          `Энэ домэйн зөвшөөрөгдөөгүй байна (${window.location.hostname}). Firebase Console → Authentication → Settings → Authorized domains хэсэгт "${window.location.hostname}" хаягийг нэмнэ үү.`,
+        );
+        return;
+      }
+      if (code === 'auth/popup-blocked') {
+        setAuthError(
+          'Хөтчийн цонх (popup) хаагдсан байна. Хөтчийн тохиргооноос энэ сайтын popup зөвшөөрлийг нээгээд дахин оролдоно уу.',
+        );
+        return;
+      }
+      setAuthError(err instanceof Error ? err.message : 'Нэвтрэх явцад алдаа гарлаа.');
+    }
+  }, []);
+
+  const signOutUser = useCallback(async () => {
+    setAuthError(null);
+    if (!isFirebaseConfigured) return;
+    await signOut(auth);
+  }, []);
+
+  const addToCart = useCallback(
+    (product: Product, size: string, quantity: number): { ok: boolean; message?: string } => {
+      const maxStock = getSizeStock(product, size);
+      if (maxStock <= 0) {
+        return { ok: false, message: 'Сонгосон хэмжээ дууссан байна.' };
+      }
+      const qtyToAdd = Math.max(1, Math.floor(quantity));
+      let cappedMessage: string | undefined;
+
+      setCart((prev) => {
+        const idx = prev.findIndex((i) => i.productId === product.id && i.size === size);
+        if (idx >= 0) {
+          const currentQty = prev[idx].quantity;
+          const nextQty = Math.min(maxStock, currentQty + qtyToAdd);
+          if (currentQty + qtyToAdd > maxStock) {
+            cappedMessage = `Үлдэгдэл ${maxStock} ширхэгээр хязгаарлагдлаа.`;
+          }
+          const copy = [...prev];
+          copy[idx] = { ...copy[idx], quantity: nextQty, unitPrice: product.price };
+          return copy;
+        }
+        const initialQty = Math.min(maxStock, qtyToAdd);
+        if (qtyToAdd > maxStock) {
+          cappedMessage = `Үлдэгдэл ${maxStock} ширхэгээр хязгаарлагдлаа.`;
+        }
+        return [
+          ...prev,
+          {
+            productId: product.id,
+            sku: product.sku,
+            name: product.name,
+            category: product.category,
+            size,
+            unitPrice: product.price,
+            quantity: initialQty,
+            imageUrl: product.imageUrl,
+            garmentType: product.garmentType,
+            motifType: product.motifType,
+          },
+        ];
+      });
+
+      setCartOpen(true);
+      return { ok: true, message: cappedMessage };
+    },
+    [],
+  );
+
+  const updateCartQuantity = useCallback(
+    (productId: string, size: string, nextQty: number) => {
+      if (nextQty <= 0) {
+        setCart((prev) => prev.filter((i) => !(i.productId === productId && i.size === size)));
+        return;
+      }
+      const liveProd = products.find((p) => p.id === productId);
+      const maxStock = liveProd ? getSizeStock(liveProd, size) : 99;
+      const clamped = Math.min(maxStock, Math.floor(nextQty));
+      if (clamped <= 0) {
+        setCart((prev) => prev.filter((i) => !(i.productId === productId && i.size === size)));
+        return;
+      }
+      setCart((prev) =>
+        prev.map((i) =>
+          i.productId === productId && i.size === size ? { ...i, quantity: clamped } : i,
+        ),
+      );
+    },
+    [products],
+  );
+
+  const removeFromCart = useCallback((productId: string, size: string) => {
+    setCart((prev) => prev.filter((i) => !(i.productId === productId && i.size === size)));
+  }, []);
+
+  const clearCart = useCallback(() => {
+    setCart([]);
+  }, []);
+
+  const openSizingForProduct = useCallback(
+    (productId: string) => {
+      setSizingTargetProductId(productId);
+      setSelectedProduct(null);
+      navigate('/sizing');
+    },
+    [navigate],
+  );
+
+  const cartCount = useMemo(() => cart.reduce((sum, i) => sum + i.quantity, 0), [cart]);
+  const cartSubtotal = useMemo(
+    () => cart.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0),
+    [cart],
+  );
+
+  const value: StoreContextValue = {
+    route,
+    navigate,
+    user,
+    authReady,
+    isAdmin,
+    authError,
+    clearAuthError: () => setAuthError(null),
+    signInWithGoogle,
+    signOutUser,
+    products,
+    usingSeedFallback,
+    storeConfig,
+    customerOrders,
+    guestSessionOrders,
+    addGuestSessionOrder,
+    adminOrders,
+    adminRecords,
+    cart,
+    cartCount,
+    cartSubtotal,
+    addToCart,
+    updateCartQuantity,
+    removeFromCart,
+    clearCart,
+    isCartOpen,
+    setCartOpen,
+    isCheckoutOpen,
+    setCheckoutOpen,
+    isTrackerOpen,
+    setTrackerOpen,
+    selectedProduct,
+    setSelectedProduct,
+    sizingTargetProductId,
+    openSizingForProduct,
+    firebaseOffline,
+  };
+
+  return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
+}
+
+export function useStore(): StoreContextValue {
+  const ctx = useContext(StoreContext);
+  if (!ctx) throw new Error('useStore must be used inside StoreProvider');
+  return ctx;
+}

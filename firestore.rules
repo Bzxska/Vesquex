@@ -1,0 +1,297 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() in [
+          'baasankhuu.ma@gmail.com',
+          'baasankhuu1470@gmail.com'
+        ];
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isNonEmptyString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidNumberRange(val, minVal, maxVal) {
+      return (val is int || val is float) && val >= minVal && val <= maxVal;
+    }
+
+    function isValidIntRange(val, minVal, maxVal) {
+      return val is int && val >= minVal && val <= maxVal;
+    }
+
+    // 1. Product Validation Blueprint
+    function isValidProduct(data) {
+      return data.keys().hasAll([
+          'name', 'sku', 'category', 'price', 'description', 'fabricSpec',
+          'motifType', 'garmentType', 'sizes', 'stock', 'active', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'name', 'sku', 'category', 'price', 'description', 'fabricSpec',
+          'motifType', 'garmentType', 'sizes', 'stock', 'active', 'createdAt', 'updatedAt',
+          'sizeStock', 'featured', 'displayOrder', 'dropTag', 'imageUrl', 'galleryUrls', 'customSizeChart'
+        ]) &&
+        isNonEmptyString(data.name, 2, 120) &&
+        isNonEmptyString(data.sku, 2, 40) && data.sku.matches('^[A-Z0-9_\\-]+$') &&
+        isNonEmptyString(data.category, 1, 40) &&
+        isValidNumberRange(data.price, 0, 50000000) &&
+        isNonEmptyString(data.description, 5, 600) &&
+        isNonEmptyString(data.fabricSpec, 2, 120) &&
+        data.motifType in ['spike', 'chain', 'fluid', 'reticle', 'orb', 'crest'] &&
+        data.garmentType in ['hoodie', 'tee', 'jacket', 'cargo', 'cap', 'beanie'] &&
+        data.sizes is list && data.sizes.size() >= 1 && data.sizes.size() <= 10 &&
+        data.sizes[0] is string && data.sizes[0].size() <= 16 &&
+        isValidNumberRange(data.stock, 0, 100000) &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        (!('sizeStock' in data) || (data.sizeStock is map && data.sizeStock.size() <= 10)) &&
+        (!('featured' in data) || data.featured is bool) &&
+        (!('displayOrder' in data) || isValidIntRange(data.displayOrder, 0, 10000)) &&
+        (!('dropTag' in data) || (data.dropTag is string && data.dropTag.size() <= 40)) &&
+        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 450000)) &&
+        (!('galleryUrls' in data) || (data.galleryUrls is list && data.galleryUrls.size() <= 4 && (data.galleryUrls.size() == 0 || (data.galleryUrls[0] is string && data.galleryUrls[0].size() <= 450000)))) &&
+        (!('customSizeChart' in data) || (data.customSizeChart is map && data.customSizeChart.size() <= 10));
+    }
+
+    // 2. Order Validation Blueprint
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'orderNumber', 'userId', 'customerName', 'customerEmail', 'customerPhone',
+          'shippingAddress', 'city', 'postalCode', 'items', 'itemsCount',
+          'subtotal', 'shippingFee', 'total', 'paymentMethod',
+          'bankTransferRef', 'senderBankName', 'senderAccountName',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'orderNumber', 'userId', 'customerName', 'customerEmail', 'customerPhone',
+          'shippingAddress', 'city', 'postalCode', 'items', 'itemsCount',
+          'subtotal', 'shippingFee', 'total', 'paymentMethod',
+          'bankTransferRef', 'senderBankName', 'senderAccountName',
+          'status', 'createdAt', 'updatedAt',
+          'discountAmount', 'promoCode', 'transferNote', 'stockDeducted', 'adminNotes', 'verifiedBy'
+        ]) &&
+        isNonEmptyString(data.orderNumber, 4, 32) && data.orderNumber.matches('^[A-Z0-9\\-]+$') &&
+        isNonEmptyString(data.userId, 1, 128) &&
+        isNonEmptyString(data.customerName, 2, 100) &&
+        isNonEmptyString(data.customerEmail, 5, 150) &&
+        isNonEmptyString(data.customerPhone, 5, 40) &&
+        isNonEmptyString(data.shippingAddress, 5, 300) &&
+        isNonEmptyString(data.city, 2, 80) &&
+        isNonEmptyString(data.postalCode, 2, 24) &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 15 &&
+        data.items[0] is map &&
+        isValidNumberRange(data.itemsCount, 1, 100) &&
+        isValidNumberRange(data.subtotal, 0, 500000000) &&
+        isValidNumberRange(data.shippingFee, 0, 5000000) &&
+        isValidNumberRange(data.total, 0, 505000000) &&
+        data.paymentMethod == 'bank_transfer' &&
+        isNonEmptyString(data.bankTransferRef, 3, 80) &&
+        isNonEmptyString(data.senderBankName, 2, 100) &&
+        isNonEmptyString(data.senderAccountName, 2, 100) &&
+        data.status in ['pending_verification', 'verified', 'shipped', 'cancelled'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        (!('discountAmount' in data) || isValidNumberRange(data.discountAmount, 0, 500000000)) &&
+        (!('promoCode' in data) || isNonEmptyString(data.promoCode, 1, 32)) &&
+        (!('transferNote' in data) || (data.transferNote is string && data.transferNote.size() <= 300)) &&
+        (!('stockDeducted' in data) || data.stockDeducted is bool) &&
+        (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 300)) &&
+        (!('verifiedBy' in data) || (data.verifiedBy is string && data.verifiedBy.size() <= 150));
+    }
+
+    // 3. Zero-PII Order Status Lookup Validation Blueprint
+    function isValidOrderStatus(data) {
+      return data.keys().hasAll([
+          'orderNumber', 'status', 'itemsCount', 'itemsSummary', 'total', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'orderNumber', 'status', 'itemsCount', 'itemsSummary', 'total', 'createdAt', 'updatedAt'
+        ]) &&
+        isNonEmptyString(data.orderNumber, 4, 32) && data.orderNumber.matches('^[A-Z0-9\\-]+$') &&
+        data.status in ['pending_verification', 'verified', 'shipped', 'cancelled'] &&
+        isValidNumberRange(data.itemsCount, 1, 100) &&
+        data.itemsSummary is list && data.itemsSummary.size() >= 1 && data.itemsSummary.size() <= 15 &&
+        data.itemsSummary[0] is string && data.itemsSummary[0].size() <= 140 &&
+        isValidNumberRange(data.total, 0, 505000000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // 4. Store Config Validation Blueprint
+    function isValidStoreConfig(data) {
+      return data.keys().hasAll([
+          'bankName', 'accountHolder', 'accountNumber', 'transferInstructions',
+          'currency', 'freeShippingThreshold', 'flatShippingFee', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'bankName', 'accountHolder', 'accountNumber', 'transferInstructions',
+          'currency', 'freeShippingThreshold', 'flatShippingFee', 'updatedAt',
+          'categories', 'promoCodes', 'sizeCharts', 'siteContent',
+          'textOffsets', 'textStyles', 'customTexts'
+        ]) &&
+        isNonEmptyString(data.bankName, 2, 100) &&
+        isNonEmptyString(data.accountHolder, 2, 120) &&
+        isNonEmptyString(data.accountNumber, 4, 64) &&
+        isNonEmptyString(data.transferInstructions, 5, 400) &&
+        isNonEmptyString(data.currency, 3, 8) &&
+        isValidNumberRange(data.freeShippingThreshold, 0, 50000000) &&
+        isValidNumberRange(data.flatShippingFee, 0, 1000000) &&
+        data.updatedAt is timestamp &&
+        (!('categories' in data) || (data.categories is list && data.categories.size() <= 20)) &&
+        (!('promoCodes' in data) || (data.promoCodes is list && data.promoCodes.size() <= 20)) &&
+        (!('sizeCharts' in data) || (data.sizeCharts is map && data.sizeCharts.size() <= 10)) &&
+        (!('siteContent' in data) || (data.siteContent is map && data.siteContent.size() <= 160));
+    }
+
+    // 5. Admin Record Validation Blueprint
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['email', 'role', 'addedAt']) &&
+        data.keys().hasOnly(['email', 'role', 'addedAt']) &&
+        isNonEmptyString(data.email, 5, 150) &&
+        data.role in ['admin', 'owner'] &&
+        data.addedAt is timestamp;
+    }
+
+    // Collection 1: /products/{productId}
+    match /products/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true;
+      allow create: if isValidId(productId) &&
+        isValidProduct(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isValidId(productId) &&
+        isValidProduct(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow delete: if isValidId(productId) && isAdmin();
+    }
+
+    // Collection 2: /orders/{orderId}
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (
+        (isVerifiedUser() && existing().userId == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if (isVerifiedUser() && existing().userId == request.auth.uid) || isAdmin();
+      allow create: if isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().status == 'pending_verification' &&
+        (!('stockDeducted' in incoming()) || incoming().stockDeducted == false) &&
+        !('verifiedBy' in incoming()) &&
+        !('adminNotes' in incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          (isVerifiedUser() && incoming().userId == request.auth.uid) ||
+          (!isVerifiedUser() && incoming().userId == 'guest')
+        );
+      allow update: if isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().orderNumber == existing().orderNumber &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isVerifiedUser() &&
+            existing().userId == request.auth.uid &&
+            existing().status == 'pending_verification' &&
+            incoming().status == 'pending_verification' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'bankTransferRef', 'senderBankName', 'senderAccountName', 'transferNote', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+
+    // Collection 3: /orderStatus/{lookupId} (Zero-PII Cross-Device Guest Lookup)
+    match /orderStatus/{lookupId} {
+      allow get: if isValidId(lookupId);
+      allow list: if false;
+      allow create: if isValidId(lookupId) &&
+        isValidOrderStatus(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          incoming().status == 'pending_verification' ||
+          isAdmin()
+        );
+      allow update: if isValidId(lookupId) &&
+        isValidOrderStatus(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().orderNumber == existing().orderNumber &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow delete: if isValidId(lookupId) && isAdmin();
+    }
+
+    // Collection 4: /storeConfig/main
+    match /storeConfig/main {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isValidStoreConfig(incoming()) &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isValidStoreConfig(incoming()) &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow delete: if false;
+    }
+
+    // Collection 5: /admins/{adminId}
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (
+        (isVerifiedUser() && request.auth.uid == adminId) ||
+        isAdmin()
+      );
+      allow list: if isAdmin();
+      allow create: if isValidId(adminId) &&
+        isValidAdminRecord(incoming()) &&
+        incoming().addedAt == request.time &&
+        isAdmin();
+      allow update: if isValidId(adminId) &&
+        isValidAdminRecord(incoming()) &&
+        incoming().addedAt == existing().addedAt &&
+        isAdmin();
+      allow delete: if isValidId(adminId) && isAdmin();
+    }
+  }
+}
