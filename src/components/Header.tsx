@@ -70,13 +70,6 @@ export function Header() {
           <button type="button" onClick={openTrack} className={linkClass(false)}>
             {tx(lang, 'Захиалга шалгах', 'Track Order')}
           </button>
-          <button
-            type="button"
-            onClick={() => go('/admin')}
-            className={linkClass(route === '/admin')}
-          >
-            {tx(lang, 'Админ', 'Admin')}
-          </button>
         </nav>
 
         {/* Zone 3: Compact MN | EN toggle + Bag CTA + mobile menu toggle */}
@@ -176,15 +169,6 @@ export function Header() {
             className="text-left py-2.5 px-3 text-sm font-medium text-[#A2A4B0] hover:bg-white/5 hover:text-[#FFFFFF]"
           >
             {tx(lang, 'Захиалга шалгах', 'Track Order')}
-          </button>
-          <button
-            type="button"
-            onClick={() => go('/admin')}
-            className={`text-left py-2.5 px-3 text-sm font-medium ${
-              route === '/admin' ? 'text-[#FFFFFF] bg-white/12 font-semibold' : 'text-[#A2A4B0] hover:bg-white/5 hover:text-[#FFFFFF]'
-            }`}
-          >
-            {tx(lang, 'Админ удирдлага', 'Admin Portal')}
           </button>
         </nav>
       )}

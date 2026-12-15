@@ -50,7 +50,7 @@ export function AdminPortal() {
               {tx(lang, 'Vesquex Удирдлага · Хандалтын хяналт', 'Vesquex Operations · Access Control')}
             </p>
             <h1 className="font-display text-3xl font-bold text-[#FFFFFF] tracking-tight">
-              {tx(lang, 'Админ портал', 'Admin Portal')}
+              {tx(lang, 'Студийн удирдлага', 'Studio Control')}
             </h1>
           </div>
 
@@ -59,12 +59,12 @@ export function AdminPortal() {
               <p>
                 {tx(
                   lang,
-                  'Vesquex борлуулалтын шинжилгээ, захиалга баталгаажуулалт, каталог болон дэлгүүрийн тохиргоонд нэвтрэхийн тулд баталгаажсан админ Google бүртгэлээрээ нэвтэрнэ үү.',
-                  'Sign in with a verified admin Google account to access Vesquex sales analytics, order verification, catalog inventory, and store settings.',
+                  'Vesquex борлуулалтын шинжилгээ, захиалга баталгаажуулалт, каталог болон дэлгүүрийн тохиргоонд нэвтрэхийн тулд зөвшөөрөгдсөн Google бүртгэлээрээ нэвтэрнэ үү.',
+                  'Sign in with an authorized Google account to access Vesquex sales analytics, order verification, catalog inventory, and store settings.',
                 )}
               </p>
               <p className="text-xs font-mono text-[#7D7F8E]">
-                {tx(lang, 'Үндсэн админ', 'Primary Admin')}: baasankhuu1470@gmail.com
+                {tx(lang, 'Үндсэн хаяг', 'Primary Account')}: baasankhuu1470@gmail.com
               </p>
             </div>
           ) : (
@@ -77,18 +77,18 @@ export function AdminPortal() {
                   <>
                     Та <span className="font-mono text-[#FFFFFF]">{user.email}</span> (
                     {user.emailVerified ? 'имэйл баталгаажсан' : 'имэйл баталгаажаагүй'}) хаягаар
-                    нэвтэрсэн байгаа бөгөөд Vesquex админ бүртгэлд ороогүй байна.{' '}
+                    нэвтэрсэн байгаа бөгөөд Vesquex удирдлагын бүртгэлд ороогүй байна.{' '}
                     <span className="font-mono text-[#FFFFFF]">baasankhuu1470@gmail.com</span> эсвэл
-                    зөвшөөрөгдсөн админ хаягаар нэвтэрнэ үү.
+                    зөвшөөрөгдсөн хаягаар нэвтэрнэ үү.
                   </>
                 ) : (
                   <>
                     You are signed in as{' '}
                     <span className="font-mono text-[#FFFFFF]">{user.email}</span> (
                     {user.emailVerified ? 'email verified' : 'email unverified'}), which is not in
-                    the Vesquex admin directory. Please sign in with{' '}
+                    the Vesquex operations directory. Please sign in with{' '}
                     <span className="font-mono text-[#FFFFFF]">baasankhuu1470@gmail.com</span> or an
-                    authorized admin account.
+                    authorized account.
                   </>
                 )}
               </p>
@@ -173,7 +173,7 @@ export function AdminPortal() {
       label: tx(lang, 'Дэлгүүр & Дроп', 'Storefront & Drops'),
       icon: <Settings className="w-4 h-4" />,
     },
-    { id: 'admins', label: tx(lang, 'Админ эрх', 'Admins'), icon: <Shield className="w-4 h-4" /> },
+    { id: 'admins', label: tx(lang, 'Хандалт', 'Access'), icon: <Shield className="w-4 h-4" /> },
   ];
 
   return (
@@ -185,13 +185,13 @@ export function AdminPortal() {
           <aside className="lg:col-span-3 xl:col-span-2 y2k-space-panel border border-white/15 p-4 flex flex-col gap-4">
             <div className="pb-3 border-b border-white/10">
               <p className="text-[11px] font-mono uppercase tracking-[0.1em] text-[#9D9FAA]">
-                {tx(lang, 'Vesquex Админ', 'Vesquex Admin')}
+                {tx(lang, 'Vesquex Студи', 'Vesquex Studio')}
               </p>
               <p className="text-xs font-semibold text-[#FFFFFF] truncate mt-0.5">{user.email}</p>
             </div>
 
             <nav
-              aria-label={tx(lang, 'Админ цэс', 'Admin navigation')}
+              aria-label={tx(lang, 'Удирдлагын цэс', 'Operations navigation')}
               className="flex flex-row lg:flex-col gap-1 overflow-x-auto"
             >
               {navItems.map((item) => (

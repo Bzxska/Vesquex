@@ -93,13 +93,6 @@ export function Footer() {
               <p className="text-[#9D9FAA]">
                 {tx(lang, 'Нэвтэрсэн хаяг', 'Signed in as')}:{' '}
                 <span className="font-mono text-[#FFFFFF]">{user.email}</span>
-                {isAdmin ? (
-                  <span className="text-[#FF6B74] font-semibold">
-                    {tx(lang, ' · Админ', ' · Admin')}
-                  </span>
-                ) : (
-                  ''
-                )}
               </p>
               <div className="flex items-center gap-3">
                 {isAdmin && (
@@ -108,7 +101,7 @@ export function Footer() {
                     onClick={() => navigate('/admin')}
                     className="px-3.5 py-1.5 y2k-chrome-btn font-bold cursor-pointer"
                   >
-                    {tx(lang, 'Админ удирдлага', 'Admin Portal')}
+                    {tx(lang, 'Студийн удирдлага', 'Studio Control')}
                   </button>
                 )}
                 <button
@@ -126,8 +119,8 @@ export function Footer() {
               <p className="text-[#9D9FAA]">
                 {tx(
                   lang,
-                  'Захиалгын түүхээ харах эсвэл админ удирдлага руу орох бол Google хаягаар нэвтэрнэ үү.',
-                  'Sign in with Google to view your order history or access the Admin Portal.',
+                  'Захиалгын түүхээ шалгах эсвэл студийн удирдлага руу орох бол Google хаягаар нэвтэрнэ үү.',
+                  'Sign in with Google to view order history or access studio management.',
                 )}
               </p>
               <button

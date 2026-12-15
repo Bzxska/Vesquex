@@ -23,13 +23,13 @@ export function AdminsTab() {
       setUid('');
       setEmail('');
       setFeedback(
-        tx(lang, 'Томилогдсон админ эрхийг амжилттай нэмлээ.', 'Delegated admin record saved.'),
+        tx(lang, 'Хандалтын эрхийг амжилттай нэмлээ.', 'Access record saved.'),
       );
     } catch (err: unknown) {
       setFeedback(
         err instanceof Error
           ? err.message
-          : tx(lang, 'Админ нэмэхэд алдаа гарлаа.', 'Failed to add admin.'),
+          : tx(lang, 'Эрх нэмэхэд алдаа гарлаа.', 'Failed to add access record.'),
       );
     } finally {
       setSaving(false);
@@ -41,13 +41,13 @@ export function AdminsTab() {
     try {
       await removeAdminUser(targetUid);
       setFeedback(
-        tx(lang, `${targetUid} админы эрхийг хаслаа.`, `Removed admin ${targetUid}.`),
+        tx(lang, `${targetUid} эрхийг хаслаа.`, `Removed access for ${targetUid}.`),
       );
     } catch (err: unknown) {
       setFeedback(
         err instanceof Error
           ? err.message
-          : tx(lang, 'Админы эрхийг хасаж чадсангүй.', 'Could not remove admin.'),
+          : tx(lang, 'Эрхийг хасаж чадсангүй.', 'Could not remove access.'),
       );
     }
   };
@@ -56,13 +56,13 @@ export function AdminsTab() {
     <div className="flex flex-col gap-6 text-xs text-[#F2F3F7]">
       <div>
         <h2 className="font-display text-2xl font-bold text-[#FFFFFF]">
-          {tx(lang, 'Админ эрхийн удирдлага', 'Admin Directory')}
+          {tx(lang, 'Хандалтын удирдлага', 'Access Management')}
         </h2>
         <p className="text-xs text-[#9D9FAA]">
           {tx(
             lang,
-            'Үндсэн эзэмшигчид болон `/admins/{uid}` бүртгэлд нэмсэн админууд.',
-            'Bootstrapped primary owners and delegated admins stored in `/admins/{uid}`.',
+            'Үндсэн эзэмшигчид болон `/admins/{uid}` бүртгэлд хандалт авсан хэрэглэгчид.',
+            'Bootstrapped primary owners and authorized operators stored in `/admins/{uid}`.',
           )}
         </p>
       </div>
@@ -73,7 +73,7 @@ export function AdminsTab() {
         </div>
       )}
 
-      {/* Bootstrapped Admins */}
+      {/* Bootstrapped Owners */}
       <section className="y2k-space-panel border border-white/15 p-5 flex flex-col gap-2">
         <h3 className="text-sm font-semibold text-[#F2F3F7]">
           {tx(lang, 'Үндсэн эзэмшигчид', 'Bootstrapped Owners')}
@@ -81,7 +81,7 @@ export function AdminsTab() {
         <p className="text-[#9899A6]">
           {tx(
             lang,
-            'Баталгаажсан Google хаягаараа нэвтрэх бүрд админ эрх шууд олгогдоно.',
+            'Баталгаажсан Google хаягаараа нэвтрэх бүрд удирдлагын эрх шууд олгогдоно.',
             'Always authorized when signed in with a verified Google account.',
           )}
         </p>
@@ -100,10 +100,10 @@ export function AdminsTab() {
         </ul>
       </section>
 
-      {/* Delegated Admins */}
+      {/* Authorized Operators */}
       <section className="y2k-space-panel border border-white/15 p-5 flex flex-col gap-4">
         <h3 className="text-sm font-semibold text-[#FFFFFF]">
-          {tx(lang, 'Томилогдсон админууд', 'Delegated Admins')} ({adminRecords.length})
+          {tx(lang, 'Эрх бүхий хэрэглэгчид', 'Authorized Operators')} ({adminRecords.length})
         </h3>
 
         <form onSubmit={handleAdd} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
@@ -120,7 +120,7 @@ export function AdminsTab() {
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="admin@vesquex.mn"
+            placeholder="manager@vesquex.mn"
             className="sm:col-span-4 px-3 py-2 bg-[#040407] border border-white/15 text-[#FFFFFF] placeholder:text-[#686A78] focus:outline-none focus:border-[#FFFFFF]"
           />
           <select
@@ -128,7 +128,7 @@ export function AdminsTab() {
             onChange={(e) => setRole(e.target.value as 'admin' | 'owner')}
             className="sm:col-span-2 px-3 py-2 bg-[#040407] border border-white/15 text-[#FFFFFF] focus:outline-none focus:border-[#FFFFFF]"
           >
-            <option value="admin">{tx(lang, 'админ', 'admin')}</option>
+            <option value="admin">{tx(lang, 'менежер', 'manager')}</option>
             <option value="owner">{tx(lang, 'эзэмшигч', 'owner')}</option>
           </select>
           <button
@@ -145,8 +145,8 @@ export function AdminsTab() {
           <p className="text-[#9899A6] py-3">
             {tx(
               lang,
-              'Томилогдсон админ хараахан бүртгэгдээгүй байна.',
-              'No additional delegated admins configured yet.',
+              'Томилогдсон хэрэглэгч хараахан бүртгэгдээгүй байна.',
+              'No additional operators configured yet.',
             )}
           </p>
         ) : (
@@ -162,7 +162,7 @@ export function AdminsTab() {
                     UID: {rec.uid} · {tx(lang, 'эрх:', 'role:')}{' '}
                     {rec.role === 'owner'
                       ? tx(lang, 'эзэмшигч', 'owner')
-                      : tx(lang, 'админ', 'admin')}
+                      : tx(lang, 'менежер', 'manager')}
                   </p>
                 </div>
                 <button
@@ -170,7 +170,7 @@ export function AdminsTab() {
                   disabled={rec.uid === user?.uid}
                   onClick={() => void handleRemove(rec.uid)}
                   className="p-1.5 text-[#FF4D5E] hover:bg-[#1D0E12] disabled:opacity-30 cursor-pointer"
-                  aria-label={tx(lang, `${rec.email} админыг хасах`, `Remove ${rec.email}`)}
+                  aria-label={tx(lang, `${rec.email}-г хасах`, `Remove ${rec.email}`)}
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>

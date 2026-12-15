@@ -14,7 +14,7 @@ export const DEFAULT_STORE_CONFIG: StoreConfig = {
   accountHolder: 'Vesquex Студио ХХК',
   accountNumber: '5011 4829 10',
   transferInstructions:
-    'Гүйлгээний утга дээр өөрийн нэр болон 8 оронтой утасны дугаараа заавал бичнэ үү. Шилжүүлэг баталгаажсаны дараа 24 цагийн дотор хүргэлтэнд гарна.',
+    'Гүйлгээний утга дээр өөрийн нэр болон 8 оронтой утасны дугаараа заавал бичнэ үү. Захиалга нь банкны шилжүүлэг орж ирсний дараа баталгаажих ба удирдлагын хэсгээс шалгаж баталгаажуулна. Хүргэлт 4-10 хоногийн хугацаанд хийгдэнэ. Мэдээлэл авах бол @Vesquex инстаграм хуудсаар холбогдоно уу.',
   currency: 'MNT',
   freeShippingThreshold: 500000,
   flatShippingFee: 10000,
@@ -68,11 +68,11 @@ export const DEFAULT_STORE_CONFIG: StoreConfig = {
     statusVerifiedLabel: 'Төлбөр баталгаажсан',
     statusShippedLabel: 'Хүргэлтэнд гарсан',
     statusCancelledLabel: 'Цуцлагдсан',
-    returnPolicyTitle: 'Солих ба буцаах нөхцөл',
+    returnPolicyTitle: 'Буцаалт болон солих боломжгүй (No Refund Policy)',
     returnPolicyBody:
-      'Худалдан авснаас хойш 72 цагийн дотор шошго бүрэн, өмсөөгүй нөхцөлд хэмжээ солих боломжтой. Хөдөө орон нутгийн унаанд тавигдсан захиалгын хүргэлтийн зардлыг захиалагч хариуцна.',
-    instagramHandle: '@vesquex.ub',
-    instagramUrl: 'https://instagram.com/vesquex.ub',
+      'Бүтээгдэхүүний буцаалт хийгдэхгүй (No refund policy). Захиалга 4-10 хоногийн хугацаанд хүргэгдэнэ. Банкны шилжүүлэг орж ирж удирдлагын хэсгээс баталгаажсанаар захиалга албан ёсоор баталгаажина. Дэлгэрэнгүй мэдээлэл авахыг хүсвэл @Vesquex инстаграм хуудсаар холбогдоно уу.',
+    instagramHandle: '@Vesquex',
+    instagramUrl: 'https://instagram.com/Vesquex',
     heroEyebrow: 'Улаанбаатар Студи · Өвлийн Капсул',
     heroHeadline: 'Тал нутагт зориулсан зузаан хийц.',
     heroSubcopy:

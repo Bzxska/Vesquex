@@ -450,20 +450,18 @@ export function ConstellationShowcase({ products, onSelect }: ConstellationShowc
         })}
       </div>
 
-      {/* Mobile / Tablet Asymmetrical Staggered Constellation Scatter */}
-      <div className="lg:hidden relative z-20 flex flex-col gap-10 max-w-xl mx-auto">
+      {/* Mobile / Tablet 2-Column Star Grid */}
+      <div className="lg:hidden relative z-25 grid grid-cols-2 gap-3 sm:gap-4 max-w-3xl mx-auto px-2">
         {products.map((product, index) => {
           const isHovered = hoveredIndex === index;
           const isConnected = connectedIndices.has(index);
           const isDimmed = hoveredIndex !== null && !isConnected;
-          const tier: StarSizeTier =
-            index % 3 === 0 ? 'big' : index % 3 === 1 ? 'small' : 'medium';
-          const scatterClass = MOBILE_SCATTER_LAYOUT[index % MOBILE_SCATTER_LAYOUT.length];
+          const tier: StarSizeTier = 'small';
 
           return (
             <article
               key={product.id}
-              className={`relative flex flex-col items-center transition-opacity duration-200 ${scatterClass} ${
+              className={`relative flex flex-col items-center transition-opacity duration-200 ${
                 isDimmed ? 'opacity-55' : 'opacity-100'
               }`}
               onMouseEnter={() => setHoveredIndex(index)}

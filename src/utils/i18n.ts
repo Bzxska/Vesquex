@@ -9,8 +9,8 @@ const MN_TO_EN_PAIRS: [string, string][] = [
   ['Хаан Банк (Khan Bank)', 'Khan Bank'],
   ['Vesquex Студио ХХК', 'Vesquex Studio LLC'],
   [
-    'Гүйлгээний утга дээр өөрийн нэр болон 8 оронтой утасны дугаараа заавал бичнэ үү. Шилжүүлэг баталгаажсаны дараа 24 цагийн дотор хүргэлтэнд гарна.',
-    'Include your Full Name and 8-digit Mongolian phone number in the transfer memo. Dispatch occurs within 24 hours of payment verification.',
+    'Гүйлгээний утга дээр өөрийн нэр болон 8 оронтой утасны дугаараа заавал бичнэ үү. Захиалга нь банкны шилжүүлэг орж ирсний дараа баталгаажих ба удирдлагын хэсгээс шалгаж баталгаажуулна. Хүргэлт 4-10 хоногийн хугацаанд хийгдэнэ. Мэдээлэл авах бол @Vesquex инстаграм хуудсаар холбогдоно уу.',
+    'Include your Full Name and 8-digit phone number in the transfer memo. Orders are confirmed once bank transfer is received and verified through management. Delivery ranges from 4-10 days. Contact Instagram @Vesquex for inquiries.',
   ],
 
   // Categories
@@ -40,10 +40,10 @@ const MN_TO_EN_PAIRS: [string, string][] = [
   ['Төлбөр баталгаажсан', 'Payment Verified'],
   ['Хүргэлтэнд гарсан', 'Shipped'],
   ['Цуцлагдсан', 'Cancelled'],
-  ['Солих ба буцаах нөхцөл', 'Return & Exchange Policy'],
+  ['Буцаалт болон солих боломжгүй (No Refund Policy)', 'No Refund Policy'],
   [
-    'Худалдан авснаас хойш 72 цагийн дотор шошго бүрэн, өмсөөгүй нөхцөлд хэмжээ солих боломжтой. Хөдөө орон нутгийн унаанд тавигдсан захиалгын хүргэлтийн зардлыг захиалагч хариуцна.',
-    'Size exchanges are accepted within 72 hours of delivery with tags attached and unworn condition. Return courier fees apply outside central Ulaanbaatar.',
+    'Бүтээгдэхүүний буцаалт хийгдэхгүй (No refund policy). Захиалга 4-10 хоногийн хугацаанд хүргэгдэнэ. Банкны шилжүүлэг орж ирж удирдлагын хэсгээс баталгаажсанаар захиалга албан ёсоор баталгаажина. Дэлгэрэнгүй мэдээлэл авахыг хүсвэл @Vesquex инстаграм хуудсаар холбогдоно уу.',
+    'Strictly no refund policy. Orders range from 4-10 days for delivery. Orders are confirmed once bank transfer is received and verified in management. Contact Instagram @Vesquex for any information or inquiries.',
   ],
   ['Улаанбаатар Студи · Өвлийн Капсул', 'Ulaanbaatar Studio · Winter Capsule'],
   ['Тал нутагт зориулсан зузаан хийц.', 'Architectural weight built for the steppe.'],
