@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import { collection, doc, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { auth, db, googleProvider, isFirebaseConfigured, runFirestoreStartupProbe } from '../lib/firebase';
 import { buildFirestoreErrorInfo, OperationType } from '../lib/firestoreError';
@@ -32,7 +32,7 @@ interface StoreContextValue {
   isAdmin: boolean;
   authError: string | null;
   clearAuthError: () => void;
-  signInWithGoogle: () => Promise<void>;
+  signInWithGoogle: (loginHint?: string) => Promise<void>;
   signOutUser: () => Promise<void>;
   products: Product[];
   usingSeedFallback: boolean;
@@ -295,7 +295,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
   }, [authReady, user, isAdmin]);
 
-  const signInWithGoogle = useCallback(async () => {
+  const signInWithGoogle = useCallback(async (loginHint?: string) => {
     setAuthError(null);
     if (!isFirebaseConfigured) {
       setAuthError(
@@ -304,7 +304,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     try {
-      await signInWithPopup(auth, googleProvider);
+      const provider = loginHint
+        ? (() => {
+            const hinted = new GoogleAuthProvider();
+            hinted.setCustomParameters({ prompt: 'select_account', login_hint: loginHint });
+            return hinted;
+          })()
+        : googleProvider;
+      await signInWithPopup(auth, provider);
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code ?? '';
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
@@ -313,6 +320,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (code === 'auth/unauthorized-domain') {
         setAuthError(
           `Энэ домэйн зөвшөөрөгдөөгүй байна (${window.location.hostname}). Firebase Console → Authentication → Settings → Authorized domains хэсэгт "${window.location.hostname}" хаягийг нэмнэ үү.`,
+        );
+        return;
+      }
+      if (code === 'auth/operation-not-allowed') {
+        setAuthError(
+          'Firebase Console → Authentication → Sign-in method хэсэгт Google нэвтрэлтийг идэвхжүүлнэ үү.',
         );
         return;
       }

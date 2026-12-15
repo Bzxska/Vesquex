@@ -47,17 +47,24 @@ export function AdminPortal() {
           </div>
 
           {!user ? (
-            <p className="text-sm text-[#4A4843] leading-relaxed">
-              Sign in with an authorized, email-verified Google account to access Vesquex analytics,
-              order verification, catalog inventory, and store configuration.
-            </p>
+            <div className="flex flex-col gap-2 text-sm text-[#4A4843] leading-relaxed">
+              <p>
+                Sign in with your authorized, email-verified Google account to access Vesquex
+                analytics, order verification, catalog inventory, and store configuration.
+              </p>
+              <p className="text-xs font-mono text-[#5E5C56]">
+                Primary admin: baasankhuu1470@gmail.com
+              </p>
+            </div>
           ) : (
             <div className="p-4 bg-[#FDF2F2] border border-[#E8B4B6] text-xs text-[#B8292F] leading-relaxed">
               <p className="font-semibold">Access Denied</p>
               <p className="mt-1">
                 Signed in as <span className="font-mono">{user.email}</span> (
                 {user.emailVerified ? 'email verified' : 'email unverified'}), which is not listed
-                in the Vesquex admin registry.
+                in the Vesquex admin registry. Sign in with{' '}
+                <span className="font-mono">baasankhuu1470@gmail.com</span> or another authorized
+                admin account.
               </p>
             </div>
           )}
@@ -73,23 +80,42 @@ export function AdminPortal() {
 
           <div className="flex flex-wrap items-center gap-3">
             {!user ? (
-              <button
-                type="button"
-                onClick={() => void signInWithGoogle()}
-                className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#121211] text-[#F7F6F3] text-sm font-semibold hover:bg-[#2A2A27] cursor-pointer"
-              >
-                <LogIn className="w-4 h-4" />
-                <span>Sign in with Google</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => void signInWithGoogle('baasankhuu1470@gmail.com')}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#121211] text-[#F7F6F3] text-sm font-semibold hover:bg-[#2A2A27] cursor-pointer"
+                >
+                  <LogIn className="w-4 h-4" />
+                  <span>Sign in with baasankhuu1470@gmail.com</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void signInWithGoogle()}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 border border-[#DCDAD3] bg-[#F7F6F3] text-xs font-medium text-[#121211] hover:border-[#121211] cursor-pointer"
+                >
+                  <span>Other Google Account</span>
+                </button>
+              </>
             ) : (
-              <button
-                type="button"
-                onClick={() => void signOutUser()}
-                className="inline-flex items-center gap-2 px-5 py-2.5 border border-[#DCDAD3] bg-[#F7F6F3] text-sm font-medium text-[#121211] hover:border-[#121211] cursor-pointer"
-              >
-                <LogOut className="w-4 h-4" />
-                <span>Sign Out & Switch Account</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => void signInWithGoogle('baasankhuu1470@gmail.com')}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#121211] text-[#F7F6F3] text-sm font-semibold hover:bg-[#2A2A27] cursor-pointer"
+                >
+                  <LogIn className="w-4 h-4" />
+                  <span>Switch to baasankhuu1470@gmail.com</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void signOutUser()}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 border border-[#DCDAD3] bg-[#F7F6F3] text-sm font-medium text-[#121211] hover:border-[#121211] cursor-pointer"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Sign Out</span>
+                </button>
+              </>
             )}
           </div>
         </div>

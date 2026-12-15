@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import {
@@ -80,6 +80,21 @@ export function CheckoutModal() {
     () => calculateCheckoutTotals(cartSubtotal, appliedDiscount, storeConfig),
     [cartSubtotal, appliedDiscount, storeConfig],
   );
+
+  useEffect(() => {
+    if (user?.displayName && !customerName) {
+      setCustomerName(user.displayName);
+    }
+    if (user?.email && !customerEmail) {
+      setCustomerEmail(user.email);
+    }
+  }, [user, customerName, customerEmail]);
+
+  useEffect(() => {
+    if (isCheckoutOpen && !receiptOrder) {
+      setFormError(null);
+    }
+  }, [isCheckoutOpen, receiptOrder]);
 
   if (!isCheckoutOpen) return null;
 
@@ -212,7 +227,16 @@ export function CheckoutModal() {
       }
       setReceiptOrder(created);
     } catch (err: unknown) {
-      setFormError(err instanceof Error ? err.message : 'Захиалга үүсгэхэд алдаа гарлаа.');
+      let msg = 'Захиалга үүсгэхэд алдаа гарлаа.';
+      if (err instanceof Error && err.message) {
+        try {
+          const parsed = JSON.parse(err.message) as { error?: string };
+          msg = parsed?.error ? `Захиалга хадгалахад алдаа гарлаа: ${parsed.error}` : err.message;
+        } catch {
+          msg = err.message;
+        }
+      }
+      setFormError(msg);
     } finally {
       setSubmitting(false);
     }

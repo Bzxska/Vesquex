@@ -11,6 +11,7 @@ import { ProductDetailModal } from './components/ProductDetailModal';
 import { CartDrawer } from './components/CartDrawer';
 import { CheckoutModal } from './components/CheckoutModal';
 import { OrderTrackerModal } from './components/OrderTrackerModal';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
 function VesquexShell() {
   const { route, firebaseOffline } = useStore();
@@ -46,8 +47,10 @@ function VesquexShell() {
 
 export default function App() {
   return (
-    <StoreProvider>
-      <VesquexShell />
-    </StoreProvider>
+    <ErrorBoundary>
+      <StoreProvider>
+        <VesquexShell />
+      </StoreProvider>
+    </ErrorBoundary>
   );
 }
