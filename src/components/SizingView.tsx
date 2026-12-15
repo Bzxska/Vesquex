@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Minus, Plus, ShoppingBag } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { formatMnt } from '../utils/commerce';
+import { tx } from '../utils/i18n';
 import { calculateRecommendedSize } from '../utils/sizing';
 import { GarmentVisual } from './GarmentVisual';
 import { SpaceBackdrop } from './SpaceBackdrop';
@@ -9,7 +10,7 @@ import { SpaceBackdrop } from './SpaceBackdrop';
 type ChartTab = 'tops' | 'tees' | 'bottoms' | 'accessories';
 
 export function SizingView() {
-  const { products, storeConfig, sizingTargetProductId, addToCart } = useStore();
+  const { lang, products, storeConfig, sizingTargetProductId, addToCart } = useStore();
   const activeProducts = useMemo(() => products.filter((p) => p.active), [products]);
 
   const [selectedProductId, setSelectedProductId] = useState<string>(
@@ -42,8 +43,8 @@ export function SizingView() {
     if (!heightInput.trim() || !weightInput.trim() || !Number.isFinite(heightCm) || !Number.isFinite(weightKg)) {
       return null;
     }
-    return calculateRecommendedSize(heightCm, weightKg, targetProduct, storeConfig.sizeCharts);
-  }, [targetProduct, heightInput, weightInput, heightCm, weightKg, storeConfig.sizeCharts]);
+    return calculateRecommendedSize(heightCm, weightKg, targetProduct, storeConfig.sizeCharts, lang);
+  }, [targetProduct, heightInput, weightInput, heightCm, weightKg, storeConfig.sizeCharts, lang]);
 
   useEffect(() => {
     setQuantity(1);
@@ -57,10 +58,24 @@ export function SizingView() {
     if (!targetProduct || !recommendation || recommendation.outOfRange) return;
     const res = addToCart(targetProduct, recommendation.recommendedSize, quantity);
     if (!res.ok) {
-      setFeedback(res.message || 'Сагсанд нэмж чадсангүй.');
+      setFeedback(res.message || tx(lang, 'Сагсанд нэмж чадсангүй.', 'Could not add item to bag.'));
     } else {
-      setFeedback(res.message || `${targetProduct.name} (${recommendation.recommendedSize}) сагсанд нэмэгдлээ.`);
+      setFeedback(
+        res.message ||
+          tx(
+            lang,
+            `${targetProduct.name} (${recommendation.recommendedSize}) сагсанд нэмэгдлээ.`,
+            `Added ${targetProduct.name} (${recommendation.recommendedSize}) to bag.`,
+          ),
+      );
     }
+  };
+
+  const chartLabelMap: Record<ChartTab, string> = {
+    tops: tx(lang, 'Дээд хувцас', 'Tops'),
+    tees: tx(lang, 'Футболк', 'Tees'),
+    bottoms: tx(lang, 'Өмд', 'Bottoms'),
+    accessories: tx(lang, 'Малгай & Хэрэгсэл', 'Accessories'),
   };
 
   return (
@@ -70,10 +85,14 @@ export function SizingView() {
         <SpaceBackdrop variant="dark" className="opacity-70" />
         <div className="relative z-10 max-w-[1440px] mx-auto px-4 sm:px-6 pt-10 pb-8">
           <p className="text-xs font-mono text-[#9D9FAA] uppercase tracking-wider mb-1.5">
-            Vesquex Fit System · Height & Weight Calibration
+            {tx(
+              lang,
+              'Vesquex Тооцоолуур · Өндөр ба Жингийн Тохиргоо',
+              'Vesquex Calculator · Height & Weight Spec',
+            )}
           </p>
           <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-[#FFFFFF]">
-            Sizing Calculator & Guide
+            {tx(lang, 'Хэмжээний тооцоолуур ба Заавар', 'Sizing Calculator & Guide')}
           </h1>
         </div>
       </section>
@@ -89,16 +108,20 @@ export function SizingView() {
           <div className="lg:col-span-5 bg-white border border-[#DEDFE7] shadow-[0_14px_38px_-24px_rgba(5,5,7,0.22)] p-6 sm:p-8 flex flex-col gap-5">
             <div>
               <h2 className="font-display text-xl font-bold text-[#050507]">
-                Calculate Your Fit
+                {tx(lang, 'Таарах хэмжээгээ олох', 'Find Your Studio Fit')}
               </h2>
               <p className="mt-1 text-xs text-[#5C5E6B]">
-                Enter your height (cm) and weight (kg) to match against our Ulaanbaatar garment specs.
+                {tx(
+                  lang,
+                  'Улаанбаатарын студийн эсгүүрийн хүснэгтээр шалгахын тулд өндөр (см) болон жингээ (кг) оруулна уу.',
+                  'Enter height (cm) and weight (kg) to match against Ulaanbaatar studio pattern blocks.',
+                )}
               </p>
             </div>
 
             <div className="flex flex-col gap-1.5">
               <label htmlFor="sizing-product" className="text-xs font-semibold text-[#050507]">
-                Garment
+                {tx(lang, 'Загвар сонгох', 'Select Garment')}
               </label>
               <select
                 id="sizing-product"
@@ -106,18 +129,22 @@ export function SizingView() {
                 onChange={(e) => setSelectedProductId(e.target.value)}
                 className="w-full px-3 py-2.5 bg-[#F7F8FA] border border-[#D4D6E0] text-sm text-[#050507] focus:outline-none focus:border-[#050507]"
               >
-                {activeProducts.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} ({p.category}) — {formatMnt(p.price)}
-                  </option>
-                ))}
+                {activeProducts.map((p) => {
+                  const catLabel =
+                    storeConfig.categories.find((c) => c.id === p.category)?.label ?? p.category;
+                  return (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({catLabel}) — {formatMnt(p.price)}
+                    </option>
+                  );
+                })}
               </select>
             </div>
 
             <div className="grid grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="sizing-height" className="text-xs font-semibold text-[#050507]">
-                  Height (cm)
+                  {tx(lang, 'Өндөр (см)', 'Height (cm)')}
                 </label>
                 <input
                   id="sizing-height"
@@ -134,7 +161,7 @@ export function SizingView() {
 
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="sizing-weight" className="text-xs font-semibold text-[#050507]">
-                  Weight (kg)
+                  {tx(lang, 'Жин (кг)', 'Weight (kg)')}
                 </label>
                 <input
                   id="sizing-weight"
@@ -167,7 +194,7 @@ export function SizingView() {
                   </div>
                   <div className="min-w-0">
                     <p className="text-xs font-mono text-[#5C5E6B]">
-                      Recommended Size · {recommendation.chartType}
+                      {tx(lang, 'Санал болгох хэмжээ', 'Recommended Size')} · {chartLabelMap[recommendation.chartType]}
                     </p>
                     <p
                       className={`font-display text-3xl font-extrabold mt-0.5 ${
@@ -184,11 +211,15 @@ export function SizingView() {
 
                 {recommendation.outOfRange ? (
                   <div className="p-3.5 bg-[#F5F6FA] border border-[#D4D6E0] text-xs text-[#050507]">
-                    <p className="font-semibold text-[#050507]">Захиалгаар (Custom Studio Order)</p>
+                    <p className="font-semibold text-[#050507]">
+                      {tx(lang, 'Захиалгаар урлах', 'Custom Studio Tailoring')}
+                    </p>
                     <p className="mt-1 text-[#5C5E6B]">
-                      Таны биеийн харьцаа стандарт хэмжээний хязгаараас зөрж байгаа тул{' '}
-                      {storeConfig.siteContent.instagramHandle || '@vesquex.ub'} хуудсаар холбогдож
-                      тусгай хэмжээгээр захиалаарай.
+                      {tx(
+                        lang,
+                        `Таны биеийн харьцаа стандарт хэмжээний хязгаараас зөрж байгаа тул ${storeConfig.siteContent.instagramHandle || '@vesquex.ub'} хуудсаар холбогдож тусгай хэмжээгээр захиалаарай.`,
+                        `Your proportions fall outside standard cut tolerances. Message ${storeConfig.siteContent.instagramHandle || '@vesquex.ub'} for custom studio sizing.`,
+                      )}
                     </p>
                   </div>
                 ) : (
@@ -196,7 +227,7 @@ export function SizingView() {
                     <div className="inline-flex items-center border border-[#D4D6E0] bg-[#F7F8FA]">
                       <button
                         type="button"
-                        aria-label="Decrease sizing quantity"
+                        aria-label={tx(lang, 'Тоо ширхэг хасах', 'Decrease quantity')}
                         disabled={quantity <= 1}
                         onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                         className="p-2.5 text-[#050507] hover:bg-[#EAEBF2] disabled:opacity-40 cursor-pointer"
@@ -208,7 +239,7 @@ export function SizingView() {
                       </span>
                       <button
                         type="button"
-                        aria-label="Increase sizing quantity"
+                        aria-label={tx(lang, 'Тоо ширхэг нэмэх', 'Increase quantity')}
                         disabled={quantity >= Math.max(1, recommendation.availableStock)}
                         onClick={() =>
                           setQuantity((q) => Math.min(Math.max(1, recommendation.availableStock), q + 1))
@@ -228,8 +259,12 @@ export function SizingView() {
                       <ShoppingBag className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>
                         {recommendation.availableStock > 0
-                          ? `Add ${recommendation.recommendedSize} to Bag`
-                          : 'Out of Stock'}
+                          ? tx(
+                              lang,
+                              `Сагсанд ${recommendation.recommendedSize} нэмэх`,
+                              `Add ${recommendation.recommendedSize} to Bag`,
+                            )
+                          : tx(lang, 'Дууссан', 'Sold Out')}
                       </span>
                     </button>
                   </div>
@@ -245,14 +280,18 @@ export function SizingView() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E4E5ED]">
               <div>
                 <h2 className="font-display text-xl font-bold text-[#050507]">
-                  Studio Measurement Charts
+                  {tx(lang, 'Студийн хэмжээний хүснэгт', 'Studio Size Charts')}
                 </h2>
                 <p className="text-xs text-[#5C5E6B] mt-0.5">
-                  Flat-lay garment measurements in centimeters (±1.5 cm tolerance).
+                  {tx(
+                    lang,
+                    'Хувцасны дэлгэж хэмжсэн хэмжээс сантиметрээр (±1.5 см зөрүүтэй байж болно).',
+                    'Flat garment measurements in centimeters (±1.5 cm tolerance).',
+                  )}
                 </p>
               </div>
 
-              <div className="flex items-center gap-1 bg-[#F2F3F7] p-1 border border-[#D8DAE3]" role="tablist">
+              <div className="flex flex-wrap items-center gap-1 bg-[#F2F3F7] p-1 border border-[#D8DAE3]" role="tablist">
                 {(['tops', 'tees', 'bottoms', 'accessories'] as ChartTab[]).map((tab) => (
                   <button
                     key={tab}
@@ -260,13 +299,13 @@ export function SizingView() {
                     role="tab"
                     aria-selected={chartTab === tab}
                     onClick={() => setChartTab(tab)}
-                    className={`px-3 py-1.5 text-xs font-medium capitalize transition-colors cursor-pointer ${
+                    className={`px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                       chartTab === tab
                         ? 'y2k-obsidian-btn font-bold'
                         : 'text-[#525461] hover:text-[#050507]'
                     }`}
                   >
-                    {tab}
+                    {chartLabelMap[tab]}
                   </button>
                 ))}
               </div>
@@ -289,12 +328,12 @@ export function SizingView() {
                 <table className="w-full text-left border-collapse text-xs sm:text-sm font-mono tabular-nums text-[#3C3E4A]">
                   <thead>
                     <tr className="border-b border-[#D8DAE3] text-[#5C5E6B] font-sans text-xs">
-                      <th className="py-2.5 pr-3">Size</th>
-                      <th className="py-2.5 pr-3">Height (cm)</th>
-                      <th className="py-2.5 pr-3">Weight (kg)</th>
-                      <th className="py-2.5 pr-3">Waist (cm)</th>
-                      <th className="py-2.5 pr-3">Length (cm)</th>
-                      <th className="py-2.5">Thigh (cm)</th>
+                      <th className="py-2.5 pr-3">{tx(lang, 'Хэмжээ', 'Size')}</th>
+                      <th className="py-2.5 pr-3">{tx(lang, 'Өндөр (см)', 'Height (cm)')}</th>
+                      <th className="py-2.5 pr-3">{tx(lang, 'Жин (кг)', 'Weight (kg)')}</th>
+                      <th className="py-2.5 pr-3">{tx(lang, 'Бэлхүүс (см)', 'Waist (cm)')}</th>
+                      <th className="py-2.5 pr-3">{tx(lang, 'Урт (см)', 'Length (cm)')}</th>
+                      <th className="py-2.5">{tx(lang, 'Гуя (см)', 'Thigh (cm)')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -326,13 +365,13 @@ export function SizingView() {
                 <table className="w-full text-left border-collapse text-xs sm:text-sm font-mono tabular-nums text-[#3C3E4A]">
                   <thead>
                     <tr className="border-b border-[#D8DAE3] text-[#5C5E6B] font-sans text-xs">
-                      <th className="py-2.5 pr-3">Size</th>
-                      <th className="py-2.5 pr-3">Height (cm)</th>
-                      <th className="py-2.5 pr-3">Weight (kg)</th>
-                      <th className="py-2.5 pr-3">Chest</th>
-                      <th className="py-2.5 pr-3">Shoulder</th>
-                      <th className="py-2.5 pr-3">Length</th>
-                      <th className="py-2.5">Sleeve</th>
+                      <th className="py-2.5 pr-3">{tx(lang, 'Хэмжээ', 'Size')}</th>
+                      <th className="py-2.5 pr-3">{tx(lang, 'Өндөр (см)', 'Height (cm)')}</th>
+                      <th className="py-2.5 pr-3">{tx(lang, 'Жин (кг)', 'Weight (kg)')}</th>
+                      <th className="py-2.5 pr-3">{tx(lang, 'Цээж', 'Chest')}</th>
+                      <th className="py-2.5 pr-3">{tx(lang, 'Мөр', 'Shoulder')}</th>
+                      <th className="py-2.5 pr-3">{tx(lang, 'Урт', 'Length')}</th>
+                      <th className="py-2.5">{tx(lang, 'Ханцуй', 'Sleeve')}</th>
                     </tr>
                   </thead>
                   <tbody>

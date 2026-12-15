@@ -1,24 +1,29 @@
+import type { AppLanguage } from '../types/vesquex';
+
 export interface ImageCompressOptions {
   maxChars: number;
   removeBackground?: boolean;
   bgTolerance?: number;
   maxDimension?: number;
+  lang?: AppLanguage;
 }
 
-function loadImageElement(src: string): Promise<HTMLImageElement> {
+function loadImageElement(src: string, lang: AppLanguage = 'mn'): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('Зургийг уншиж чадсангүй.'));
+    img.onerror = () =>
+      reject(new Error(lang === 'en' ? 'Failed to load selected image.' : 'Зургийг уншиж чадсангүй.'));
     img.src = src;
   });
 }
 
-function readFileAsDataUrl(file: File): Promise<string> {
+function readFileAsDataUrl(file: File, lang: AppLanguage = 'mn'): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(new Error('Файлыг унших явцад алдаа гарлаа.'));
+    reader.onerror = () =>
+      reject(new Error(lang === 'en' ? 'Failed to read file.' : 'Файлыг унших явцад алдаа гарлаа.'));
     reader.readAsDataURL(file);
   });
 }
@@ -109,8 +114,9 @@ export async function compressProductImageFile(
   file: File,
   options: ImageCompressOptions,
 ): Promise<string> {
-  const rawUrl = await readFileAsDataUrl(file);
-  const img = await loadImageElement(rawUrl);
+  const lang = options.lang ?? 'mn';
+  const rawUrl = await readFileAsDataUrl(file, lang);
+  const img = await loadImageElement(rawUrl, lang);
 
   const maxChars = options.maxChars;
   let targetDim = options.maxDimension ?? 900;
@@ -127,7 +133,11 @@ export async function compressProductImageFile(
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Canvas 2D контекст үүсгэж чадсангүй.');
+    if (!ctx) {
+      throw new Error(
+        lang === 'en' ? 'Canvas 2D context unavailable.' : 'Canvas 2D контекст үүсгэж чадсангүй.',
+      );
+    }
 
     ctx.clearRect(0, 0, width, height);
     ctx.drawImage(img, 0, 0, width, height);
@@ -148,5 +158,9 @@ export async function compressProductImageFile(
     targetDim = Math.round(targetDim * 0.75);
   }
 
-  throw new Error(`Зургийг ${maxChars.toLocaleString()} тэмдэгтээс бага хэмжээтэй шахаж чадсангүй.`);
+  throw new Error(
+    lang === 'en'
+      ? `Unable to compress image under ${maxChars.toLocaleString()} characters.`
+      : `Зургийг ${maxChars.toLocaleString()} тэмдэгтээс бага хэмжээтэй шахаж чадсангүй.`,
+  );
 }

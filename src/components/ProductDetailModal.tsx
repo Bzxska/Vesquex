@@ -2,11 +2,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Minus, Plus, Ruler, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { formatMnt, getSizeStock } from '../utils/commerce';
+import { tx } from '../utils/i18n';
 import { resolveChartModeForProduct } from '../utils/sizing';
 import { GarmentVisual, MotifGlyph } from './GarmentVisual';
 
 export function ProductDetailModal() {
   const {
+    lang,
     selectedProduct,
     setSelectedProduct,
     cart,
@@ -78,18 +80,42 @@ export function ProductDetailModal() {
     if (remainingAddable <= 0) {
       setFeedback(
         sizeStock <= 0
-          ? 'Энэ хэмжээ дууссан байна.'
-          : `Энэ хэмжээний боломжит бүх үлдэгдэл (${sizeStock}) таны сагсанд орсон байна.`,
+          ? tx(lang, 'Энэ хэмжээ дууссан байна.', 'Selected size is out of stock.')
+          : tx(
+              lang,
+              `Энэ хэмжээний боломжит бүх үлдэгдэл (${sizeStock}) таны сагсанд орсон байна.`,
+              `All available stock (${sizeStock}) for this size is already in your bag.`,
+            ),
       );
       return;
     }
     const clampedQty = Math.min(remainingAddable, Math.max(1, quantity));
     const res = addToCart(selectedProduct, selectedSize, clampedQty);
     if (!res.ok) {
-      setFeedback(res.message || 'Сагсанд нэмж чадсангүй.');
+      setFeedback(res.message || tx(lang, 'Сагсанд нэмж чадсангүй.', 'Could not add item to bag.'));
       return;
     }
     setSelectedProduct(null);
+  };
+
+  const categoryLabel =
+    storeConfig.categories.find((c) => c.id === selectedProduct.category)?.label ??
+    selectedProduct.category;
+
+  const motifLabelMap: Record<string, string> = {
+    spike: tx(lang, 'Од', 'Spike'),
+    chain: tx(lang, 'Гинж', 'Chain'),
+    fluid: tx(lang, 'Долгион', 'Fluid'),
+    reticle: tx(lang, 'Хараа', 'Reticle'),
+    orb: tx(lang, 'Бөмбөрцөг', 'Orb'),
+    crest: tx(lang, 'Сүлд', 'Crest'),
+  };
+
+  const chartLabelMap: Record<string, string> = {
+    tops: tx(lang, 'Дээд хувцас', 'Tops'),
+    tees: tx(lang, 'Футболк', 'Tees'),
+    bottoms: tx(lang, 'Өмд', 'Bottoms'),
+    accessories: tx(lang, 'Малгай & Хэрэгсэл', 'Accessories'),
   };
 
   return (
@@ -106,7 +132,7 @@ export function ProductDetailModal() {
         <button
           type="button"
           onClick={() => setSelectedProduct(null)}
-          aria-label="Close product details"
+          aria-label={tx(lang, 'Бүтээгдэхүүний цонх хаах', 'Close product modal')}
           className="absolute top-4 right-4 z-20 p-2 bg-[#040407] border border-white/20 text-[#F5F6FA] hover:border-[#FFFFFF] hover:text-[#FFFFFF] transition-colors cursor-pointer"
         >
           <X className="w-4 h-4" />
@@ -133,7 +159,7 @@ export function ProductDetailModal() {
                     key={`${url}-${idx}`}
                     type="button"
                     onClick={() => setActiveImageIdx(idx)}
-                    aria-label={`View image ${idx + 1}`}
+                    aria-label={tx(lang, `Зураг ${idx + 1} харах`, `View image ${idx + 1}`)}
                     className={`w-20 aspect-[4/3] overflow-hidden border shrink-0 cursor-pointer transition-all ${
                       activeImageIdx === idx
                         ? 'border-[#FF4D5A]'
@@ -142,7 +168,7 @@ export function ProductDetailModal() {
                   >
                     <img
                       src={url}
-                      alt={`${selectedProduct.name} angle ${idx + 1}`}
+                      alt={tx(lang, `${selectedProduct.name} зураг ${idx + 1}`, `${selectedProduct.name} view ${idx + 1}`)}
                       referrerPolicy="no-referrer"
                       className="w-full h-full object-cover"
                     />
@@ -156,7 +182,7 @@ export function ProductDetailModal() {
           <div className="lg:col-span-5 p-6 sm:p-8 flex flex-col gap-5">
             <div>
               <div className="flex items-center gap-2 text-xs text-[#9D9FAA]">
-                <span>{selectedProduct.category}</span>
+                <span>{categoryLabel}</span>
                 <span aria-hidden="true">·</span>
                 <span className="font-mono">{selectedProduct.sku}</span>
                 {selectedProduct.dropTag && (
@@ -185,16 +211,20 @@ export function ProductDetailModal() {
 
             <div className="py-3 border-y border-white/10 flex flex-col gap-2 text-xs">
               <div className="flex items-start justify-between gap-4">
-                <span className="text-[#9D9FAA] whitespace-nowrap shrink-0">Fabric Spec</span>
+                <span className="text-[#9D9FAA] whitespace-nowrap shrink-0">
+                  {tx(lang, 'Материалын үзүүлэлт', 'Fabric Spec')}
+                </span>
                 <span className="text-[#FFFFFF] font-medium text-right">
                   {selectedProduct.fabricSpec}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-4">
-                <span className="text-[#9D9FAA] whitespace-nowrap shrink-0">Archive Motif</span>
-                <span className="inline-flex items-center gap-1.5 text-[#FFFFFF] font-mono capitalize">
+                <span className="text-[#9D9FAA] whitespace-nowrap shrink-0">
+                  {tx(lang, 'Билгэдэл', 'Motif')}
+                </span>
+                <span className="inline-flex items-center gap-1.5 text-[#FFFFFF] font-mono">
                   <MotifGlyph motifType={selectedProduct.motifType} className="w-3.5 h-3.5 text-[#FFFFFF]" />
-                  {selectedProduct.motifType}
+                  {motifLabelMap[selectedProduct.motifType] || selectedProduct.motifType}
                 </span>
               </div>
             </div>
@@ -203,10 +233,14 @@ export function ProductDetailModal() {
             <div>
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-semibold text-[#FFFFFF]">
-                  Select Size
+                  {tx(lang, 'Хэмжээ сонгох', 'Select Size')}
                   {selectedSize && (
                     <span className="ml-2 font-normal text-[#9D9FAA]">
-                      ({sizeStock > 0 ? `${sizeStock} in stock` : 'Out of stock'})
+                      (
+                      {sizeStock > 0
+                        ? tx(lang, `${sizeStock} ш бэлэн`, `${sizeStock} in stock`)
+                        : tx(lang, 'Дууссан', 'Sold Out')}
+                      )
                     </span>
                   )}
                 </span>
@@ -216,7 +250,7 @@ export function ProductDetailModal() {
                   className="inline-flex items-center gap-1 text-xs font-medium text-[#FF6B74] hover:text-[#FFFFFF] hover:underline cursor-pointer"
                 >
                   <Ruler className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Calculate My Size</span>
+                  <span>{tx(lang, 'Хэмжээ тооцоолох', 'Calculate Fit')}</span>
                 </button>
               </div>
 
@@ -255,7 +289,7 @@ export function ProductDetailModal() {
               <div className="inline-flex items-center border border-[#232330] bg-[#070709]">
                 <button
                   type="button"
-                  aria-label="Decrease quantity"
+                  aria-label={tx(lang, 'Тоо ширхэг хасах', 'Decrease quantity')}
                   disabled={quantity <= 1}
                   onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                   className="p-3 text-[#F2F3F7] hover:bg-[#161620] disabled:opacity-40 cursor-pointer"
@@ -267,7 +301,7 @@ export function ProductDetailModal() {
                 </span>
                 <button
                   type="button"
-                  aria-label="Increase quantity"
+                  aria-label={tx(lang, 'Тоо ширхэг нэмэх', 'Increase quantity')}
                   disabled={quantity >= Math.max(1, remainingAddable)}
                   onClick={() => setQuantity((q) => Math.min(Math.max(1, remainingAddable), q + 1))}
                   className="p-3 text-[#F2F3F7] hover:bg-[#161620] disabled:opacity-40 cursor-pointer"
@@ -283,10 +317,10 @@ export function ProductDetailModal() {
                 className="y2k-chamfer y2k-chrome-btn flex-1 py-3 px-5 text-sm font-bold disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
               >
                 {sizeStock <= 0
-                  ? 'Sold Out'
+                  ? tx(lang, 'Дууссан', 'Sold Out')
                   : remainingAddable <= 0
-                    ? 'Max Stock in Bag'
-                    : `Add to Bag · ${formatMnt(selectedProduct.price * quantity)}`}
+                    ? tx(lang, 'Боломжит үлдэгдэл сагсанд орсон', 'Max Stock in Bag')
+                    : `${tx(lang, 'Сагсанд хийх', 'Add to Bag')} · ${formatMnt(selectedProduct.price * quantity)}`}
               </button>
             </div>
 
@@ -304,8 +338,12 @@ export function ProductDetailModal() {
                 aria-expanded={showChart}
                 className="w-full flex items-center justify-between text-xs font-medium text-[#9D9FAA] hover:text-[#FFFFFF] cursor-pointer py-1"
               >
-                <span>Garment Measurements ({chartMode})</span>
-                <span className="font-mono text-[#FFFFFF]">{showChart ? 'Hide' : 'Show'}</span>
+                <span>
+                  {tx(lang, 'Хувцасны хэмжээс', 'Garment Measurements')} ({chartLabelMap[chartMode] || chartMode})
+                </span>
+                <span className="font-mono text-[#FFFFFF]">
+                  {showChart ? tx(lang, 'Нуух', 'Hide') : tx(lang, 'Харах', 'Show')}
+                </span>
               </button>
 
               {showChart && (
@@ -321,20 +359,26 @@ export function ProductDetailModal() {
                   ) : chartMode === 'bottoms' ? (
                     <table className="w-full text-[11px] font-mono tabular-nums border-collapse text-[#C8C9D4]">
                       <thead>
-                        <tr className="border-b border-[#232330] text-[#9899A6] text-left">
-                          <th className="py-1.5 pr-2">Size</th>
-                          <th className="py-1.5 pr-2">Waist</th>
-                          <th className="py-1.5 pr-2">Length</th>
-                          <th className="py-1.5">Thigh</th>
+                        <tr className="border-b border-[#232330] text-[#9899A6] text-left font-sans">
+                          <th className="py-1.5 pr-2">{tx(lang, 'Хэмжээ', 'Size')}</th>
+                          <th className="py-1.5 pr-2">{tx(lang, 'Бэлхүүс', 'Waist')}</th>
+                          <th className="py-1.5 pr-2">{tx(lang, 'Урт', 'Length')}</th>
+                          <th className="py-1.5">{tx(lang, 'Гуя', 'Thigh')}</th>
                         </tr>
                       </thead>
                       <tbody>
                         {bottomRows.map((r) => (
                           <tr key={r.size} className="border-b border-[#1A1A24]">
                             <td className="py-1.5 pr-2 font-semibold text-[#F2F3F7]">{r.size}</td>
-                            <td className="py-1.5 pr-2">{r.waistCm} cm</td>
-                            <td className="py-1.5 pr-2">{r.lengthCm} cm</td>
-                            <td className="py-1.5">{r.thighCm} cm</td>
+                            <td className="py-1.5 pr-2">
+                              {r.waistCm} {tx(lang, 'см', 'cm')}
+                            </td>
+                            <td className="py-1.5 pr-2">
+                              {r.lengthCm} {tx(lang, 'см', 'cm')}
+                            </td>
+                            <td className="py-1.5">
+                              {r.thighCm} {tx(lang, 'см', 'cm')}
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -342,12 +386,12 @@ export function ProductDetailModal() {
                   ) : (
                     <table className="w-full text-[11px] font-mono tabular-nums border-collapse text-[#C8C9D4]">
                       <thead>
-                        <tr className="border-b border-[#232330] text-[#9899A6] text-left">
-                          <th className="py-1.5 pr-2">Size</th>
-                          <th className="py-1.5 pr-2">Chest</th>
-                          <th className="py-1.5 pr-2">Shoulder</th>
-                          <th className="py-1.5 pr-2">Length</th>
-                          <th className="py-1.5">Sleeve</th>
+                        <tr className="border-b border-[#232330] text-[#9899A6] text-left font-sans">
+                          <th className="py-1.5 pr-2">{tx(lang, 'Хэмжээ', 'Size')}</th>
+                          <th className="py-1.5 pr-2">{tx(lang, 'Цээж', 'Chest')}</th>
+                          <th className="py-1.5 pr-2">{tx(lang, 'Мөр', 'Shoulder')}</th>
+                          <th className="py-1.5 pr-2">{tx(lang, 'Урт', 'Length')}</th>
+                          <th className="py-1.5">{tx(lang, 'Ханцуй', 'Sleeve')}</th>
                         </tr>
                       </thead>
                       <tbody>

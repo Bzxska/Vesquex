@@ -35,11 +35,14 @@ export interface CustomSizeChart {
 export interface Product {
   id: string;
   name: string;
+  nameEn?: string;
   sku: string;
   category: string;
   price: number;
   description: string;
+  descriptionEn?: string;
   fabricSpec: string;
+  fabricSpecEn?: string;
   motifType: MotifType;
   garmentType: GarmentType;
   sizes: string[];
@@ -49,6 +52,7 @@ export interface Product {
   featured?: boolean;
   displayOrder?: number;
   dropTag?: string;
+  dropTagEn?: string;
   imageUrl?: string;
   galleryUrls?: string[];
   customSizeChart?: CustomSizeChart;
@@ -109,6 +113,7 @@ export interface OrderStatusLookup {
 export interface StoreCategory {
   id: string;
   label: string;
+  labelEn?: string;
 }
 
 export interface PromoCode {
@@ -130,9 +135,12 @@ export interface StoreSizeCharts {
 
 export interface StoreConfig {
   bankName: string;
+  bankNameEn?: string;
   accountHolder: string;
+  accountHolderEn?: string;
   accountNumber: string;
   transferInstructions: string;
+  transferInstructionsEn?: string;
   currency: string;
   freeShippingThreshold: number;
   flatShippingFee: number;
@@ -140,6 +148,7 @@ export interface StoreConfig {
   promoCodes: PromoCode[];
   sizeCharts: StoreSizeCharts;
   siteContent: Record<string, string>;
+  siteContentEn?: Record<string, string>;
   // Preserved optional legacy fields from existing Firestore docs
   textOffsets?: Record<string, unknown>;
   textStyles?: Record<string, unknown>;
@@ -168,3 +177,5 @@ export interface CartItem {
 }
 
 export type AppRoute = '/' | '/collection' | '/sizing' | '/admin';
+
+export type AppLanguage = 'mn' | 'en';

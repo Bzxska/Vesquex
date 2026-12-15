@@ -19,6 +19,7 @@ import { handleFirestoreError, OperationType } from './firestoreError';
 import { BOOTSTRAPPED_ADMINS, DEFAULT_STORE_CONFIG, SEED_PRODUCTS } from '../data/seedData';
 import type {
   AdminRecord,
+  AppLanguage,
   Order,
   OrderItem,
   OrderStatus,
@@ -126,6 +127,20 @@ export function mapOrderDoc(id: string, data: DocumentData): Order {
 
 export function mapStoreConfigDoc(data: DocumentData | undefined): StoreConfig {
   if (!data) return DEFAULT_STORE_CONFIG;
+
+  const rawSiteContent: Record<string, string> = {
+    ...DEFAULT_STORE_CONFIG.siteContent,
+    ...(data.siteContent && typeof data.siteContent === 'object' ? data.siteContent : {}),
+  };
+
+  const mappedCategories =
+    Array.isArray(data.categories) && data.categories.length > 0
+      ? data.categories.map((c: { id?: string; label?: string }) => ({
+          id: String(c.id ?? ''),
+          label: String(c.label ?? c.id ?? ''),
+        }))
+      : DEFAULT_STORE_CONFIG.categories;
+
   return {
     bankName: String(data.bankName ?? DEFAULT_STORE_CONFIG.bankName),
     accountHolder: String(data.accountHolder ?? DEFAULT_STORE_CONFIG.accountHolder),
@@ -142,10 +157,7 @@ export function mapStoreConfigDoc(data: DocumentData | undefined): StoreConfig {
       typeof data.flatShippingFee === 'number'
         ? data.flatShippingFee
         : DEFAULT_STORE_CONFIG.flatShippingFee,
-    categories:
-      Array.isArray(data.categories) && data.categories.length > 0
-        ? data.categories
-        : DEFAULT_STORE_CONFIG.categories,
+    categories: mappedCategories,
     promoCodes: Array.isArray(data.promoCodes)
       ? data.promoCodes
       : DEFAULT_STORE_CONFIG.promoCodes,
@@ -160,19 +172,18 @@ export function mapStoreConfigDoc(data: DocumentData | undefined): StoreConfig {
           bottoms: Array.isArray(data.sizeCharts.bottoms)
             ? data.sizeCharts.bottoms
             : DEFAULT_STORE_CONFIG.sizeCharts.bottoms,
-          accessorySizeLabel:
-            data.sizeCharts.accessorySizeLabel ??
-            DEFAULT_STORE_CONFIG.sizeCharts.accessorySizeLabel,
-          accessoryRange:
+          accessorySizeLabel: String(
+            data.sizeCharts.accessorySizeLabel ?? DEFAULT_STORE_CONFIG.sizeCharts.accessorySizeLabel,
+          ),
+          accessoryRange: String(
             data.sizeCharts.accessoryRange ?? DEFAULT_STORE_CONFIG.sizeCharts.accessoryRange,
-          accessoryNote:
+          ),
+          accessoryNote: String(
             data.sizeCharts.accessoryNote ?? DEFAULT_STORE_CONFIG.sizeCharts.accessoryNote,
+          ),
         }
       : DEFAULT_STORE_CONFIG.sizeCharts,
-    siteContent: {
-      ...DEFAULT_STORE_CONFIG.siteContent,
-      ...(data.siteContent && typeof data.siteContent === 'object' ? data.siteContent : {}),
-    },
+    siteContent: rawSiteContent,
     textOffsets: data.textOffsets,
     textStyles: data.textStyles,
     customTexts: data.customTexts,
@@ -214,9 +225,11 @@ export interface CreateOrderInput {
   senderAccountName: string;
   transferNote?: string;
   liveProducts: Product[];
+  lang?: AppLanguage;
 }
 
 export async function createBankTransferOrder(input: CreateOrderInput): Promise<Order> {
+  const lang = input.lang ?? 'mn';
   // 1. Re-verify live stock for every cart line before writing
   for (const item of input.items) {
     let liveProduct = input.liveProducts.find((p) => p.id === item.productId);
@@ -231,12 +244,18 @@ export async function createBankTransferOrder(input: CreateOrderInput): Promise<
       }
     }
     if (!liveProduct || !liveProduct.active) {
-      throw new Error(`"${item.name}" бүтээгдэхүүн одоогоор борлуулалтанд байхгүй байна.`);
+      throw new Error(
+        lang === 'en'
+          ? `"${item.name}" is currently unavailable.`
+          : `"${item.name}" бүтээгдэхүүн одоогоор борлуулалтанд байхгүй байна.`,
+      );
     }
     const available = getSizeStock(liveProduct, item.size);
     if (item.quantity > available) {
       throw new Error(
-        `"${item.name}" (${item.size}) хэмжээнээс зөвхөн ${available} ширхэг үлдсэн байна.`,
+        lang === 'en'
+          ? `Only ${available} unit(s) remain for "${item.name}" (${item.size}).`
+          : `"${item.name}" (${item.size}) хэмжээнээс зөвхөн ${available} ширхэг үлдсэн байна.`,
       );
     }
   }
@@ -383,8 +402,9 @@ export async function lookupOrderStatusRemote(
   orderNumber: string,
   customerPhone: string,
   fallbackOrders: Order[] = [],
+  lang: AppLanguage = 'mn',
 ): Promise<OrderStatusLookup | null> {
-  const lookupId = await buildOrderLookupId(orderNumber, customerPhone);
+  const lookupId = await buildOrderLookupId(orderNumber, customerPhone, lang);
 
   if (isFirebaseConfigured) {
     try {
@@ -437,6 +457,7 @@ export async function updateOrderStatusAdmin(
   nextStatus: OrderStatus,
   adminEmail: string,
   adminNotes?: string,
+  lang: AppLanguage = 'mn',
 ): Promise<StatusUpdateResult> {
   let stockAction: 'deducted' | 'restored' | 'unchanged' = 'unchanged';
   let syncedOrder: Order | null = null;
@@ -446,7 +467,7 @@ export async function updateOrderStatusAdmin(
       const orderRef = doc(db, 'orders', orderId);
       const orderSnap = await transaction.get(orderRef);
       if (!orderSnap.exists()) {
-        throw new Error('Захиалга олдсонгүй.');
+        throw new Error(lang === 'en' ? 'Order not found.' : 'Захиалга олдсонгүй.');
       }
 
       const order = mapOrderDoc(orderSnap.id, orderSnap.data());
@@ -524,7 +545,10 @@ export async function updateOrderStatusAdmin(
       transaction.update(orderRef, orderUpdate);
     });
   } catch (error) {
-    if (error instanceof Error && error.message === 'Захиалга олдсонгүй.') {
+    if (
+      error instanceof Error &&
+      (error.message === 'Захиалга олдсонгүй.' || error.message === 'Order not found.')
+    ) {
       throw error;
     }
     handleFirestoreError(error, OperationType.UPDATE, `orders/${orderId}`);

@@ -1,6 +1,8 @@
 import React from 'react';
+import { useStore } from '../context/StoreContext';
 import type { Product } from '../types/vesquex';
 import { formatMnt, getSizeStock } from '../utils/commerce';
+import { tx } from '../utils/i18n';
 import { GarmentVisual } from './GarmentVisual';
 
 interface ProductCardProps {
@@ -10,17 +12,20 @@ interface ProductCardProps {
 }
 
 export function ProductCard({ product, onSelect, surface = 'dark' }: ProductCardProps) {
+  const { storeConfig, lang } = useStore();
   const inStockSizes = product.sizes.filter((sz) => getSizeStock(product, sz) > 0);
   const soldOut = product.stock <= 0 || inStockSizes.length === 0;
   const secondaryImage = product.galleryUrls?.[0];
   const isLight = surface === 'light';
+  const categoryLabel =
+    storeConfig.categories.find((c) => c.id === product.category)?.label ?? product.category;
 
   return (
     <article className="group flex flex-col">
       <button
         type="button"
         onClick={() => onSelect(product)}
-        aria-label={`View ${product.name}`}
+        aria-label={tx(lang, `${product.name} үзэх`, `View ${product.name}`)}
         className={`text-left flex flex-col w-full cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 ${
           isLight ? 'focus-visible:outline-[#D91E36]' : 'focus-visible:outline-[#FF4D5A]'
         }`}
@@ -53,7 +58,7 @@ export function ProductCard({ product, onSelect, surface = 'dark' }: ProductCard
           {soldOut && (
             <div className="absolute inset-0 bg-[#040407]/78 backdrop-blur-[1px] flex items-center justify-center">
               <span className="font-mono text-xs tracking-widest uppercase text-[#FFFFFF] bg-[#0B0B10] px-3 py-1 border border-[#FF4D5A]/55">
-                Sold Out
+                {tx(lang, 'Дууссан', 'Sold Out')}
               </span>
             </div>
           )}
@@ -67,7 +72,7 @@ export function ProductCard({ product, onSelect, surface = 'dark' }: ProductCard
             }`}
           >
             <span className="truncate">
-              {product.category}
+              {categoryLabel}
               {product.dropTag ? ` · ${product.dropTag}` : ''}
             </span>
             <span
@@ -104,7 +109,9 @@ export function ProductCard({ product, onSelect, surface = 'dark' }: ProductCard
             }`}
           >
             <span className="truncate">
-              {inStockSizes.length > 0 ? `Sizes: ${inStockSizes.join(' / ')}` : 'Out of stock'}
+              {inStockSizes.length > 0
+                ? `${tx(lang, 'Хэмжээ', 'Sizes')}: ${inStockSizes.join(' / ')}`
+                : tx(lang, 'Үлдэгдэлгүй', 'Out of Stock')}
             </span>
             {!soldOut && product.stock <= 3 && (
               <span
@@ -112,7 +119,7 @@ export function ProductCard({ product, onSelect, surface = 'dark' }: ProductCard
                   isLight ? 'text-[#D91E36]' : 'text-[#FF5A67]'
                 }`}
               >
-                {product.stock} left
+                {tx(lang, `${product.stock} ш үлдсэн`, `${product.stock} left`)}
               </span>
             )}
           </div>

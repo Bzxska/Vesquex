@@ -4,6 +4,7 @@ import { useStore } from '../../context/StoreContext';
 import { saveStoreConfigAdmin } from '../../lib/firestoreService';
 import type { BottomSizeRow, PromoCode, StoreConfig, TopSizeRow } from '../../types/vesquex';
 import { formatMnt } from '../../utils/commerce';
+import { tx } from '../../utils/i18n';
 
 function isoToDatetimeLocal(iso: string | undefined): string {
   if (!iso) return '';
@@ -15,10 +16,17 @@ function isoToDatetimeLocal(iso: string | undefined): string {
 }
 
 export function SettingsTab() {
-  const { storeConfig } = useStore();
+  const { lang, storeConfig } = useStore();
   const [draft, setDraft] = useState<StoreConfig>(storeConfig);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  const chartTabLabels: Record<'tops' | 'tees' | 'bottoms' | 'accessories', string> = {
+    tops: tx(lang, 'Дээд хувцас', 'Tops'),
+    tees: tx(lang, 'Футболк', 'Tees'),
+    bottoms: tx(lang, 'Өмд', 'Bottoms'),
+    accessories: tx(lang, 'Хэрэгсэл', 'Accessories'),
+  };
 
   // Promo creation form
   const [promoCode, setPromoCode] = useState('');
@@ -48,11 +56,23 @@ export function SettingsTab() {
   const handleAddPromo = () => {
     const clean = promoCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 32);
     if (clean.length < 2) {
-      setFeedback('Promo code must be 2–32 characters (A-Z, 0-9, _, -).');
+      setFeedback(
+        tx(
+          lang,
+          'Промо код 2–32 тэмдэгттэй (A-Z, 0-9, _, -) байх ёстой.',
+          'Promo code must be 2–32 chars (A-Z, 0-9, _, -).',
+        ),
+      );
       return;
     }
     if (draft.promoCodes.length >= 20) {
-      setFeedback('Maximum 20 promo codes allowed.');
+      setFeedback(
+        tx(
+          lang,
+          'Хамгийн ихдээ 20 промо код хадгалах боломжтой.',
+          'Maximum 20 promo codes allowed.',
+        ),
+      );
       return;
     }
     const nextPromo: PromoCode = {
@@ -102,9 +122,19 @@ export function SettingsTab() {
     setFeedback(null);
     try {
       await saveStoreConfigAdmin(draft);
-      setFeedback('Store configuration, drop countdown, promos, and size charts saved.');
+      setFeedback(
+        tx(
+          lang,
+          'Дэлгүүрийн тохиргоо, дроп тоолуур, промо болон хэмжээний хүснэгт хадгалагдлаа.',
+          'Saved store settings, countdown, promos, and global size charts.',
+        ),
+      );
     } catch (err: unknown) {
-      setFeedback(err instanceof Error ? err.message : 'Failed to save store configuration.');
+      setFeedback(
+        err instanceof Error
+          ? err.message
+          : tx(lang, 'Тохиргоо хадгалахад алдаа гарлаа.', 'Failed to save settings.'),
+      );
     } finally {
       setSaving(false);
     }
@@ -115,10 +145,14 @@ export function SettingsTab() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="font-display text-2xl font-bold text-[#FFFFFF]">
-            Store Config, Drop & Content
+            {tx(lang, 'Дэлгүүрийн тохиргоо, Дроп & Бичвэр', 'Storefront Settings, Drops & Copy')}
           </h2>
           <p className="text-xs text-[#9D9FAA]">
-            Updates `/storeConfig/main` while preserving legacy optional fields.
+            {tx(
+              lang,
+              'Төлбөр, хүргэлт, дроп тоолуур болон сайтын бичвэрийг шууд шинэчилнэ.',
+              'Updates payment accounts, delivery fees, countdown, and site copy live.',
+            )}
           </p>
         </div>
         <button
@@ -127,7 +161,9 @@ export function SettingsTab() {
           className="y2k-chamfer y2k-chrome-btn inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold transition-all cursor-pointer"
         >
           <Save className="w-3.5 h-3.5" />
-          <span>{saving ? 'Saving...' : 'Save Configuration'}</span>
+          <span>
+            {saving ? tx(lang, 'Хадгалж байна...', 'Saving...') : tx(lang, 'Тохиргоо хадгалах', 'Save Settings')}
+          </span>
         </button>
       </div>
 
@@ -139,10 +175,12 @@ export function SettingsTab() {
 
       {/* 1. Bank & Shipping */}
       <section className="bg-[#0E0E14] border border-[#232330] p-5 flex flex-col gap-4">
-        <h3 className="text-sm font-semibold text-[#F2F3F7]">Bank Account & Shipping Fees</h3>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <h3 className="text-sm font-semibold text-[#F2F3F7]">
+          {tx(lang, 'Банкны данс & Хүргэлтийн төлбөр', 'Bank Account & Shipping Fees')}
+        </h3>
+         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <label className="flex flex-col gap-1">
-            <span className="font-semibold text-[#9899A6]">Bank Name</span>
+            <span className="font-semibold text-[#9899A6]">{tx(lang, 'Банкны нэр', 'Bank Name')}</span>
             <input
               type="text"
               required
@@ -152,7 +190,9 @@ export function SettingsTab() {
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="font-semibold text-[#9899A6]">Account Holder</span>
+            <span className="font-semibold text-[#9899A6]">
+              {tx(lang, 'Данс эзэмшигч', 'Account Holder')}
+            </span>
             <input
               type="text"
               required
@@ -162,7 +202,9 @@ export function SettingsTab() {
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="font-semibold text-[#9899A6]">Account Number</span>
+            <span className="font-semibold text-[#9899A6]">
+              {tx(lang, 'Дансны дугаар', 'Account Number')}
+            </span>
             <input
               type="text"
               required
@@ -173,8 +215,37 @@ export function SettingsTab() {
           </label>
         </div>
 
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label className="flex flex-col gap-1">
+            <span className="font-semibold text-[#9899A6]">{tx(lang, 'Банкны нэр (Англи)', 'Bank Name (English)')}</span>
+            <input
+              type="text"
+              value={draft.bankNameEn || ''}
+              onChange={(e) => setDraft({ ...draft, bankNameEn: e.target.value })}
+              placeholder="Optional English Bank Name"
+              className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="font-semibold text-[#9899A6]">{tx(lang, 'Данс эзэмшигч (Англи)', 'Account Holder (English)')}</span>
+            <input
+              type="text"
+              value={draft.accountHolderEn || ''}
+              onChange={(e) => setDraft({ ...draft, accountHolderEn: e.target.value })}
+              placeholder="Optional English Account Holder"
+              className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
+            />
+          </label>
+        </div>
+
         <label className="flex flex-col gap-1">
-          <span className="font-semibold text-[#9899A6]">Transfer Instructions (max 400 chars)</span>
+          <span className="font-semibold text-[#9899A6]">
+            {tx(
+              lang,
+              'Шилжүүлгийн заавар (дээд тал нь 400 тэмдэгт)',
+              'Transfer Instructions (max 400 chars)',
+            )}
+          </span>
           <textarea
             rows={2}
             maxLength={400}
@@ -183,10 +254,29 @@ export function SettingsTab() {
             className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
           />
         </label>
+        <label className="flex flex-col gap-1">
+          <span className="font-semibold text-[#9899A6]">
+            {tx(
+              lang,
+              'Шилжүүлгийн заавар (Англи)',
+              'Transfer Instructions (English)',
+            )}
+          </span>
+          <textarea
+            rows={2}
+            maxLength={400}
+            value={draft.transferInstructionsEn || ''}
+            onChange={(e) => setDraft({ ...draft, transferInstructionsEn: e.target.value })}
+            placeholder="Optional English Transfer Instructions"
+            className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
+          />
+        </label>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="flex flex-col gap-1">
-            <span className="font-semibold text-[#9899A6]">Free Shipping Threshold (MNT)</span>
+            <span className="font-semibold text-[#9899A6]">
+              {tx(lang, 'Үнэгүй хүргэлтийн босго (₮)', 'Free Shipping Threshold (MNT)')}
+            </span>
             <input
               type="number"
               min={0}
@@ -199,7 +289,9 @@ export function SettingsTab() {
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="font-semibold text-[#9899A6]">Flat Shipping Fee (MNT)</span>
+            <span className="font-semibold text-[#9899A6]">
+              {tx(lang, 'Хүргэлтийн суурь төлбөр (₮)', 'Flat Shipping Fee (MNT)')}
+            </span>
             <input
               type="number"
               min={0}
@@ -215,7 +307,9 @@ export function SettingsTab() {
       {/* 2. Limited Drop Countdown */}
       <section className="bg-[#0E0E14] border border-[#232330] p-5 flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-[#F2F3F7]">Limited Drop Countdown</h3>
+          <h3 className="text-sm font-semibold text-[#F2F3F7]">
+            {tx(lang, 'Хязгаартай дроп тоолуур', 'Limited Drop Countdown')}
+          </h3>
           <label className="inline-flex items-center gap-2 font-semibold text-[#F2F3F7] cursor-pointer">
             <input
               type="checkbox"
@@ -225,19 +319,19 @@ export function SettingsTab() {
               }
               className="accent-[#FFFFFF]"
             />
-            <span>Banner Enabled</span>
+            <span>{tx(lang, 'Тоолуур идэвхтэй', 'Countdown Enabled')}</span>
           </label>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[#9D9FAA]">Quick Target Presets:</span>
+          <span className="text-[#9D9FAA]">{tx(lang, 'Хурдан сонголт:', 'Quick presets:')}</span>
           {[
-            { label: '+24h', hours: 24 },
-            { label: '+72h', hours: 72 },
-            { label: '+7d', hours: 168 },
+            { label: tx(lang, '+24 цаг', '+24h'), hours: 24 },
+            { label: tx(lang, '+72 цаг', '+72h'), hours: 72 },
+            { label: tx(lang, '+7 хоног', '+7d'), hours: 168 },
           ].map((p) => (
             <button
-              key={p.label}
+              key={p.hours}
               type="button"
               onClick={() => applyDropPresetHours(p.hours)}
               className="px-2.5 py-1 border border-white/20 bg-white/[0.04] font-mono text-[#FFFFFF] hover:border-[#FFFFFF] cursor-pointer"
@@ -245,15 +339,28 @@ export function SettingsTab() {
               {p.label}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => setContentKey('dropBannerTargetIso', '')}
+            className="px-2.5 py-1 border border-white/15 bg-transparent font-mono text-[#A2A4B0] hover:border-[#FF4D5A] hover:text-[#FF8590] cursor-pointer"
+          >
+            {tx(lang, 'Огноогүй (Нуух)', 'No Date (Hide)')}
+          </button>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           <label className="flex flex-col gap-1">
-            <span className="font-semibold text-[#9899A6]">Target Date & Time</span>
+            <span className="font-semibold text-[#9899A6]">
+              {tx(lang, 'Товлосон огноо & цаг', 'Target Date & Time')}
+            </span>
             <input
               type="datetime-local"
               value={isoToDatetimeLocal(draft.siteContent.dropBannerTargetIso)}
               onChange={(e) => {
+                if (!e.target.value) {
+                  setContentKey('dropBannerTargetIso', '');
+                  return;
+                }
                 const ms = Date.parse(e.target.value);
                 if (Number.isFinite(ms)) {
                   setContentKey('dropBannerTargetIso', new Date(ms).toISOString());
@@ -263,7 +370,7 @@ export function SettingsTab() {
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="font-semibold text-[#9899A6]">Badge Label</span>
+            <span className="font-semibold text-[#9899A6]">{tx(lang, 'Шошгоны текст', 'Badge Text')}</span>
             <input
               type="text"
               value={draft.siteContent.dropBannerBadge || ''}
@@ -272,7 +379,7 @@ export function SettingsTab() {
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="font-semibold text-[#9899A6]">CTA Label</span>
+            <span className="font-semibold text-[#9899A6]">{tx(lang, 'Товчны текст', 'CTA Label')}</span>
             <input
               type="text"
               value={draft.siteContent.dropBannerCtaLabel || ''}
@@ -281,7 +388,7 @@ export function SettingsTab() {
             />
           </label>
           <label className="flex flex-col gap-1 sm:col-span-2">
-            <span className="font-semibold text-[#9899A6]">Banner Title</span>
+            <span className="font-semibold text-[#9899A6]">{tx(lang, 'Дропын гарчиг', 'Drop Headline')}</span>
             <input
               type="text"
               value={draft.siteContent.dropBannerTitle || ''}
@@ -290,7 +397,9 @@ export function SettingsTab() {
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="font-semibold text-[#9899A6]">Expired Message</span>
+            <span className="font-semibold text-[#9899A6]">
+              {tx(lang, 'Дууссаны дараах бичвэр', 'Expired Copy')}
+            </span>
             <input
               type="text"
               value={draft.siteContent.dropBannerExpiredText || ''}
@@ -304,7 +413,7 @@ export function SettingsTab() {
       {/* 3. Promo Codes CRUD */}
       <section className="bg-[#0E0E14] border border-[#232330] p-5 flex flex-col gap-4">
         <h3 className="text-sm font-semibold text-[#F2F3F7]">
-          Promo Codes ({draft.promoCodes.length}/20)
+          {tx(lang, 'Промо кодууд', 'Promo Codes')} ({draft.promoCodes.length}/20)
         </h3>
 
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
@@ -312,7 +421,7 @@ export function SettingsTab() {
             type="text"
             value={promoCode}
             onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
-            placeholder="CODE (e.g. ZYV15)"
+            placeholder={tx(lang, 'КОД (жишээ нь: ZYV15)', 'CODE (e.g. ZYV15)')}
             className="px-2.5 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono placeholder:text-[#6B6C7A] focus:outline-none focus:border-[#FFFFFF]"
           />
           <select
@@ -320,15 +429,15 @@ export function SettingsTab() {
             onChange={(e) => setPromoType(e.target.value as 'percent' | 'fixed')}
             className="px-2.5 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
           >
-            <option value="percent">Percent (%)</option>
-            <option value="fixed">Fixed (MNT)</option>
+            <option value="percent">{tx(lang, 'Хувь (%)', 'Percent (%)')}</option>
+            <option value="fixed">{tx(lang, 'Тогтмол (₮)', 'Fixed (₮)')}</option>
           </select>
           <input
             type="number"
             min={0}
             value={promoValue}
             onChange={(e) => setPromoValue(Number(e.target.value))}
-            placeholder="Value"
+            placeholder={tx(lang, 'Хэмжээ', 'Value')}
             className="px-2.5 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#FFFFFF]"
           />
           <input
@@ -336,7 +445,7 @@ export function SettingsTab() {
             min={0}
             value={promoMin}
             onChange={(e) => setPromoMin(Number(e.target.value))}
-            placeholder="Min subtotal"
+            placeholder={tx(lang, 'Доод дүн', 'Min subtotal')}
             className="px-2.5 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#FFFFFF]"
           />
           <button
@@ -345,7 +454,7 @@ export function SettingsTab() {
             className="y2k-chamfer y2k-chrome-btn inline-flex items-center justify-center gap-1 px-3 py-2 font-bold cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Add</span>
+            <span>{tx(lang, 'Нэмэх', 'Add')}</span>
           </button>
         </div>
 
@@ -355,7 +464,7 @@ export function SettingsTab() {
               <div className="font-mono text-[#9D9FAA]">
                 <strong className="text-[#FFFFFF]">{p.code}</strong> ·{' '}
                 {p.type === 'percent' ? `${p.value}%` : formatMnt(p.value)}
-                {p.minSubtotal ? ` · min ${formatMnt(p.minSubtotal)}` : ''}
+                {p.minSubtotal ? ` · ${tx(lang, 'доод дүн', 'min')} ${formatMnt(p.minSubtotal)}` : ''}
               </div>
               <div className="flex items-center gap-2">
                 <button
@@ -374,7 +483,7 @@ export function SettingsTab() {
                       : 'border-white/15 text-[#7D7F8E]'
                   }`}
                 >
-                  {p.active ? 'Active' : 'Inactive'}
+                  {p.active ? tx(lang, 'Идэвхтэй', 'Active') : tx(lang, 'Идэвхгүй', 'Inactive')}
                 </button>
                 <button
                   type="button"
@@ -397,20 +506,22 @@ export function SettingsTab() {
       {/* 4. Global Size Charts Editor */}
       <section className="y2k-space-panel border border-white/15 p-5 flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-[#FFFFFF]">Global Size Charts</h3>
+          <h3 className="text-sm font-semibold text-[#FFFFFF]">
+            {tx(lang, 'Хэмжээний ерөнхий хүснэгт', 'Global Size Charts')}
+          </h3>
           <div className="flex gap-1 bg-[#06060A] p-1 border border-white/15">
             {(['tops', 'tees', 'bottoms', 'accessories'] as const).map((t) => (
               <button
                 key={t}
                 type="button"
                 onClick={() => setChartTab(t)}
-                className={`px-2.5 py-1 capitalize cursor-pointer ${
+                className={`px-2.5 py-1 cursor-pointer ${
                   chartTab === t
                     ? 'y2k-chrome-btn font-bold'
                     : 'text-[#9D9FAA] hover:text-[#FFFFFF]'
                 }`}
               >
-                {t}
+                {chartTabLabels[t]}
               </button>
             ))}
           </div>
@@ -419,7 +530,9 @@ export function SettingsTab() {
         {chartTab === 'accessories' ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="flex flex-col gap-1">
-              <span className="font-semibold text-[#9899A6]">Accessory Size Label</span>
+              <span className="font-semibold text-[#9899A6]">
+                {tx(lang, 'Хэрэгслийн хэмжээний тэмдэг', 'Accessory Size Label')}
+              </span>
               <input
                 type="text"
                 value={draft.sizeCharts.accessorySizeLabel}
@@ -433,7 +546,7 @@ export function SettingsTab() {
               />
             </label>
             <label className="flex flex-col gap-1">
-              <span className="font-semibold text-[#9899A6]">Accessory Range</span>
+              <span className="font-semibold text-[#9899A6]">{tx(lang, 'Хэмжээний хүрээ', 'Fit Range')}</span>
               <input
                 type="text"
                 value={draft.sizeCharts.accessoryRange}
@@ -447,7 +560,9 @@ export function SettingsTab() {
               />
             </label>
             <label className="flex flex-col gap-1 sm:col-span-2">
-              <span className="font-semibold text-[#9899A6]">Accessory Note</span>
+              <span className="font-semibold text-[#9899A6]">
+                {tx(lang, 'Хэрэгслийн тайлбар', 'Accessory Spec Note')}
+              </span>
               <input
                 type="text"
                 value={draft.sizeCharts.accessoryNote}
@@ -466,12 +581,12 @@ export function SettingsTab() {
             <table className="w-full text-left border-collapse font-mono">
               <thead>
                 <tr className="border-b border-[#232330] text-[#6B6C7A]">
-                  <th className="py-1.5 pr-2">Size</th>
-                  <th className="py-1.5 pr-2">Height</th>
-                  <th className="py-1.5 pr-2">Weight</th>
-                  <th className="py-1.5 pr-2">Waist</th>
-                  <th className="py-1.5 pr-2">Length</th>
-                  <th className="py-1.5">Thigh</th>
+                  <th className="py-1.5 pr-2">{tx(lang, 'Хэмжээ', 'Size')}</th>
+                  <th className="py-1.5 pr-2">{tx(lang, 'Өндөр', 'Height')}</th>
+                  <th className="py-1.5 pr-2">{tx(lang, 'Жин', 'Weight')}</th>
+                  <th className="py-1.5 pr-2">{tx(lang, 'Бэлхүүс', 'Waist')}</th>
+                  <th className="py-1.5 pr-2">{tx(lang, 'Урт', 'Length')}</th>
+                  <th className="py-1.5">{tx(lang, 'Гуя', 'Thigh')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -499,13 +614,13 @@ export function SettingsTab() {
             <table className="w-full text-left border-collapse font-mono">
               <thead>
                 <tr className="border-b border-[#232330] text-[#6B6C7A]">
-                  <th className="py-1.5 pr-2">Size</th>
-                  <th className="py-1.5 pr-2">Height</th>
-                  <th className="py-1.5 pr-2">Weight</th>
-                  <th className="py-1.5 pr-2">Chest</th>
-                  <th className="py-1.5 pr-2">Shoulder</th>
-                  <th className="py-1.5 pr-2">Length</th>
-                  <th className="py-1.5">Sleeve</th>
+                  <th className="py-1.5 pr-2">{tx(lang, 'Хэмжээ', 'Size')}</th>
+                  <th className="py-1.5 pr-2">{tx(lang, 'Өндөр', 'Height')}</th>
+                  <th className="py-1.5 pr-2">{tx(lang, 'Жин', 'Weight')}</th>
+                  <th className="py-1.5 pr-2">{tx(lang, 'Цээж', 'Chest')}</th>
+                  <th className="py-1.5 pr-2">{tx(lang, 'Мөр', 'Shoulder')}</th>
+                  <th className="py-1.5 pr-2">{tx(lang, 'Урт', 'Length')}</th>
+                  <th className="py-1.5">{tx(lang, 'Ханцуй', 'Sleeve')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -542,18 +657,46 @@ export function SettingsTab() {
       {/* 5. Site Content Copy Keys */}
       <section className="bg-[#0E0E14] border border-[#232330] p-5 flex flex-col gap-3">
         <h3 className="text-sm font-semibold text-[#F2F3F7]">
-          Storefront Copy, Status Labels & Social
+          {tx(
+            lang,
+            'Дэлгүүрийн бичвэр, Төлөвийн шошго & Сошиал',
+            'Storefront Copy Keys, Status Labels & Social Links',
+          )}
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {[
-            { key: 'statusPendingLabel', label: 'Status: Pending Label' },
-            { key: 'statusVerifiedLabel', label: 'Status: Verified Label' },
-            { key: 'statusShippedLabel', label: 'Status: Shipped Label' },
-            { key: 'statusCancelledLabel', label: 'Status: Cancelled Label' },
-            { key: 'instagramHandle', label: 'Instagram Handle' },
-            { key: 'instagramUrl', label: 'Instagram URL' },
-            { key: 'returnPolicyTitle', label: 'Return Policy Title' },
-            { key: 'heroHeadline', label: 'Hero Headline' },
+            {
+              key: 'statusPendingLabel',
+              label: tx(lang, 'Төлөв: Хүлээгдэж буй шошго', 'Status Pending Label'),
+            },
+            {
+              key: 'statusVerifiedLabel',
+              label: tx(lang, 'Төлөв: Баталгаажсан шошго', 'Status Verified Label'),
+            },
+            {
+              key: 'statusShippedLabel',
+              label: tx(lang, 'Төлөв: Илгээгдсэн шошго', 'Status Shipped Label'),
+            },
+            {
+              key: 'statusCancelledLabel',
+              label: tx(lang, 'Төлөв: Цуцлагдсан шошго', 'Status Cancelled Label'),
+            },
+            {
+              key: 'instagramHandle',
+              label: tx(lang, 'Instagram хаяг', 'Instagram Handle'),
+            },
+            {
+              key: 'instagramUrl',
+              label: tx(lang, 'Instagram холбоос', 'Instagram URL'),
+            },
+            {
+              key: 'returnPolicyTitle',
+              label: tx(lang, 'Буцаалтын нөхцөлийн гарчиг', 'Return Policy Title'),
+            },
+            {
+              key: 'heroHeadline',
+              label: tx(lang, 'Нүүр хуудасны гарчиг', 'Hero Headline'),
+            },
           ].map((item) => (
             <label key={item.key} className="flex flex-col gap-1">
               <span className="font-semibold text-[#9899A6]">{item.label}</span>
@@ -568,7 +711,13 @@ export function SettingsTab() {
           ))}
         </div>
         <label className="flex flex-col gap-1">
-          <span className="font-semibold text-[#9899A6]">Return Policy Body (max 400 chars)</span>
+          <span className="font-semibold text-[#9899A6]">
+            {tx(
+              lang,
+              'Буцаалтын нөхцөлийн тайлбар (дээд тал нь 400 тэмдэгт)',
+              'Return Policy Body (max 400 chars)',
+            )}
+          </span>
           <textarea
             rows={2}
             maxLength={400}

@@ -1,4 +1,5 @@
 import type {
+  AppLanguage,
   BottomSizeRow,
   Product,
   StoreSizeCharts,
@@ -48,8 +49,10 @@ export function calculateRecommendedSize(
   weightKg: number,
   product: Product,
   globalCharts: StoreSizeCharts,
+  lang: AppLanguage = 'mn',
 ): SizingRecommendation {
   const mode = resolveChartModeForProduct(product);
+  const customLabel = lang === 'en' ? 'Custom' : 'Захиалгаар';
 
   // Accessories are one-size / universal
   if (mode === 'accessories') {
@@ -62,7 +65,9 @@ export function calculateRecommendedSize(
     const note =
       product.customSizeChart?.accessoryNote ||
       globalCharts.accessoryNote ||
-      'Universal adjustable fit.';
+      (lang === 'en'
+        ? 'Universal adjustable sizing.'
+        : 'Бүх толгойд таарах тохируулгатай.');
     return {
       outOfRange: false,
       recommendedSize: primarySize,
@@ -86,10 +91,13 @@ export function calculateRecommendedSize(
   if (!rawRows || rawRows.length === 0) {
     return {
       outOfRange: true,
-      recommendedSize: 'Захиалгаар',
+      recommendedSize: customLabel,
       chartType: mode,
       availableStock: 0,
-      note: 'Хэмжээний хүснэгт тохируулагдаагүй тул захиалгаар хийнэ.',
+      note:
+        lang === 'en'
+          ? 'Custom tailoring required (no size rows configured).'
+          : 'Хэмжээний хүснэгт тохируулагдаагүй тул захиалгаар хийнэ.',
     };
   }
 
@@ -115,10 +123,13 @@ export function calculateRecommendedSize(
   if (parsed.length === 0) {
     return {
       outOfRange: true,
-      recommendedSize: 'Захиалгаар',
+      recommendedSize: customLabel,
       chartType: mode,
       availableStock: 0,
-      note: 'Хэмжээний өгөгдөл хангалтгүй тул захиалгаар хийнэ.',
+      note:
+        lang === 'en'
+          ? 'Custom tailoring required (insufficient chart data).'
+          : 'Хэмжээний өгөгдөл хангалтгүй тул захиалгаар хийнэ.',
     };
   }
 
@@ -138,10 +149,13 @@ export function calculateRecommendedSize(
   ) {
     return {
       outOfRange: true,
-      recommendedSize: 'Захиалгаар',
+      recommendedSize: customLabel,
       chartType: mode,
       availableStock: 0,
-      note: `Стандарт хэмжээний хязгаар (${globalHMin}–${globalHMax} см, ${globalWMin}–${globalWMax} кг)-аас хэтэрсэн тул тусгай захиалгаар урлана.`,
+      note:
+        lang === 'en'
+          ? `Measurements fall outside standard studio bounds (${globalHMin}–${globalHMax} cm, ${globalWMin}–${globalWMax} kg). Custom tailoring recommended.`
+          : `Стандарт хэмжээний хязгаар (${globalHMin}–${globalHMax} см, ${globalWMin}–${globalWMax} кг)-аас хэтэрсэн тул тусгай захиалгаар урлана.`,
     };
   }
 
@@ -152,10 +166,13 @@ export function calculateRecommendedSize(
   if (heightMatches.length === 0 || weightMatches.length === 0) {
     return {
       outOfRange: true,
-      recommendedSize: 'Захиалгаар',
+      recommendedSize: customLabel,
       chartType: mode,
       availableStock: 0,
-      note: 'Оруулсан өндөр, жин стандарт хэмжээний завсарт таарч байгаа тул Захиалгаар хийлгэхийг зөвлөж байна.',
+      note:
+        lang === 'en'
+          ? 'Input falls between standard chart rows — Custom tailoring recommended.'
+          : 'Оруулсан өндөр, жин стандарт хэмжээний завсарт таарч байгаа тул Захиалгаар хийлгэхийг зөвлөж байна.',
     };
   }
 
@@ -167,7 +184,6 @@ export function calculateRecommendedSize(
     if (covering.length === 1) {
       return covering[0].index;
     }
-    // Average closest midpoint among covering rows
     let best = covering[0];
     let bestDist = Infinity;
     for (const c of covering) {
@@ -199,10 +215,13 @@ export function calculateRecommendedSize(
     if (validEntries.length === 0) {
       return {
         outOfRange: true,
-        recommendedSize: 'Захиалгаар',
+        recommendedSize: customLabel,
         chartType: mode,
         availableStock: 0,
-        note: 'Энэ загварт тохирох бэлэн хэмжээ байхгүй тул захиалгаар хийнэ.',
+        note:
+          lang === 'en'
+            ? 'No standard size matches available product sizes — Custom required.'
+            : 'Энэ загварт тохирох бэлэн хэмжээ байхгүй тул захиалгаар хийнэ.',
       };
     }
     matchedEntry = validEntries.reduce((best, cur) =>
@@ -219,8 +238,12 @@ export function calculateRecommendedSize(
     chartType: mode,
     availableStock: stock,
     note:
-      stock > 0
-        ? `${heightCm} см / ${weightKg} кг биеийн харьцаанд ${matchedEntry.row.size} хэмжээ хамгийн тохиромжтой (${stock} ширхэг бэлэн).`
-        : `${heightCm} см / ${weightKg} кг биеийн харьцаанд ${matchedEntry.row.size} хэмжээ таарна (Одоогоор дууссан).`,
+      lang === 'en'
+        ? stock > 0
+          ? `Best studio fit for ${heightCm} cm / ${weightKg} kg (${stock} in stock).`
+          : `Best studio fit for ${heightCm} cm / ${weightKg} kg (Currently sold out).`
+        : stock > 0
+          ? `${heightCm} см / ${weightKg} кг биеийн харьцаанд ${matchedEntry.row.size} хэмжээ хамгийн тохиромжтой (${stock} ширхэг бэлэн).`
+          : `${heightCm} см / ${weightKg} кг биеийн харьцаанд ${matchedEntry.row.size} хэмжээ таарна (Одоогоор дууссан).`,
   };
 }

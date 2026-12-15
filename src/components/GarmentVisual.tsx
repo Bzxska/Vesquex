@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
+import { useStore } from '../context/StoreContext';
 import type { GarmentType, MotifType } from '../types/vesquex';
+import { tx } from '../utils/i18n';
 
 interface GarmentVisualProps {
   imageUrl?: string;
@@ -125,6 +127,7 @@ export function GarmentVisual({
   motifType,
   className = 'w-full h-full',
 }: GarmentVisualProps) {
+  const { lang } = useStore();
   const [imgFailed, setImgFailed] = useState(false);
 
   if (imageUrl && !imgFailed) {
@@ -157,7 +160,7 @@ export function GarmentVisual({
           <MotifGlyph motifType={motifType} className="w-3.5 h-3.5 text-[#FFFFFF]" />
           <span>{sku || garmentType.toUpperCase()}</span>
           <span aria-hidden="true">·</span>
-          <span>Studio Archive</span>
+          <span>{tx(lang, 'Студийн архив', 'Studio Archive')}</span>
         </div>
       </div>
     </div>

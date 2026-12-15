@@ -13,6 +13,7 @@ import {
 import { DEFAULT_STORE_CONFIG, SEED_PRODUCTS } from '../data/seedData';
 import type {
   AdminRecord,
+  AppLanguage,
   AppRoute,
   CartItem,
   Order,
@@ -20,11 +21,15 @@ import type {
   StoreConfig,
 } from '../types/vesquex';
 import { getSizeStock } from '../utils/commerce';
+import { localizeProduct, localizeStoreConfig } from '../utils/i18n';
 
 const CART_STORAGE_KEY = 'vesquex_cart_v1';
 const GUEST_ORDERS_KEY = 'vesquex_guest_orders_v1';
+const LANG_STORAGE_KEY = 'vesquex_lang_v1';
 
 interface StoreContextValue {
+  lang: AppLanguage;
+  setLang: (lang: AppLanguage) => void;
   route: AppRoute;
   navigate: (to: AppRoute) => void;
   user: User | null;
@@ -74,6 +79,16 @@ function parseRouteFromPath(pathname: string): AppRoute {
   return '/';
 }
 
+function loadSavedLanguage(): AppLanguage {
+  try {
+    const saved = localStorage.getItem(LANG_STORAGE_KEY);
+    if (saved === 'en' || saved === 'mn') return saved;
+  } catch {
+    // Ignore storage errors
+  }
+  return 'mn';
+}
+
 function loadSavedCart(): CartItem[] {
   try {
     const raw = localStorage.getItem(CART_STORAGE_KEY);
@@ -97,6 +112,7 @@ function loadGuestSessionOrders(): Order[] {
 }
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
+  const [lang, setLangState] = useState<AppLanguage>(loadSavedLanguage);
   const [route, setRoute] = useState<AppRoute>(() => parseRouteFromPath(window.location.pathname));
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -104,9 +120,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [authError, setAuthError] = useState<string | null>(null);
   const [firebaseOffline, setFirebaseOffline] = useState(false);
 
-  const [products, setProducts] = useState<Product[]>(SEED_PRODUCTS);
+  const [rawProducts, setRawProducts] = useState<Product[]>(SEED_PRODUCTS);
   const [usingSeedFallback, setUsingSeedFallback] = useState(true);
-  const [storeConfig, setStoreConfig] = useState<StoreConfig>(DEFAULT_STORE_CONFIG);
+  const [rawStoreConfig, setRawStoreConfig] = useState<StoreConfig>(DEFAULT_STORE_CONFIG);
   const [customerOrders, setCustomerOrders] = useState<Order[]>([]);
   const [guestSessionOrders, setGuestSessionOrders] = useState<Order[]>(loadGuestSessionOrders);
   const [adminOrders, setAdminOrders] = useState<Order[]>([]);
@@ -116,9 +132,42 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [isCartOpen, setCartOpen] = useState(false);
   const [isCheckoutOpen, setCheckoutOpen] = useState(false);
   const [isTrackerOpen, setTrackerOpen] = useState(false);
-  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
   const [sizingTargetProductId, setSizingTargetProductId] = useState<string | null>(null);
   const [collectionCategory, setCollectionCategory] = useState<string>('ALL');
+
+  const setLang = useCallback((nextLang: AppLanguage) => {
+    setLangState(nextLang);
+    try {
+      localStorage.setItem(LANG_STORAGE_KEY, nextLang);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.title = lang === 'en' ? 'Vesquex Clothing' : 'Vesquex Хувцас';
+  }, [lang]);
+
+  const products = useMemo(
+    () => rawProducts.map((p) => localizeProduct(p, lang)),
+    [rawProducts, lang],
+  );
+
+  const storeConfig = useMemo(
+    () => localizeStoreConfig(rawStoreConfig, lang),
+    [rawStoreConfig, lang],
+  );
+
+  const selectedProduct = useMemo(
+    () => (selectedProductId ? products.find((p) => p.id === selectedProductId) ?? null : null),
+    [products, selectedProductId],
+  );
+
+  const setSelectedProduct = useCallback((product: Product | null) => {
+    setSelectedProductId(product ? product.id : null);
+  }, []);
 
   // History API SPA navigation
   const navigate = useCallback((to: AppRoute) => {
@@ -182,7 +231,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // Public real-time listener: /products (bounded for quota efficiency)
   useEffect(() => {
     if (!isFirebaseConfigured) {
-      setProducts(SEED_PRODUCTS);
+      setRawProducts(SEED_PRODUCTS);
       setUsingSeedFallback(true);
       return;
     }
@@ -190,14 +239,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       query(collection(db, 'products'), limit(200)),
       (snap) => {
         if (snap.empty) {
-          setProducts(SEED_PRODUCTS);
+          setRawProducts(SEED_PRODUCTS);
           setUsingSeedFallback(true);
           return;
         }
         const list = snap.docs
           .map((d) => mapProductDoc(d.id, d.data()))
           .sort((a, b) => (a.displayOrder ?? 999) - (b.displayOrder ?? 999) || a.name.localeCompare(b.name));
-        setProducts(list);
+        setRawProducts(list);
         setUsingSeedFallback(false);
       },
       (err) => {
@@ -205,7 +254,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           'Firestore Error: ',
           JSON.stringify(buildFirestoreErrorInfo(err, OperationType.LIST, 'products')),
         );
-        setProducts(SEED_PRODUCTS);
+        setRawProducts(SEED_PRODUCTS);
         setUsingSeedFallback(true);
       },
     );
@@ -215,20 +264,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // Public real-time listener: /storeConfig/main
   useEffect(() => {
     if (!isFirebaseConfigured) {
-      setStoreConfig(DEFAULT_STORE_CONFIG);
+      setRawStoreConfig(DEFAULT_STORE_CONFIG);
       return;
     }
     const unsub = onSnapshot(
       doc(db, 'storeConfig', 'main'),
       (snap) => {
-        setStoreConfig(mapStoreConfigDoc(snap.exists() ? snap.data() : undefined));
+        setRawStoreConfig(mapStoreConfigDoc(snap.exists() ? snap.data() : undefined));
       },
       (err) => {
         console.error(
           'Firestore Error: ',
           JSON.stringify(buildFirestoreErrorInfo(err, OperationType.GET, 'storeConfig/main')),
         );
-        setStoreConfig(DEFAULT_STORE_CONFIG);
+        setRawStoreConfig(DEFAULT_STORE_CONFIG);
       },
     );
     return () => unsub();
@@ -299,49 +348,66 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
   }, [authReady, user, isAdmin]);
 
-  const signInWithGoogle = useCallback(async (loginHint?: string) => {
-    setAuthError(null);
-    if (!isFirebaseConfigured) {
-      setAuthError(
-        'Firebase тохиргоо (firebase-applet-config.json) оруулаагүй байна. Өөрийн Vesquex Firebase төслийн утгуудыг бөглөснөөр Google нэвтрэлт идэвхжинэ.',
-      );
-      return;
-    }
-    try {
-      const provider = loginHint
-        ? (() => {
-            const hinted = new GoogleAuthProvider();
-            hinted.setCustomParameters({ prompt: 'select_account', login_hint: loginHint });
-            return hinted;
-          })()
-        : googleProvider;
-      await signInWithPopup(auth, provider);
-    } catch (err: unknown) {
-      const code = (err as { code?: string })?.code ?? '';
-      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        return;
-      }
-      if (code === 'auth/unauthorized-domain') {
+  const signInWithGoogle = useCallback(
+    async (loginHint?: string) => {
+      setAuthError(null);
+      if (!isFirebaseConfigured) {
         setAuthError(
-          `Энэ домэйн зөвшөөрөгдөөгүй байна (${window.location.hostname}). Firebase Console → Authentication → Settings → Authorized domains хэсэгт "${window.location.hostname}" хаягийг нэмнэ үү.`,
+          lang === 'en'
+            ? 'Firebase config (firebase-applet-config.json) is missing. Enter your Vesquex Firebase project values to enable Google sign-in.'
+            : 'Firebase тохиргоо (firebase-applet-config.json) оруулаагүй байна. Өөрийн Vesquex Firebase төслийн утгуудыг бөглөснөөр Google нэвтрэлт идэвхжинэ.',
         );
         return;
       }
-      if (code === 'auth/operation-not-allowed') {
+      try {
+        const provider = loginHint
+          ? (() => {
+              const hinted = new GoogleAuthProvider();
+              hinted.setCustomParameters({ prompt: 'select_account', login_hint: loginHint });
+              return hinted;
+            })()
+          : googleProvider;
+        await signInWithPopup(auth, provider);
+      } catch (err: unknown) {
+        const code = (err as { code?: string })?.code ?? '';
+        if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+          return;
+        }
+        if (code === 'auth/unauthorized-domain') {
+          setAuthError(
+            lang === 'en'
+              ? `Unauthorized domain (${window.location.hostname}). Add "${window.location.hostname}" under Firebase Console → Authentication → Settings → Authorized domains.`
+              : `Энэ домэйн зөвшөөрөгдөөгүй байна (${window.location.hostname}). Firebase Console → Authentication → Settings → Authorized domains хэсэгт "${window.location.hostname}" хаягийг нэмнэ үү.`,
+          );
+          return;
+        }
+        if (code === 'auth/operation-not-allowed') {
+          setAuthError(
+            lang === 'en'
+              ? 'Enable Google sign-in under Firebase Console → Authentication → Sign-in method.'
+              : 'Firebase Console → Authentication → Sign-in method хэсэгт Google нэвтрэлтийг идэвхжүүлнэ үү.',
+          );
+          return;
+        }
+        if (code === 'auth/popup-blocked') {
+          setAuthError(
+            lang === 'en'
+              ? 'Popup blocked by browser. Allow popups for this site and try again.'
+              : 'Хөтчийн цонх (popup) хаагдсан байна. Хөтчийн тохиргооноос энэ сайтын popup зөвшөөрлийг нээгээд дахин оролдоно уу.',
+          );
+          return;
+        }
         setAuthError(
-          'Firebase Console → Authentication → Sign-in method хэсэгт Google нэвтрэлтийг идэвхжүүлнэ үү.',
+          err instanceof Error
+            ? err.message
+            : lang === 'en'
+              ? 'Sign-in failed.'
+              : 'Нэвтрэх явцад алдаа гарлаа.',
         );
-        return;
       }
-      if (code === 'auth/popup-blocked') {
-        setAuthError(
-          'Хөтчийн цонх (popup) хаагдсан байна. Хөтчийн тохиргооноос энэ сайтын popup зөвшөөрлийг нээгээд дахин оролдоно уу.',
-        );
-        return;
-      }
-      setAuthError(err instanceof Error ? err.message : 'Нэвтрэх явцад алдаа гарлаа.');
-    }
-  }, []);
+    },
+    [lang],
+  );
 
   const signOutUser = useCallback(async () => {
     setAuthError(null);
@@ -353,7 +419,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     (product: Product, size: string, quantity: number): { ok: boolean; message?: string } => {
       const maxStock = getSizeStock(product, size);
       if (maxStock <= 0) {
-        return { ok: false, message: 'Сонгосон хэмжээ дууссан байна.' };
+        return {
+          ok: false,
+          message: lang === 'en' ? 'Selected size is out of stock.' : 'Сонгосон хэмжээ дууссан байна.',
+        };
       }
       const qtyToAdd = Math.max(1, Math.floor(quantity));
       let cappedMessage: string | undefined;
@@ -364,7 +433,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           const currentQty = prev[idx].quantity;
           const nextQty = Math.min(maxStock, currentQty + qtyToAdd);
           if (currentQty + qtyToAdd > maxStock) {
-            cappedMessage = `Үлдэгдэл ${maxStock} ширхэгээр хязгаарлагдлаа.`;
+            cappedMessage =
+              lang === 'en'
+                ? `Capped at available stock (${maxStock}).`
+                : `Үлдэгдэл ${maxStock} ширхэгээр хязгаарлагдлаа.`;
           }
           const copy = [...prev];
           copy[idx] = { ...copy[idx], quantity: nextQty, unitPrice: product.price };
@@ -372,7 +444,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
         const initialQty = Math.min(maxStock, qtyToAdd);
         if (qtyToAdd > maxStock) {
-          cappedMessage = `Үлдэгдэл ${maxStock} ширхэгээр хязгаарлагдлаа.`;
+          cappedMessage =
+            lang === 'en'
+              ? `Capped at available stock (${maxStock}).`
+              : `Үлдэгдэл ${maxStock} ширхэгээр хязгаарлагдлаа.`;
         }
         return [
           ...prev,
@@ -394,7 +469,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setCartOpen(true);
       return { ok: true, message: cappedMessage };
     },
-    [],
+    [lang],
   );
 
   const updateCartQuantity = useCallback(
@@ -430,7 +505,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const openSizingForProduct = useCallback(
     (productId: string) => {
       setSizingTargetProductId(productId);
-      setSelectedProduct(null);
+      setSelectedProductId(null);
       navigate('/sizing');
     },
     [navigate],
@@ -439,7 +514,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const openCollectionCategory = useCallback(
     (categoryId: string) => {
       setCollectionCategory(categoryId || 'ALL');
-      setSelectedProduct(null);
+      setSelectedProductId(null);
       navigate('/collection');
     },
     [navigate],
@@ -452,6 +527,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value: StoreContextValue = {
+    lang,
+    setLang,
     route,
     navigate,
     user,

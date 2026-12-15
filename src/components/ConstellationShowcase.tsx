@@ -1,6 +1,8 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useStore } from '../context/StoreContext';
 import type { Product } from '../types/vesquex';
 import { formatMnt, getSizeStock } from '../utils/commerce';
+import { tx } from '../utils/i18n';
 import { GarmentVisual } from './GarmentVisual';
 import { SpaceBackdrop } from './SpaceBackdrop';
 
@@ -81,6 +83,7 @@ const TIER_ESTIMATED_HEIGHT: Record<StarSizeTier, number> = {
 };
 
 export function ConstellationShowcase({ products, onSelect }: ConstellationShowcaseProps) {
+  const { lang } = useStore();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const desktopStarRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const mobileStarRefs = useRef<(HTMLSpanElement | null)[]>([]);
@@ -241,7 +244,7 @@ export function ConstellationShowcase({ products, onSelect }: ConstellationShowc
           onClick={() => onSelect(product)}
           onFocus={() => setHoveredIndex(index)}
           onBlur={() => setHoveredIndex((cur) => (cur === index ? null : cur))}
-          aria-label={`Inspect ${product.name}`}
+          aria-label={tx(lang, `${product.name} дэлгэрэнгүй үзэх`, `Inspect ${product.name}`)}
           className={`group text-center flex flex-col w-full y2k-space-panel border ${
             isSmall ? 'p-2' : 'p-2.5'
           } transition-all duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#FF4D5A] ${
@@ -273,7 +276,7 @@ export function ConstellationShowcase({ products, onSelect }: ConstellationShowc
             {soldOut && (
               <div className="absolute inset-0 bg-[#030305]/80 backdrop-blur-[1px] flex items-center justify-center">
                 <span className="font-mono text-[11px] tracking-widest uppercase text-[#FFFFFF] bg-[#0B080D] px-2.5 py-1 border border-[#FF4D5A]/60">
-                  Sold Out
+                  {tx(lang, 'Дууссан', 'Sold Out')}
                 </span>
               </div>
             )}
@@ -296,7 +299,7 @@ export function ConstellationShowcase({ products, onSelect }: ConstellationShowc
                 <>
                   <span aria-hidden="true" className="text-white/25">·</span>
                   <span className="font-mono text-[10px] font-semibold text-[#FF4D5A]">
-                    {product.stock} left
+                    {tx(lang, `${product.stock} ш үлдсэн`, `${product.stock} left`)}
                   </span>
                 </>
               )}
@@ -305,10 +308,10 @@ export function ConstellationShowcase({ products, onSelect }: ConstellationShowc
             {!isSmall && (
               <span className="text-[11px] font-mono text-[#8E90A0] truncate max-w-full">
                 {inStockSizes.length === 1
-                  ? '1 size'
+                  ? tx(lang, '1 хэмжээ', '1 Size')
                   : inStockSizes.length > 1
-                    ? `${inStockSizes.length} sizes`
-                    : 'Archive'}
+                    ? tx(lang, `${inStockSizes.length} хэмжээ`, `${inStockSizes.length} Sizes`)
+                    : tx(lang, 'Архив', 'Archive')}
                 {product.dropTag ? ` · ${product.dropTag}` : ''}
               </span>
             )}
@@ -335,10 +338,20 @@ export function ConstellationShowcase({ products, onSelect }: ConstellationShowc
               fill="currentColor"
             />
           </svg>
-          <span>Vesquex Star Chart · {products.length} Silhouettes</span>
+          <span>
+            {tx(
+              lang,
+              `Vesquex Оддын зураглал · ${products.length} загвар`,
+              `Vesquex Star Map · ${products.length} pieces`,
+            )}
+          </span>
         </div>
         <p className="text-[11px] font-mono text-[#9D9FAA]">
-          Hover any star to trace orbital links · Click a garment to inspect
+          {tx(
+            lang,
+            'Од дээр чиглүүлж холбоосыг харна уу · Хувцас дээр дарж дэлгэрэнгүй үзнэ үү',
+            'Hover a star to trace links · Click any piece to inspect',
+          )}
         </p>
       </div>
 

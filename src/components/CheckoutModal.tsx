@@ -16,9 +16,11 @@ import {
   normalizePhone,
   validateAndApplyPromo,
 } from '../utils/commerce';
+import { localizeSeedText, tx } from '../utils/i18n';
 
 export function CheckoutModal() {
   const {
+    lang,
     isCheckoutOpen,
     setCheckoutOpen,
     setTrackerOpen,
@@ -98,7 +100,7 @@ export function CheckoutModal() {
 
   if (!isCheckoutOpen) return null;
 
-  const suggestedMemo = `${customerName.trim() || 'Нэр'} ${normalizePhone(customerPhone) || '99000000'}`;
+  const suggestedMemo = `${customerName.trim() || tx(lang, 'Нэр', 'Name')} ${normalizePhone(customerPhone) || '99000000'}`;
 
   const copyText = async (key: string, value: string) => {
     try {
@@ -125,7 +127,7 @@ export function CheckoutModal() {
   };
 
   const handleApplyPromo = () => {
-    const res = validateAndApplyPromo(promoInput, cartSubtotal, storeConfig.promoCodes);
+    const res = validateAndApplyPromo(promoInput, cartSubtotal, storeConfig.promoCodes, lang);
     if (!res.valid) {
       setAppliedPromoCode(undefined);
       setAppliedDiscount(0);
@@ -142,7 +144,7 @@ export function CheckoutModal() {
     setFormError(null);
 
     if (cart.length === 0) {
-      setFormError('Таны сагс хоосон байна.');
+      setFormError(tx(lang, 'Таны сагс хоосон байна.', 'Your bag is empty.'));
       return;
     }
 
@@ -162,31 +164,67 @@ export function CheckoutModal() {
     });
 
     if (cleanName.length < 2 || cleanName.length > 100) {
-      setFormError('Захиалагчийн нэр 2–100 тэмдэгт байх ёстой.');
+      setFormError(
+        tx(
+          lang,
+          'Захиалагчийн нэр 2–100 тэмдэгт байх ёстой.',
+          'Customer name must be 2–100 characters.',
+        ),
+      );
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      setFormError('Хүчинтэй и-мэйл хаяг оруулна уу.');
+      setFormError(tx(lang, 'Хүчинтэй и-мэйл хаяг оруулна уу.', 'Please enter a valid email address.'));
       return;
     }
     if (!isValidMongolianPhone(cleanPhone)) {
-      setFormError('Утасны дугаар яг 8 оронтой тоо байх ёстой (Жишээ: 99112233).');
+      setFormError(
+        tx(
+          lang,
+          'Утасны дугаар яг 8 оронтой тоо байх ёстой (Жишээ: 99112233).',
+          'Phone number must be exactly 8 Mongolian digits (e.g. 99112233).',
+        ),
+      );
       return;
     }
     if (!building.trim() || formattedAddress.length < 5) {
-      setFormError('Хүргэлтийн хаягийн байр/гудамж мэдээллийг бүрэн оруулна уу.');
+      setFormError(
+        tx(
+          lang,
+          'Хүргэлтийн хаягийн байр/гудамж мэдээллийг бүрэн оруулна уу.',
+          'Please enter a complete street or building address.',
+        ),
+      );
       return;
     }
     if (resolvedBank.length < 2) {
-      setFormError('Шилжүүлэг хийсэн банк эсвэл цахим хэтэвчийн нэрийг оруулна уу.');
+      setFormError(
+        tx(
+          lang,
+          'Шилжүүлэг хийсэн банк эсвэл цахим хэтэвчийн нэрийг оруулна уу.',
+          'Please enter the bank or wallet name you transferred from.',
+        ),
+      );
       return;
     }
     if (cleanSenderAccount.length < 2) {
-      setFormError('Шилжүүлэг хийсэн данс эзэмшигчийн нэрийг оруулна уу.');
+      setFormError(
+        tx(
+          lang,
+          'Шилжүүлэг хийсэн данс эзэмшигчийн нэрийг оруулна уу.',
+          'Please enter the sender account holder name.',
+        ),
+      );
       return;
     }
     if (!memoConfirmed) {
-      setFormError('Гүйлгээний утга дээр Нэр + Утасны дугаар бичсэн гэдгээ баталгаажуулна уу.');
+      setFormError(
+        tx(
+          lang,
+          'Гүйлгээний утга дээр Нэр + Утасны дугаар бичсэн гэдгээ баталгаажуулна уу.',
+          'Please confirm you included your Full Name + Phone Number in the transfer memo.',
+        ),
+      );
       return;
     }
 
@@ -219,6 +257,7 @@ export function CheckoutModal() {
         senderAccountName: cleanSenderAccount,
         transferNote: transferNote.trim() || undefined,
         liveProducts: products,
+        lang,
       });
 
       clearCart();
@@ -227,11 +266,13 @@ export function CheckoutModal() {
       }
       setReceiptOrder(created);
     } catch (err: unknown) {
-      let msg = 'Захиалга үүсгэхэд алдаа гарлаа.';
+      let msg = tx(lang, 'Захиалга үүсгэхэд алдаа гарлаа.', 'Could not place order.');
       if (err instanceof Error && err.message) {
         try {
           const parsed = JSON.parse(err.message) as { error?: string };
-          msg = parsed?.error ? `Захиалга хадгалахад алдаа гарлаа: ${parsed.error}` : err.message;
+          msg = parsed?.error
+            ? `${tx(lang, 'Захиалга хадгалахад алдаа гарлаа', 'Order error')}: ${parsed.error}`
+            : err.message;
         } catch {
           msg = err.message;
         }
@@ -248,6 +289,15 @@ export function CheckoutModal() {
     setCheckoutOpen(false);
   };
 
+  const unitFieldLabel =
+    lang === 'en'
+      ? currentSubdivision.unitsLabel === 'Хороо'
+        ? 'Khoroo'
+        : currentSubdivision.unitsLabel === 'Баг'
+          ? 'Bag'
+          : 'Unit'
+      : currentSubdivision.unitsLabel;
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#040406]/80 backdrop-blur-sm p-0 sm:p-6 overflow-y-auto"
@@ -259,18 +309,28 @@ export function CheckoutModal() {
         <div className="sticky top-0 z-20 px-6 py-4 bg-[#07070B]/95 backdrop-blur-md border-b border-white/10 flex items-center justify-between">
           <div>
             <h2 id="checkout-heading" className="font-display text-2xl font-bold text-[#FFFFFF]">
-              {receiptOrder ? 'Order Received' : 'Bank Transfer Checkout'}
+              {receiptOrder
+                ? tx(lang, 'Захиалга бүртгэгдлээ', 'Order Submitted')
+                : tx(lang, 'Банкны шилжүүлгээр захиалах', 'Bank Transfer Checkout')}
             </h2>
             <p className="text-xs text-[#9D9FAA]">
               {receiptOrder
-                ? 'Save your order number to track verification and dispatch from any device.'
-                : 'Complete your Mongolian delivery details and bank transfer confirmation.'}
+                ? tx(
+                    lang,
+                    'Баталгаажилт болон хүргэлтийг аль ч төхөөрөмжөөс шалгахын тулд захиалгын дугаараа хадгалж аваарай.',
+                    'Save your order number to check verification and shipping progress from any device.',
+                  )
+                : tx(
+                    lang,
+                    'Монгол дахь хүргэлтийн хаяг болон банкны шилжүүлгийн мэдээллээ бөглөнө үү.',
+                    'Complete your Mongolian delivery details and confirm your bank transfer reference.',
+                  )}
             </p>
           </div>
           <button
             type="button"
             onClick={handleClose}
-            aria-label="Close checkout"
+            aria-label={tx(lang, 'Захиалгын цонх хаах', 'Close checkout')}
             className="p-2 text-[#F5F6FA] hover:bg-white/10 border border-white/15 cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -281,7 +341,9 @@ export function CheckoutModal() {
         {receiptOrder ? (
           <div className="p-6 sm:p-10 max-w-2xl mx-auto flex flex-col gap-6">
             <div className="p-6 bg-[#06060A] border border-white/15">
-              <p className="text-xs font-mono text-[#9D9FAA]">Order Number</p>
+              <p className="text-xs font-mono text-[#9D9FAA]">
+                {tx(lang, 'Захиалгын дугаар', 'Order Number')}
+              </p>
               <div className="mt-1 flex items-center justify-between gap-4">
                 <p
                   data-testid="receipt-order-number"
@@ -297,39 +359,52 @@ export function CheckoutModal() {
                   {copiedKey === 'orderNumber' ? (
                     <>
                       <Check className="w-3.5 h-3.5 text-[#34D399]" />
-                      <span>Copied</span>
+                      <span>{tx(lang, 'Хуулагдлаа', 'Copied')}</span>
                     </>
                   ) : (
                     <>
                       <Copy className="w-3.5 h-3.5" />
-                      <span>Copy</span>
+                      <span>{tx(lang, 'Хуулах', 'Copy')}</span>
                     </>
                   )}
                 </button>
               </div>
               <p className="mt-3 text-sm text-[#C8CAD6]">
-                Статус:{' '}
+                {tx(lang, 'Төлөв', 'Status')}:{' '}
                 <strong className="text-[#FFFFFF]">
-                  {storeConfig.siteContent.statusPendingLabel || 'Шилжүүлэг шалгаж байна'}
+                  {storeConfig.siteContent.statusPendingLabel ||
+                    tx(lang, 'Шилжүүлэг шалгаж байна', 'Pending Verification')}
                 </strong>
               </p>
               <p className="mt-2 text-xs text-[#9D9FAA] leading-relaxed">
-                Та ямар ч төхөөрөмжөөс <strong className="text-[#FFFFFF]">Track Order</strong> хэсэгт өөрийн{' '}
-                <span className="font-mono text-[#FFFFFF]">{receiptOrder.orderNumber}</span> дугаар болон{' '}
-                <span className="font-mono text-[#FFFFFF]">{receiptOrder.customerPhone}</span> утасны дугаарыг
-                оруулж баталгаажилт болон хүргэлтийн явцыг шалгах боломжтой.
+                {lang === 'mn' ? (
+                  <>
+                    Та ямар ч төхөөрөмжөөс <strong className="text-[#FFFFFF]">Захиалга шалгах</strong> хэсэгт өөрийн{' '}
+                    <span className="font-mono text-[#FFFFFF]">{receiptOrder.orderNumber}</span> дугаар болон{' '}
+                    <span className="font-mono text-[#FFFFFF]">{receiptOrder.customerPhone}</span> утасны дугаарыг
+                    оруулж баталгаажилт болон хүргэлтийн явцыг шалгах боломжтой.
+                  </>
+                ) : (
+                  <>
+                    Enter <span className="font-mono text-[#FFFFFF]">{receiptOrder.orderNumber}</span> and phone{' '}
+                    <span className="font-mono text-[#FFFFFF]">{receiptOrder.customerPhone}</span> inside{' '}
+                    <strong className="text-[#FFFFFF]">Track Order</strong> on any device to follow payment verification and dispatch.
+                  </>
+                )}
               </p>
             </div>
 
             <div className="p-6 bg-[#06060A] border border-white/15 flex flex-col gap-3 text-sm">
-              <p className="font-semibold text-[#FFFFFF]">Order Summary</p>
+              <p className="font-semibold text-[#FFFFFF]">
+                {tx(lang, 'Захиалгын дэлгэрэнгүй', 'Order Summary')}
+              </p>
               {receiptOrder.items.map((item) => (
                 <div
                   key={`${item.productId}-${item.size}`}
                   className="flex items-center justify-between text-xs text-[#C8CAD6]"
                 >
                   <span>
-                    {item.quantity}x {item.name} ({item.size})
+                    {item.quantity}x {localizeSeedText(item.name, lang)} ({item.size})
                   </span>
                   <span className="font-mono tabular-nums text-[#FFFFFF]">
                     {formatMnt(item.unitPrice * item.quantity)}
@@ -337,31 +412,33 @@ export function CheckoutModal() {
                 </div>
               ))}
               <div className="pt-3 border-t border-white/10 flex items-center justify-between font-semibold text-[#FFFFFF]">
-                <span>Total Paid via {receiptOrder.senderBankName}</span>
+                <span>
+                  {tx(lang, 'Нийт дүн', 'Total')} ({receiptOrder.senderBankName})
+                </span>
                 <span className="font-mono tabular-nums text-[#FFFFFF]">{formatMnt(receiptOrder.total)}</span>
               </div>
               <p className="text-xs text-[#9D9FAA]">
-                Delivery: {receiptOrder.shippingAddress}
+                {tx(lang, 'Хүргэлтийн хаяг', 'Delivery Address')}: {receiptOrder.shippingAddress}
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleClose();
-                    setTrackerOpen(true);
-                  }}
-                  className="y2k-chamfer y2k-chrome-btn px-5 py-2.5 text-sm font-bold cursor-pointer"
-                >
-                  Track This Order
-                </button>
+              <button
+                type="button"
+                onClick={() => {
+                  handleClose();
+                  setTrackerOpen(true);
+                }}
+                className="y2k-chamfer y2k-chrome-btn px-5 py-2.5 text-sm font-bold cursor-pointer"
+              >
+                {tx(lang, 'Захиалга шалгах', 'Track Order')}
+              </button>
               <button
                 type="button"
                 onClick={handleClose}
                 className="px-5 py-2.5 border border-white/20 bg-white/[0.04] text-sm font-medium text-[#FFFFFF] hover:border-[#FFFFFF] cursor-pointer"
               >
-                Continue Shopping
+                {tx(lang, 'Дэлгүүр лүү буцах', 'Return to Store')}
               </button>
             </div>
           </div>
@@ -372,12 +449,12 @@ export function CheckoutModal() {
               {/* 1. Contact Info */}
               <fieldset className="flex flex-col gap-4">
                 <legend className="font-display text-lg font-bold text-[#F2F3F7] mb-1">
-                  01. Contact Details
+                  {tx(lang, '01. Холбоо барих мэдээлэл', '01. Contact Information')}
                 </legend>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="flex flex-col gap-1">
                     <label htmlFor="co-name" className="text-xs font-semibold text-[#F2F3F7]">
-                      Full Name *
+                      {tx(lang, 'Овог, нэр *', 'Full Name *')}
                     </label>
                     <input
                       id="co-name"
@@ -385,13 +462,13 @@ export function CheckoutModal() {
                       required
                       value={customerName}
                       onChange={(e) => setCustomerName(e.target.value)}
-                      placeholder="Бат-Эрдэнэ"
+                      placeholder={tx(lang, 'Бат-Эрдэнэ', 'Bat-Erdene')}
                       className="px-3 py-2.5 bg-[#070709] border border-[#232330] text-sm text-[#F2F3F7] placeholder:text-[#5B5C6B] focus:outline-none focus:border-[#FFFFFF]"
                     />
                   </div>
                   <div className="flex flex-col gap-1">
                     <label htmlFor="co-phone" className="text-xs font-semibold text-[#F2F3F7]">
-                      Phone (8 digits) *
+                      {tx(lang, 'Утасны дугаар (8 оронтой) *', 'Phone Number (8 digits) *')}
                     </label>
                     <input
                       id="co-phone"
@@ -407,7 +484,7 @@ export function CheckoutModal() {
                 </div>
                 <div className="flex flex-col gap-1">
                   <label htmlFor="co-email" className="text-xs font-semibold text-[#F2F3F7]">
-                    Email Address *
+                    {tx(lang, 'И-мэйл хаяг *', 'Email Address *')}
                   </label>
                   <input
                     id="co-email"
@@ -424,12 +501,12 @@ export function CheckoutModal() {
               {/* 2. Structured Mongolian Delivery Address */}
               <fieldset className="flex flex-col gap-4 pt-4 border-t border-[#1E1E29]">
                 <legend className="font-display text-lg font-bold text-[#F2F3F7] mb-1">
-                  02. Mongolian Delivery Address
+                  {tx(lang, '02. Хүргэлтийн хаяг', '02. Delivery Address')}
                 </legend>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="flex flex-col gap-1">
                     <label htmlFor="co-region" className="text-xs font-semibold text-[#F2F3F7]">
-                      City / Aimag *
+                      {tx(lang, 'Хот / Аймаг *', 'City / Aimag *')}
                     </label>
                     <select
                       id="co-region"
@@ -447,7 +524,9 @@ export function CheckoutModal() {
 
                   <div className="flex flex-col gap-1">
                     <label htmlFor="co-sub" className="text-xs font-semibold text-[#F2F3F7]">
-                      {currentRegion.isCapital ? 'District (Дүүрэг) *' : 'Soum (Сум) *'}
+                      {currentRegion.isCapital
+                        ? tx(lang, 'Дүүрэг *', 'District *')
+                        : tx(lang, 'Сум *', 'Soum *')}
                     </label>
                     <select
                       id="co-sub"
@@ -465,7 +544,7 @@ export function CheckoutModal() {
 
                   <div className="flex flex-col gap-1">
                     <label htmlFor="co-unit" className="text-xs font-semibold text-[#F2F3F7]">
-                      {currentSubdivision.unitsLabel} *
+                      {unitFieldLabel} *
                     </label>
                     <select
                       id="co-unit"
@@ -485,7 +564,7 @@ export function CheckoutModal() {
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="flex flex-col gap-1">
                     <label htmlFor="co-building" className="text-xs font-semibold text-[#F2F3F7]">
-                      Building / Street (Байр/Гудамж) *
+                      {tx(lang, 'Байр / Гудамж *', 'Building / Street *')}
                     </label>
                     <input
                       id="co-building"
@@ -493,13 +572,13 @@ export function CheckoutModal() {
                       required
                       value={building}
                       onChange={(e) => setBuilding(e.target.value)}
-                      placeholder="45-р байр"
+                      placeholder={tx(lang, '45-р байр', 'Building 45')}
                       className="px-3 py-2.5 bg-[#070709] border border-[#232330] text-sm text-[#F2F3F7] placeholder:text-[#5B5C6B] focus:outline-none focus:border-[#FFFFFF]"
                     />
                   </div>
                   <div className="flex flex-col gap-1">
                     <label htmlFor="co-apt" className="text-xs font-semibold text-[#F2F3F7]">
-                      Apartment / Gate (Тоот)
+                      {tx(lang, 'Тоот / Хаалга', 'Apartment / Unit')}
                     </label>
                     <input
                       id="co-apt"
@@ -512,7 +591,7 @@ export function CheckoutModal() {
                   </div>
                   <div className="flex flex-col gap-1">
                     <label htmlFor="co-postal" className="text-xs font-semibold text-[#F2F3F7]">
-                      Postal Code (Optional)
+                      {tx(lang, 'Шуудангийн код (Заавал биш)', 'Postal Code (Optional)')}
                     </label>
                     <input
                       id="co-postal"
@@ -528,7 +607,7 @@ export function CheckoutModal() {
 
                 <div className="flex flex-col gap-1">
                   <label htmlFor="co-note" className="text-xs font-semibold text-[#F2F3F7]">
-                    Extra Delivery Note (Орцны код, нэмэлт тайлбар)
+                    {tx(lang, 'Нэмэлт тайлбар (Орцны код, чиглэл)', 'Delivery Note (Entrance code, landmark)')}
                   </label>
                   <input
                     id="co-note"
@@ -536,7 +615,7 @@ export function CheckoutModal() {
                     maxLength={140}
                     value={extraNote}
                     onChange={(e) => setExtraNote(e.target.value)}
-                    placeholder="2-р орц, код #4820"
+                    placeholder={tx(lang, '2-р орц, код #4820', 'Entrance 2, door code #4820')}
                     className="px-3 py-2.5 bg-[#070709] border border-[#232330] text-sm text-[#F2F3F7] placeholder:text-[#5B5C6B] focus:outline-none focus:border-[#FFFFFF]"
                   />
                 </div>
@@ -545,12 +624,12 @@ export function CheckoutModal() {
               {/* 3. Bank Transfer Sender Info */}
               <fieldset className="flex flex-col gap-4 pt-4 border-t border-[#1E1E29]">
                 <legend className="font-display text-lg font-bold text-[#F2F3F7] mb-1">
-                  03. Bank Transfer Verification
+                  {tx(lang, '03. Банкны шилжүүлэг баталгаажуулах', '03. Bank Transfer Verification')}
                 </legend>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="flex flex-col gap-1">
                     <label htmlFor="co-bank" className="text-xs font-semibold text-[#F2F3F7]">
-                      Your Sending Bank *
+                      {tx(lang, 'Шилжүүлэг хийсэн банк *', 'Sender Bank / Wallet *')}
                     </label>
                     <select
                       id="co-bank"
@@ -563,13 +642,15 @@ export function CheckoutModal() {
                           {bank}
                         </option>
                       ))}
-                      <option value={OTHER_BANK_VALUE}>Other bank / E-wallet</option>
+                      <option value={OTHER_BANK_VALUE}>
+                        {tx(lang, 'Бусад банк / Цахим хэтэвч', 'Other Bank / Wallet')}
+                      </option>
                     </select>
                   </div>
 
                   <div className="flex flex-col gap-1">
                     <label htmlFor="co-sender-name" className="text-xs font-semibold text-[#F2F3F7]">
-                      Sender Account Holder Name *
+                      {tx(lang, 'Шилжүүлэгчийн дансны нэр *', 'Sender Account Holder *')}
                     </label>
                     <input
                       id="co-sender-name"
@@ -577,7 +658,7 @@ export function CheckoutModal() {
                       required
                       value={senderAccountName}
                       onChange={(e) => setSenderAccountName(e.target.value)}
-                      placeholder="Бат-Эрдэнэ Дорж"
+                      placeholder={tx(lang, 'Бат-Эрдэнэ Дорж', 'Bat-Erdene Dorj')}
                       className="px-3 py-2.5 bg-[#070709] border border-[#232330] text-sm text-[#F2F3F7] placeholder:text-[#5B5C6B] focus:outline-none focus:border-[#FFFFFF]"
                     />
                   </div>
@@ -586,7 +667,7 @@ export function CheckoutModal() {
                 {selectedBank === OTHER_BANK_VALUE && (
                   <div className="flex flex-col gap-1">
                     <label htmlFor="co-custom-bank" className="text-xs font-semibold text-[#F2F3F7]">
-                      Custom Bank / E-Wallet Name *
+                      {tx(lang, 'Банк / Хэтэвчийн нэр *', 'Bank / Wallet Name *')}
                     </label>
                     <input
                       id="co-custom-bank"
@@ -602,7 +683,7 @@ export function CheckoutModal() {
 
                 <div className="flex flex-col gap-1">
                   <label htmlFor="co-transfer-note" className="text-xs font-semibold text-[#F2F3F7]">
-                    Optional Transfer Note
+                    {tx(lang, 'Нэмэлт тэмдэглэл (Заавал биш)', 'Transfer Note (Optional)')}
                   </label>
                   <input
                     id="co-transfer-note"
@@ -610,7 +691,11 @@ export function CheckoutModal() {
                     maxLength={300}
                     value={transferNote}
                     onChange={(e) => setTransferNote(e.target.value)}
-                    placeholder="Additional reference if needed"
+                    placeholder={tx(
+                      lang,
+                      'Шаардлагатай бол гүйлгээний нэмэлт мэдээлэл',
+                      'Any additional transfer details if needed',
+                    )}
                     className="px-3 py-2.5 bg-[#070709] border border-[#232330] text-sm text-[#F2F3F7] placeholder:text-[#5B5C6B] focus:outline-none focus:border-[#FFFFFF]"
                   />
                 </div>
@@ -623,9 +708,17 @@ export function CheckoutModal() {
                     className="mt-0.5 w-4 h-4 accent-[#FF4D5A] cursor-pointer"
                   />
                   <span>
-                    Гүйлгээний утга дээр өөрийн <strong className="text-[#FFFFFF]">Нэр + 8 оронтой утасны дугаар</strong> (
-                    <span className="font-mono text-[#FF6B74]">{suggestedMemo}</span>) бичсэн гэдгээ баталгаажуулж
-                    байна.
+                    {lang === 'mn' ? (
+                      <>
+                        Гүйлгээний утга дээр өөрийн <strong className="text-[#FFFFFF]">Нэр + 8 оронтой утасны дугаар</strong> (
+                        <span className="font-mono text-[#FF6B74]">{suggestedMemo}</span>) бичсэн гэдгээ баталгаажуулж байна.
+                      </>
+                    ) : (
+                      <>
+                        I confirm I included my <strong className="text-[#FFFFFF]">Full Name + 8-digit phone number</strong> (
+                        <span className="font-mono text-[#FF6B74]">{suggestedMemo}</span>) in the bank transfer memo.
+                      </>
+                    )}
                   </span>
                 </label>
               </fieldset>
@@ -645,8 +738,12 @@ export function CheckoutModal() {
                 className="y2k-chamfer y2k-chrome-btn w-full py-3.5 px-6 text-sm font-bold disabled:opacity-40 transition-all cursor-pointer"
               >
                 {submitting
-                  ? 'Submitting Order...'
-                  : `Confirm Bank Transfer Order · ${formatMnt(totals.total)}`}
+                  ? tx(lang, 'Захиалга илгээж байна...', 'Submitting order...')
+                  : tx(
+                      lang,
+                      `Захиалга баталгаажуулах · ${formatMnt(totals.total)}`,
+                      `Submit Order · ${formatMnt(totals.total)}`,
+                    )}
               </button>
             </div>
 
@@ -654,13 +751,15 @@ export function CheckoutModal() {
             <div className="lg:col-span-5 p-6 sm:p-8 bg-[#06060A] flex flex-col gap-6">
               {/* Receiving Account Info */}
               <div className="bg-[#0B0C12] border border-white/12 p-5 flex flex-col gap-3">
-                <p className="text-xs font-mono text-[#9D9FAA] uppercase tracking-wider">Receiving Bank Account</p>
+                <p className="text-xs font-mono text-[#9D9FAA] uppercase tracking-wider">
+                  {tx(lang, 'Хүлээн авах данс', 'Receiving Account')}
+                </p>
                 <div className="flex items-center justify-between gap-2 text-sm">
-                  <span className="text-[#9D9FAA]">Bank</span>
+                  <span className="text-[#9D9FAA]">{tx(lang, 'Банк', 'Bank')}</span>
                   <span className="font-semibold text-[#FFFFFF]">{storeConfig.bankName}</span>
                 </div>
                 <div className="flex items-center justify-between gap-2 text-sm">
-                  <span className="text-[#9D9FAA]">Account Holder</span>
+                  <span className="text-[#9D9FAA]">{tx(lang, 'Данс эзэмшигч', 'Account Holder')}</span>
                   <button
                     type="button"
                     onClick={() => copyText('holder', storeConfig.accountHolder)}
@@ -675,7 +774,7 @@ export function CheckoutModal() {
                   </button>
                 </div>
                 <div className="flex items-center justify-between gap-2 text-sm">
-                  <span className="text-[#9D9FAA]">Account Number</span>
+                  <span className="text-[#9D9FAA]">{tx(lang, 'Дансны дугаар', 'Account Number')}</span>
                   <button
                     type="button"
                     onClick={() => copyText('acct', storeConfig.accountNumber)}
@@ -690,7 +789,7 @@ export function CheckoutModal() {
                   </button>
                 </div>
                 <div className="flex items-center justify-between gap-2 text-sm pt-2 border-t border-white/10">
-                  <span className="text-[#9D9FAA]">Suggested Memo</span>
+                  <span className="text-[#9D9FAA]">{tx(lang, 'Гүйлгээний утга', 'Transfer Memo')}</span>
                   <button
                     type="button"
                     onClick={() => copyText('memo', suggestedMemo)}
@@ -712,7 +811,7 @@ export function CheckoutModal() {
               {/* Promo Code */}
               <div className="bg-[#0B0C12] border border-white/12 p-5 flex flex-col gap-2.5">
                 <label htmlFor="co-promo" className="text-xs font-semibold text-[#FFFFFF]">
-                  Promo Code
+                  {tx(lang, 'Промо код', 'Promo Code')}
                 </label>
                 <div className="flex gap-2">
                   <input
@@ -728,7 +827,7 @@ export function CheckoutModal() {
                     onClick={handleApplyPromo}
                     className="px-4 py-2 y2k-chrome-btn text-xs font-bold cursor-pointer whitespace-nowrap"
                   >
-                    Apply
+                    {tx(lang, 'Хэрэглэх', 'Apply')}
                   </button>
                 </div>
                 {promoFeedback && (
@@ -745,7 +844,7 @@ export function CheckoutModal() {
               {/* Totals Summary */}
               <div className="bg-[#0B0C12] border border-white/12 p-5 flex flex-col gap-2.5 text-sm">
                 <p className="text-xs font-mono text-[#9D9FAA] pb-1">
-                  Order Items ({cart.reduce((s, i) => s + i.quantity, 0)})
+                  {tx(lang, 'Захиалгын бараа', 'Order Items')} ({cart.reduce((s, i) => s + i.quantity, 0)})
                 </p>
                 {cart.map((c) => (
                   <div
@@ -753,7 +852,7 @@ export function CheckoutModal() {
                     className="flex items-center justify-between text-xs text-[#C8CAD6]"
                   >
                     <span className="truncate pr-2">
-                      {c.quantity}x {c.name} ({c.size})
+                      {c.quantity}x {localizeSeedText(c.name, lang)} ({c.size})
                     </span>
                     <span className="font-mono tabular-nums text-[#FFFFFF] shrink-0">
                       {formatMnt(c.unitPrice * c.quantity)}
@@ -763,27 +862,31 @@ export function CheckoutModal() {
 
                 <div className="pt-3 mt-1 border-t border-white/10 flex flex-col gap-1.5 text-xs">
                   <div className="flex justify-between text-[#9D9FAA]">
-                    <span>Subtotal</span>
+                    <span>{tx(lang, 'Нийлбэр', 'Subtotal')}</span>
                     <span className="font-mono tabular-nums text-[#FFFFFF]">
                       {formatMnt(totals.subtotal)}
                     </span>
                   </div>
                   {totals.discountAmount > 0 && (
                     <div className="flex justify-between text-[#34D399]">
-                      <span>Discount ({appliedPromoCode})</span>
+                      <span>
+                        {tx(lang, 'Хөнгөлөлт', 'Discount')} ({appliedPromoCode})
+                      </span>
                       <span className="font-mono tabular-nums">
                         -{formatMnt(totals.discountAmount)}
                       </span>
                     </div>
                   )}
                   <div className="flex justify-between text-[#9D9FAA]">
-                    <span>Shipping</span>
+                    <span>{tx(lang, 'Хүргэлт', 'Shipping')}</span>
                     <span className="font-mono tabular-nums text-[#FFFFFF]">
-                      {totals.shippingFee === 0 ? 'Free' : formatMnt(totals.shippingFee)}
+                      {totals.shippingFee === 0
+                        ? tx(lang, 'Үнэгүй', 'Free')
+                        : formatMnt(totals.shippingFee)}
                     </span>
                   </div>
                   <div className="pt-2 mt-1 border-t border-white/15 flex justify-between text-base font-semibold text-[#FFFFFF]">
-                    <span>Total to Transfer</span>
+                    <span>{tx(lang, 'Шилжүүлэх нийт дүн', 'Total Transfer')}</span>
                     <span className="font-mono tabular-nums text-[#FFFFFF]">
                       {formatMnt(totals.total)}
                     </span>
@@ -794,7 +897,8 @@ export function CheckoutModal() {
               {/* Return Policy */}
               <div className="text-xs text-[#9D9FAA] leading-relaxed">
                 <p className="font-semibold text-[#FFFFFF]">
-                  {storeConfig.siteContent.returnPolicyTitle || 'Return Policy'}
+                  {storeConfig.siteContent.returnPolicyTitle ||
+                    tx(lang, 'Буцаалт ба солих нөхцөл', 'Return & Exchange Policy')}
                 </p>
                 <p className="mt-1">{storeConfig.siteContent.returnPolicyBody}</p>
               </div>

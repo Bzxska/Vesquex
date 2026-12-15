@@ -1,4 +1,4 @@
-import type { Order, OrderItem, OrderStatus, Product, PromoCode, StoreConfig } from '../types/vesquex';
+import type { AppLanguage, Order, OrderItem, OrderStatus, Product, PromoCode, StoreConfig } from '../types/vesquex';
 
 export function formatMnt(amount: number): string {
   const safe = Number.isFinite(amount) ? Math.round(amount) : 0;
@@ -39,12 +39,17 @@ export function normalizeOrderNumber(raw: string): string {
 export async function buildOrderLookupId(
   orderNumber: string,
   customerPhone: string,
+  lang: AppLanguage = 'mn',
 ): Promise<string> {
   const cleanOrder = normalizeOrderNumber(orderNumber);
   const cleanPhone = normalizePhone(customerPhone);
 
   if (cleanOrder.length < 4 || cleanPhone.length < 8) {
-    throw new Error('Захиалгын дугаар (дор хаяж 4 тэмдэгт) болон 8 оронтой утасны дугаараа зөв оруулна уу.');
+    throw new Error(
+      lang === 'en'
+        ? 'Please enter a valid order number (min 4 chars) and 8-digit phone number.'
+        : 'Захиалгын дугаар (дор хаяж 4 тэмдэгт) болон 8 оронтой утасны дугаараа зөв оруулна уу.',
+    );
   }
 
   const input = `${cleanOrder}::${cleanPhone}`;
@@ -109,20 +114,32 @@ export function validateAndApplyPromo(
   rawCode: string,
   subtotal: number,
   promoCodes: PromoCode[],
+  lang: AppLanguage = 'mn',
 ): PromoValidationResult {
   const cleanCode = rawCode.trim().toUpperCase();
   if (!cleanCode) {
-    return { valid: false, discountAmount: 0, message: 'Промо кодоо оруулна уу.' };
+    return {
+      valid: false,
+      discountAmount: 0,
+      message: lang === 'en' ? 'Enter a promo code.' : 'Промо кодоо оруулна уу.',
+    };
   }
   const match = promoCodes.find((p) => p.code.toUpperCase() === cleanCode);
   if (!match || !match.active) {
-    return { valid: false, discountAmount: 0, message: 'Хүчингүй эсвэл идэвхгүй промо код байна.' };
+    return {
+      valid: false,
+      discountAmount: 0,
+      message: lang === 'en' ? 'Invalid or inactive promo code.' : 'Хүчингүй эсвэл идэвхгүй промо код байна.',
+    };
   }
   if (match.minSubtotal && subtotal < match.minSubtotal) {
     return {
       valid: false,
       discountAmount: 0,
-      message: `Энэ код ${formatMnt(match.minSubtotal)}-с дээш захиалгад үйлчилнэ.`,
+      message:
+        lang === 'en'
+          ? `Requires a minimum subtotal of ${formatMnt(match.minSubtotal)}.`
+          : `Энэ код ${formatMnt(match.minSubtotal)}-с дээш захиалгад үйлчилнэ.`,
     };
   }
   const rawDiscount =
@@ -135,9 +152,13 @@ export function validateAndApplyPromo(
     code: match.code.toUpperCase(),
     discountAmount,
     message:
-      match.type === 'percent'
-        ? `${match.code.toUpperCase()} (-${match.value}%) амжилттай хэрэгжлээ.`
-        : `${match.code.toUpperCase()} (-${formatMnt(discountAmount)}) амжилттай хэрэгжлээ.`,
+      lang === 'en'
+        ? match.type === 'percent'
+          ? `${match.code.toUpperCase()} (-${match.value}%) applied.`
+          : `${match.code.toUpperCase()} (-${formatMnt(discountAmount)}) applied.`
+        : match.type === 'percent'
+          ? `${match.code.toUpperCase()} (-${match.value}%) амжилттай хэрэгжлээ.`
+          : `${match.code.toUpperCase()} (-${formatMnt(discountAmount)}) амжилттай хэрэгжлээ.`,
   };
 }
 

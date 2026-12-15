@@ -6,39 +6,61 @@ import {
   lookupOrderStatusRemote,
   updateCustomerTransferMetadata,
 } from '../lib/firestoreService';
-import type { Order, OrderStatus, OrderStatusLookup } from '../types/vesquex';
+import type { AppLanguage, Order, OrderStatus, OrderStatusLookup } from '../types/vesquex';
 import { formatMnt, normalizePhone } from '../utils/commerce';
+import { formatLocalizedDateTime, localizeSeedText, tx } from '../utils/i18n';
 
-const STEPS: { status: OrderStatus; key: string; fallback: string }[] = [
-  { status: 'pending_verification', key: 'statusPendingLabel', fallback: 'Pending Verification' },
-  { status: 'verified', key: 'statusVerifiedLabel', fallback: 'Payment Verified' },
-  { status: 'shipped', key: 'statusShippedLabel', fallback: 'Shipped' },
+const STEPS: { status: OrderStatus; key: string; mn: string; en: string }[] = [
+  {
+    status: 'pending_verification',
+    key: 'statusPendingLabel',
+    mn: 'Шилжүүлэг шалгаж байна',
+    en: 'Pending Verification',
+  },
+  {
+    status: 'verified',
+    key: 'statusVerifiedLabel',
+    mn: 'Төлбөр баталгаажсан',
+    en: 'Payment Verified',
+  },
+  {
+    status: 'shipped',
+    key: 'statusShippedLabel',
+    mn: 'Хүргэлтэнд гарсан',
+    en: 'Shipped',
+  },
 ];
 
-function getStatusLabel(status: OrderStatus, siteContent: Record<string, string>): string {
+function getStatusLabel(
+  status: OrderStatus,
+  siteContent: Record<string, string>,
+  lang: AppLanguage,
+): string {
   if (status === 'pending_verification') {
-    return siteContent.statusPendingLabel || 'Шилжүүлэг шалгаж байна';
+    return siteContent.statusPendingLabel || tx(lang, 'Шилжүүлэг шалгаж байна', 'Pending Verification');
   }
   if (status === 'verified') {
-    return siteContent.statusVerifiedLabel || 'Төлбөр баталгаажсан';
+    return siteContent.statusVerifiedLabel || tx(lang, 'Төлбөр баталгаажсан', 'Payment Verified');
   }
   if (status === 'shipped') {
-    return siteContent.statusShippedLabel || 'Хүргэлтэнд гарсан';
+    return siteContent.statusShippedLabel || tx(lang, 'Хүргэлтэнд гарсан', 'Shipped');
   }
-  return siteContent.statusCancelledLabel || 'Цуцлагдсан';
+  return siteContent.statusCancelledLabel || tx(lang, 'Цуцлагдсан', 'Cancelled');
 }
 
 function StatusProgression({
   status,
   siteContent,
+  lang,
 }: {
   status: OrderStatus;
   siteContent: Record<string, string>;
+  lang: AppLanguage;
 }) {
   if (status === 'cancelled') {
     return (
       <div className="p-3 bg-[#1C0F12] border border-[#FF4D5E]/40 text-xs font-medium text-[#FF8590]">
-        Статус: {getStatusLabel('cancelled', siteContent)}
+        {tx(lang, 'Төлөв', 'Status')}: {getStatusLabel('cancelled', siteContent, lang)}
       </div>
     );
   }
@@ -63,7 +85,7 @@ function StatusProgression({
               {completed && <Check className="w-3 h-3" aria-hidden="true" />}
             </div>
             <p className={`mt-1 font-medium leading-snug ${completed ? 'text-[#FFFFFF]' : 'text-[#6E7080]'}`}>
-              {siteContent[step.key] || step.fallback}
+              {siteContent[step.key] || tx(lang, step.mn, step.en)}
             </p>
           </div>
         );
@@ -74,6 +96,7 @@ function StatusProgression({
 
 export function OrderTrackerModal() {
   const {
+    lang,
     isTrackerOpen,
     setTrackerOpen,
     storeConfig,
@@ -123,14 +146,22 @@ export function OrderTrackerModal() {
     setLookupResult(null);
     setLookupLoading(true);
     try {
-      const res = await lookupOrderStatusRemote(orderNumberInput, phoneInput, mergedOrders);
+      const res = await lookupOrderStatusRemote(orderNumberInput, phoneInput, mergedOrders, lang);
       if (!res) {
-        setLookupError('Захиалгын дугаар болон утасны дугаарт тохирох мэдээлэл олдсонгүй.');
+        setLookupError(
+          tx(
+            lang,
+            'Захиалгын дугаар болон утасны дугаарт тохирох мэдээлэл олдсонгүй.',
+            'No matching order was found for that order number and phone number.',
+          ),
+        );
       } else {
         setLookupResult(res);
       }
     } catch (err: unknown) {
-      setLookupError(err instanceof Error ? err.message : 'Хайлт хийхэд алдаа гарлаа.');
+      setLookupError(
+        err instanceof Error ? err.message : tx(lang, 'Хайлт хийхэд алдаа гарлаа.', 'Order lookup failed.'),
+      );
     } finally {
       setLookupLoading(false);
     }
@@ -156,9 +187,11 @@ export function OrderTrackerModal() {
         transferNote: editNote,
       });
       setEditingOrderId(null);
-      setEditMessage('Шилжүүлгийн мэдээлэл шинэчлэгдлээ.');
+      setEditMessage(tx(lang, 'Шилжүүлгийн мэдээлэл шинэчлэгдлээ.', 'Transfer details updated.'));
     } catch (err: unknown) {
-      setEditMessage(err instanceof Error ? err.message : 'Шинэчлэхэд алдаа гарлаа.');
+      setEditMessage(
+        err instanceof Error ? err.message : tx(lang, 'Шинэчлэхэд алдаа гарлаа.', 'Could not update transfer details.'),
+      );
     } finally {
       setEditSaving(false);
     }
@@ -178,16 +211,20 @@ export function OrderTrackerModal() {
         <div className="sticky top-0 z-10 px-6 py-4 bg-[#07070B]/95 backdrop-blur-md border-b border-white/10 flex items-center justify-between">
           <div>
             <h2 id="tracker-heading" className="font-display text-2xl font-bold text-[#FFFFFF]">
-              Order Tracking
+              {tx(lang, 'Захиалга шалгах', 'Track Order')}
             </h2>
             <p className="text-xs text-[#9D9FAA]">
-              Cross-device guest lookup or signed-in order history.
+              {tx(
+                lang,
+                'Захиалгын дугаар эсвэл Google бүртгэлээрээ захиалгын явцаа шалгана уу.',
+                'Check order status with your order number or signed-in Google account.',
+              )}
             </p>
           </div>
           <button
             type="button"
             onClick={() => setTrackerOpen(false)}
-            aria-label="Close order tracker"
+            aria-label={tx(lang, 'Захиалга шалгах цонх хаах', 'Close order tracker')}
             className="p-2 text-[#F5F6FA] hover:bg-white/10 border border-white/15 cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -207,7 +244,7 @@ export function OrderTrackerModal() {
                 : 'border-transparent text-[#9D9FAA] hover:text-[#FFFFFF]'
             }`}
           >
-            Guest Lookup
+            {tx(lang, 'Дугаараар хайх', 'Order Lookup')}
           </button>
           <button
             type="button"
@@ -220,7 +257,7 @@ export function OrderTrackerModal() {
                 : 'border-transparent text-[#9D9FAA] hover:text-[#FFFFFF]'
             }`}
           >
-            My Orders ({mergedOrders.length})
+            {tx(lang, 'Миний захиалга', 'My Orders')} ({mergedOrders.length})
           </button>
         </div>
 
@@ -230,7 +267,7 @@ export function OrderTrackerModal() {
               <form onSubmit={handleLookupSubmit} className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                 <div className="sm:col-span-5 flex flex-col gap-1">
                   <label htmlFor="trk-order-num" className="text-xs font-semibold text-[#FFFFFF]">
-                    Order Number
+                    {tx(lang, 'Захиалгын дугаар', 'Order Number')}
                   </label>
                   <input
                     id="trk-order-num"
@@ -244,7 +281,7 @@ export function OrderTrackerModal() {
                 </div>
                 <div className="sm:col-span-4 flex flex-col gap-1">
                   <label htmlFor="trk-phone" className="text-xs font-semibold text-[#FFFFFF]">
-                    Phone (8 digits)
+                    {tx(lang, 'Утас (8 оронтой)', 'Phone (8 digits)')}
                   </label>
                   <input
                     id="trk-phone"
@@ -262,7 +299,9 @@ export function OrderTrackerModal() {
                     disabled={lookupLoading}
                     className="w-full py-2.5 px-4 y2k-chrome-btn text-xs font-bold disabled:opacity-40 cursor-pointer"
                   >
-                    {lookupLoading ? 'Checking...' : 'Check Status'}
+                    {lookupLoading
+                      ? tx(lang, 'Шалгаж байна...', 'Checking...')
+                      : tx(lang, 'Төлөв шалгах', 'Check Status')}
                   </button>
                 </div>
               </form>
@@ -277,13 +316,17 @@ export function OrderTrackerModal() {
                 <div className="bg-[#06060A] border border-white/15 p-5 flex flex-col gap-4">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <div>
-                      <p className="text-[11px] font-mono text-[#9D9FAA]">Order Reference</p>
+                      <p className="text-[11px] font-mono text-[#9D9FAA]">
+                        {tx(lang, 'Захиалгын код', 'Order Code')}
+                      </p>
                       <p className="font-mono text-lg font-semibold text-[#FFFFFF]">
                         {lookupResult.orderNumber}
                       </p>
                     </div>
                     <div className="text-right">
-                      <p className="text-[11px] font-mono text-[#9D9FAA]">Total</p>
+                      <p className="text-[11px] font-mono text-[#9D9FAA]">
+                        {tx(lang, 'Нийт дүн', 'Total')}
+                      </p>
                       <p className="font-mono text-base font-semibold text-[#FFFFFF] tabular-nums">
                         {formatMnt(lookupResult.total)}
                       </p>
@@ -293,11 +336,12 @@ export function OrderTrackerModal() {
                   <StatusProgression
                     status={lookupResult.status}
                     siteContent={storeConfig.siteContent}
+                    lang={lang}
                   />
 
                   <div className="pt-3 border-t border-[#1E1E29] flex flex-col gap-1.5">
                     <p className="text-xs font-semibold text-[#F2F3F7]">
-                      Items ({lookupResult.itemsCount})
+                      {tx(lang, 'Бараа', 'Items')} ({lookupResult.itemsCount})
                     </p>
                     <ul className="text-xs text-[#C8C9D4] flex flex-col gap-1">
                       {lookupResult.itemsSummary.map((line, i) => (
@@ -305,7 +349,8 @@ export function OrderTrackerModal() {
                       ))}
                     </ul>
                     <p className="mt-2 text-[11px] font-mono text-[#6B6C7A]">
-                      Last Updated: {new Date(lookupResult.updatedAtMs).toLocaleString()}
+                      {tx(lang, 'Сүүлд шинэчлэгдсэн', 'Last updated')}:{' '}
+                      {formatLocalizedDateTime(lookupResult.updatedAtMs, lang)}
                     </p>
                   </div>
                 </div>
@@ -327,13 +372,17 @@ export function OrderTrackerModal() {
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#282936] bg-[#12121A] text-xs font-medium text-[#F2F3F7] hover:border-[#F2F3F7] cursor-pointer self-start sm:self-auto"
                     >
                       <LogOut className="w-3.5 h-3.5" />
-                      <span>Sign Out</span>
+                      <span>{tx(lang, 'Гарах', 'Sign Out')}</span>
                     </button>
                   </>
                 ) : (
                   <>
                     <p className="text-xs text-[#9899A6]">
-                      Sign in with Google to sync all verified orders linked to your account.
+                      {tx(
+                        lang,
+                        'Бүртгэлтэй бүх захиалгаа синк хийж харах бол Google хаягаар нэвтэрнэ үү.',
+                        'Sign in with Google to view all orders synced to your account.',
+                      )}
                     </p>
                     <button
                       type="button"
@@ -341,7 +390,7 @@ export function OrderTrackerModal() {
                       className="inline-flex items-center gap-1.5 px-4 py-2 y2k-chrome-btn text-xs font-bold cursor-pointer shrink-0 self-start sm:self-auto"
                     >
                       <LogIn className="w-3.5 h-3.5" />
-                      <span>Sign in with Google</span>
+                      <span>{tx(lang, 'Google-ээр нэвтрэх', 'Sign in with Google')}</span>
                     </button>
                   </>
                 )}
@@ -368,8 +417,12 @@ export function OrderTrackerModal() {
                     type="text"
                     value={phoneFilter}
                     onChange={(e) => setPhoneFilter(e.target.value)}
-                    placeholder="Filter by phone (e.g. +976 9911-2233)"
-                    aria-label="Filter order history by phone"
+                    placeholder={tx(
+                      lang,
+                      'Утасны дугаараар шүүх (Жишээ: 99112233)',
+                      'Filter by phone number (e.g. 99112233)',
+                    )}
+                    aria-label={tx(lang, 'Утасны дугаараар шүүх', 'Filter orders by phone')}
                     className="w-full pl-9 pr-3 py-2 bg-[#040407] border border-white/15 font-mono text-xs text-[#FFFFFF] placeholder:text-[#686A78] focus:outline-none focus:border-[#FFFFFF]"
                   />
                 </div>
@@ -377,8 +430,11 @@ export function OrderTrackerModal() {
 
               {filteredHistory.length === 0 ? (
                 <div className="py-10 text-center bg-[#06060A] border border-white/12 text-xs text-[#9D9FAA]">
-                  No orders found in this session or account. Use Guest Lookup above to check any
-                  order by Order Number + Phone.
+                  {tx(
+                    lang,
+                    'Энэ сесс болон бүртгэлд захиалга олдсонгүй. Дээрх "Дугаараар хайх" хэсгээс захиалгын дугаар + утасны дугаараар шалгана уу.',
+                    'No orders found for this session or account. Use "Order Lookup" above with your order number + phone.',
+                  )}
                 </div>
               ) : (
                 <div className="flex flex-col gap-4">
@@ -399,7 +455,7 @@ export function OrderTrackerModal() {
                               {order.orderNumber}
                             </p>
                             <p className="text-[11px] text-[#9D9FAA] font-mono">
-                              {new Date(order.createdAtMs).toLocaleString()} · {order.customerPhone}
+                              {formatLocalizedDateTime(order.createdAtMs, lang)} · {order.customerPhone}
                             </p>
                           </div>
                           <span className="font-mono text-sm font-semibold text-[#FFFFFF] tabular-nums">
@@ -410,12 +466,13 @@ export function OrderTrackerModal() {
                         <StatusProgression
                           status={order.status}
                           siteContent={storeConfig.siteContent}
+                          lang={lang}
                         />
 
                         <div className="text-xs text-[#C8CAD6] flex flex-col gap-1">
                           {order.items.map((item, idx) => (
                             <p key={idx}>
-                              {item.quantity}x {item.name} ({item.size}) —{' '}
+                              {item.quantity}x {localizeSeedText(item.name, lang)} ({item.size}) —{' '}
                               <span className="font-mono text-[#FFFFFF]">{formatMnt(item.unitPrice)}</span>
                             </p>
                           ))}
@@ -423,7 +480,7 @@ export function OrderTrackerModal() {
 
                         <div className="pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs text-[#9D9FAA]">
                           <span>
-                            Transfer: {order.senderBankName} / {order.senderAccountName} (
+                            {tx(lang, 'Шилжүүлэг', 'Transfer')}: {order.senderBankName} / {order.senderAccountName} (
                             {order.bankTransferRef})
                           </span>
                           {canOwnerEdit && !isEditing && (
@@ -433,7 +490,7 @@ export function OrderTrackerModal() {
                               className="inline-flex items-center gap-1 text-[#FFFFFF] font-medium hover:underline cursor-pointer"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
-                              <span>Edit Transfer Info</span>
+                              <span>{tx(lang, 'Шилжүүлэг засах', 'Edit Transfer Info')}</span>
                             </button>
                           )}
                         </div>
@@ -455,21 +512,21 @@ export function OrderTrackerModal() {
                               type="text"
                               value={editAccount}
                               onChange={(e) => setEditAccount(e.target.value)}
-                              placeholder="Sender account name"
+                              placeholder={tx(lang, 'Шилжүүлэгчийн дансны нэр', 'Sender Account Name')}
                               className="px-2.5 py-2 bg-[#040407] border border-white/15 text-xs text-[#FFFFFF]"
                             />
                             <input
                               type="text"
                               value={editRef}
                               onChange={(e) => setEditRef(e.target.value)}
-                              placeholder="Transfer memo / ref"
+                              placeholder={tx(lang, 'Гүйлгээний утга / код', 'Transfer Reference')}
                               className="px-2.5 py-2 bg-[#040407] border border-white/15 font-mono text-xs text-[#FFFFFF]"
                             />
                             <input
                               type="text"
                               value={editNote}
                               onChange={(e) => setEditNote(e.target.value)}
-                              placeholder="Optional note"
+                              placeholder={tx(lang, 'Нэмэлт тэмдэглэл', 'Transfer Note')}
                               className="px-2.5 py-2 bg-[#040407] border border-white/15 text-xs text-[#FFFFFF]"
                             />
                             <div className="sm:col-span-2 flex items-center gap-2">
@@ -479,14 +536,16 @@ export function OrderTrackerModal() {
                                 onClick={() => void handleSaveTransfer(order.id)}
                                 className="px-3.5 py-1.5 y2k-chrome-btn text-xs font-bold cursor-pointer"
                               >
-                                {editSaving ? 'Saving...' : 'Save Changes'}
+                                {editSaving
+                                  ? tx(lang, 'Хадгалж байна...', 'Saving...')
+                                  : tx(lang, 'Өөрчлөлт хадгалах', 'Save Changes')}
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setEditingOrderId(null)}
                                 className="px-3.5 py-1.5 border border-white/20 text-xs text-[#F5F6FA] cursor-pointer"
                               >
-                                Cancel
+                                {tx(lang, 'Болих', 'Cancel')}
                               </button>
                             </div>
                           </div>
