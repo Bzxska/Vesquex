@@ -135,6 +135,8 @@ export function GarmentVisual({
       <img
         src={imageUrl}
         alt={name}
+        loading="lazy"
+        decoding="async"
         referrerPolicy="no-referrer"
         onError={() => setImgFailed(true)}
         className={`${className} object-cover`}
