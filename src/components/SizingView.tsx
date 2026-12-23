@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Minus, Plus, ShoppingBag } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { formatMnt } from '../utils/commerce';
+import { formatMnt, isProductLive } from '../utils/commerce';
 import { tx } from '../utils/i18n';
 import { calculateRecommendedSize } from '../utils/sizing';
 import { GarmentVisual } from './GarmentVisual';
@@ -10,8 +10,11 @@ import { SpaceBackdrop } from './SpaceBackdrop';
 type ChartTab = 'tops' | 'tees' | 'bottoms' | 'accessories';
 
 export function SizingView() {
-  const { lang, products, storeConfig, sizingTargetProductId, addToCart } = useStore();
-  const activeProducts = useMemo(() => products.filter((p) => p.active), [products]);
+  const { lang, nowMs, products, storeConfig, sizingTargetProductId, addToCart } = useStore();
+  const activeProducts = useMemo(
+    () => products.filter((p) => isProductLive(p, nowMs)),
+    [products, nowMs],
+  );
 
   const [selectedProductId, setSelectedProductId] = useState<string>(
     () => sizingTargetProductId || activeProducts[0]?.id || '',

@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import type { Product } from '../types/vesquex';
-import { formatMnt, getSizeStock } from '../utils/commerce';
+import { formatMnt, getSizeStock, isProductLive } from '../utils/commerce';
 import { tx } from '../utils/i18n';
 import { GarmentVisual, MotifGlyph } from './GarmentVisual';
 import { SpaceBackdrop } from './SpaceBackdrop';
@@ -148,6 +148,7 @@ function formatEditorialIndex(idx: number): string {
 export function CollectionView() {
   const {
     lang,
+    nowMs,
     products,
     storeConfig,
     setSelectedProduct,
@@ -163,7 +164,10 @@ export function CollectionView() {
   const [showScrollTop, setShowScrollTop] = useState(false);
   const rackRef = useRef<HTMLDivElement | null>(null);
 
-  const activeProducts = useMemo(() => products.filter((p) => p.active), [products]);
+  const activeProducts = useMemo(
+    () => products.filter((p) => isProductLive(p, nowMs)),
+    [products, nowMs],
+  );
 
   const categoryLabelMap = useMemo(() => {
     const map = new Map<string, string>();

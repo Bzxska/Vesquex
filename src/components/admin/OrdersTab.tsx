@@ -1,7 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { Download, Printer, Search, Trash2, X } from 'lucide-react';
+import { Clock, Download, Printer, Search, Trash2, X } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
-import { deleteOrderAdmin, updateOrderStatusAdmin } from '../../lib/firestoreService';
+import {
+  deleteOrderAdmin,
+  releaseExpiredReservationsAdmin,
+  updateOrderStatusAdmin,
+} from '../../lib/firestoreService';
 import type { Order, OrderStatus } from '../../types/vesquex';
 import { exportOrdersToCsv, formatMnt, normalizePhone } from '../../utils/commerce';
 import {
@@ -12,7 +16,7 @@ import {
 } from '../../utils/i18n';
 
 export function OrdersTab() {
-  const { lang, adminOrders, user } = useStore();
+  const { lang, nowMs, adminOrders, user } = useStore();
   const [statusFilter, setStatusFilter] = useState<'all' | OrderStatus>('all');
   const [search, setSearch] = useState('');
   const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
@@ -21,6 +25,17 @@ export function OrdersTab() {
   const [saving, setSaving] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  const expiredPendingCount = useMemo(
+    () =>
+      adminOrders.filter(
+        (o) =>
+          o.status === 'pending_verification' &&
+          typeof o.expiresAtMs === 'number' &&
+          o.expiresAtMs <= nowMs,
+      ).length,
+    [adminOrders, nowMs],
+  );
 
   const statusOptions: { id: 'all' | OrderStatus; label: string }[] = [
     { id: 'all', label: tx(lang, 'Бүгд', 'All') },
@@ -122,15 +137,53 @@ export function OrdersTab() {
   const handleDeleteOrder = async (orderId: string) => {
     setSaving(true);
     try {
-      await deleteOrderAdmin(orderId);
+      const res = await deleteOrderAdmin(orderId, lang);
       setActiveOrderId(null);
       setConfirmDeleteId(null);
-      setFeedback(tx(lang, 'Захиалга устгагдлаа.', 'Order deleted.'));
+      setFeedback(
+        res.stockRestored
+          ? tx(
+              lang,
+              'Захиалга устгагдаж, нөөцлөгдсөн үлдэгдэл сэргээгдлээ.',
+              'Order deleted and reserved stock restored.',
+            )
+          : tx(lang, 'Захиалга устгагдлаа.', 'Order deleted.'),
+      );
     } catch (err: unknown) {
       setFeedback(
         err instanceof Error
           ? err.message
           : tx(lang, 'Захиалга устгаж чадсангүй.', 'Could not delete order.'),
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleReleaseExpired = async () => {
+    if (!user?.email) return;
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const res = await releaseExpiredReservationsAdmin(user.email, lang);
+      setFeedback(
+        res.cancelledCount > 0
+          ? tx(
+              lang,
+              `Хугацаа дууссан ${res.cancelledCount} захиалгыг цуцалж үлдэгдлийг сэргээлээ.`,
+              `Cancelled ${res.cancelledCount} expired order(s) and restored inventory.`,
+            )
+          : tx(
+              lang,
+              'Хугацаа дууссан төлөгдөөгүй захиалга одоогоор алга байна.',
+              'No expired unpaid reservations found.',
+            ),
+      );
+    } catch (err: unknown) {
+      setFeedback(
+        err instanceof Error
+          ? err.message
+          : tx(lang, 'Хугацаа дууссан захиалга цэвэрлэхэд алдаа гарлаа.', 'Failed to release expired reservations.'),
       );
     } finally {
       setSaving(false);
@@ -158,22 +211,41 @@ export function OrdersTab() {
           <p className="text-xs text-[#9899A6]">
             {tx(
               lang,
-              'Банкны шилжүүлгийг шалгаж баталгаажуулахад хэмжээ тус бүрийн үлдэгдэл автоматаар хасагдах буюу сэргээгдэнэ.',
-              'Verifying or cancelling bank transfers automatically deducts or restores per-size inventory.',
+              'Захиалга үүсэх үед хэмжээ тус бүрийн үлдэгдэл түр нөөцлөгдөнө. Цуцлах эсвэл устгахад автоматаар сэргээгдэнэ.',
+              'Orders reserve per-size stock on placement; cancelling or deleting automatically restores inventory.',
             )}
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleExportCsv}
-          className="y2k-chamfer y2k-chrome-btn inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold transition-all cursor-pointer self-start sm:self-auto"
-        >
-          <Download className="w-3.5 h-3.5" />
-          <span>
-            {tx(lang, 'CSV татах', 'Export CSV')} ({filteredOrders.length})
-          </span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => void handleReleaseExpired()}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 border text-xs font-medium transition-colors cursor-pointer ${
+              expiredPendingCount > 0
+                ? 'border-[#FF4D5A] bg-[#1D0E12] text-[#FF8A95] hover:bg-[#2A1319]'
+                : 'border-white/20 bg-white/[0.04] text-[#FFFFFF] hover:border-[#FFFFFF]'
+            }`}
+          >
+            <Clock className="w-3.5 h-3.5" />
+            <span>
+              {tx(lang, 'Хугацаа дууссаныг цуцлах', 'Release Expired Stock')}
+              {expiredPendingCount > 0 ? ` (${expiredPendingCount})` : ''}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className="y2k-chamfer y2k-chrome-btn inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold transition-all cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>
+              {tx(lang, 'CSV татах', 'Export CSV')} ({filteredOrders.length})
+            </span>
+          </button>
+        </div>
       </div>
 
       {/* Filter & Search Bar */}
@@ -271,7 +343,18 @@ export function OrdersTab() {
                     </span>
                     {order.stockDeducted && (
                       <div className="text-[10px] text-[#7D7F8E]">
-                        {tx(lang, 'үлдэгдэл хассан', 'stock deducted')}
+                        {tx(lang, 'үлдэгдэл нөөцөлсөн', 'stock reserved')}
+                      </div>
+                    )}
+                    {order.status === 'pending_verification' && order.expiresAtMs && (
+                      <div
+                        className={`text-[10px] ${
+                          order.expiresAtMs <= nowMs ? 'text-[#FF6B78] font-semibold' : 'text-[#9D9FAA]'
+                        }`}
+                      >
+                        {order.expiresAtMs <= nowMs
+                          ? tx(lang, 'Хугацаа дууссан', 'Expired')
+                          : `${tx(lang, 'Хүчинтэй:', 'Until')} ${formatLocalizedDateTime(order.expiresAtMs, lang)}`}
                       </div>
                     )}
                   </td>
@@ -427,6 +510,21 @@ export function OrdersTab() {
                   {tx(lang, 'Тэмдэглэл:', 'Note:')} {activeOrder.transferNote}
                 </p>
               )}
+              {activeOrder.status === 'pending_verification' && activeOrder.expiresAtMs && (
+                <p
+                  className={
+                    activeOrder.expiresAtMs <= nowMs
+                      ? 'font-mono text-[#FF6B78] font-semibold'
+                      : 'font-mono text-[#FBBF24]'
+                  }
+                >
+                  {tx(lang, 'Нөөцлөлтийн хугацаа:', 'Reservation Deadline:')}{' '}
+                  {formatLocalizedDateTime(activeOrder.expiresAtMs, lang)}
+                  {activeOrder.expiresAtMs <= nowMs
+                    ? ` (${tx(lang, 'Дууссан', 'Expired')})`
+                    : ''}
+                </p>
+              )}
               {activeOrder.verifiedBy && (
                 <p className="text-[#7D7F8E]">
                   {tx(lang, 'Сүүлд шалгасан:', 'Last checked by:')} {activeOrder.verifiedBy}
@@ -470,16 +568,16 @@ export function OrdersTab() {
                 className="px-3 py-2 bg-[#040407] border border-white/15 text-xs text-[#FFFFFF] focus:outline-none focus:border-[#FFFFFF]"
               >
                 <option value="pending_verification">
-                  {tx(lang, 'Шалгаж байна', 'Pending Verification')}
+                  {tx(lang, 'Шалгаж байна (үлдэгдэл нөөцөлнө)', 'Pending Verification (reserves stock)')}
                 </option>
                 <option value="verified">
-                  {tx(lang, 'Баталгаажсан (үлдэгдлээс хасна)', 'Verified (deducts stock)')}
+                  {tx(lang, 'Баталгаажсан (нөөцлөлт баталгаажна)', 'Verified (confirms deduction)')}
                 </option>
                 <option value="shipped">
-                  {tx(lang, 'Илгээгдсэн (үлдэгдлээс хасна)', 'Shipped (deducts stock)')}
+                  {tx(lang, 'Илгээгдсэн', 'Shipped')}
                 </option>
                 <option value="cancelled">
-                  {tx(lang, 'Цуцлагдсан (хассан бол үлдэгдэл сэргээнэ)', 'Cancelled (restores stock if deducted)')}
+                  {tx(lang, 'Цуцлагдсан (үлдэгдэл сэргээнэ)', 'Cancelled (restores stock)')}
                 </option>
               </select>
               <textarea
@@ -531,7 +629,11 @@ export function OrdersTab() {
                     className="inline-flex items-center gap-1 text-xs text-[#FF4D5E] hover:underline cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
-                    <span>{tx(lang, 'Захиалга устгах', 'Delete Order')}</span>
+                    <span>
+                      {activeOrder.stockDeducted
+                        ? tx(lang, 'Устгах (үлдэгдэл сэргээнэ)', 'Delete Order (restores stock)')
+                        : tx(lang, 'Захиалга устгах', 'Delete Order')}
+                    </span>
                   </button>
                 )}
               </div>

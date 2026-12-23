@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import type { AppLanguage } from '../types/vesquex';
@@ -52,7 +52,7 @@ function formatDropDateUlat(targetIso: string, lang: AppLanguage): string {
 type RingUnit = 'days' | 'hours' | 'minutes' | 'seconds';
 
 export function OrbitalDropCountdown() {
-  const { storeConfig, navigate, lang } = useStore();
+  const { storeConfig, navigate, lang, refreshNow } = useStore();
   const content = storeConfig.siteContent;
   const enabled = content.dropBannerEnabled === 'true';
   const targetIso = (content.dropBannerTargetIso || '').trim();
@@ -60,15 +60,23 @@ export function OrbitalDropCountdown() {
 
   const [remaining, setRemaining] = useState<RemainingTime>(() => computeRemaining(targetIso));
   const [activeRing, setActiveRing] = useState<RingUnit | null>(null);
+  const wasExpiredRef = useRef<boolean>(computeRemaining(targetIso).expired);
 
   useEffect(() => {
     if (!enabled || !hasValidTarget) return;
-    setRemaining(computeRemaining(targetIso));
+    const initial = computeRemaining(targetIso);
+    wasExpiredRef.current = initial.expired;
+    setRemaining(initial);
     const timer = window.setInterval(() => {
-      setRemaining(computeRemaining(targetIso));
+      const next = computeRemaining(targetIso);
+      setRemaining(next);
+      if (!wasExpiredRef.current && next.expired) {
+        wasExpiredRef.current = true;
+        refreshNow();
+      }
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [enabled, hasValidTarget, targetIso]);
+  }, [enabled, hasValidTarget, targetIso, refreshNow]);
 
   if (!enabled || !hasValidTarget) return null;
 

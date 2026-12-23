@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Edit3, LogIn, LogOut, Search, X } from 'lucide-react';
+import { Check, Clock, Edit3, LogIn, LogOut, Search, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { MONGOLIAN_BANKS } from '../data/mongoliaLocations';
 import {
@@ -97,6 +97,7 @@ function StatusProgression({
 export function OrderTrackerModal() {
   const {
     lang,
+    nowMs,
     isTrackerOpen,
     setTrackerOpen,
     storeConfig,
@@ -339,6 +340,31 @@ export function OrderTrackerModal() {
                     lang={lang}
                   />
 
+                  {lookupResult.status === 'pending_verification' && lookupResult.expiresAtMs && (
+                    <div
+                      className={`p-3 border text-xs flex items-center gap-2 ${
+                        lookupResult.expiresAtMs <= nowMs
+                          ? 'bg-[#1C0F12] border-[#FF4D5E]/40 text-[#FF8590]'
+                          : 'bg-[#090A0F] border-white/12 text-[#C8CAD6]'
+                      }`}
+                    >
+                      <Clock className="w-4 h-4 shrink-0" />
+                      <span>
+                        {lookupResult.expiresAtMs <= nowMs
+                          ? tx(
+                              lang,
+                              'Бараа хадгалах хугацаа дууссан байна.',
+                              'Payment reservation window has expired.',
+                            )
+                          : tx(
+                              lang,
+                              `Бараа хадгалах хугацаа: ${formatLocalizedDateTime(lookupResult.expiresAtMs, lang)} хүртэл`,
+                              `Stock reserved until ${formatLocalizedDateTime(lookupResult.expiresAtMs, lang)}`,
+                            )}
+                      </span>
+                    </div>
+                  )}
+
                   <div className="pt-3 border-t border-[#1E1E29] flex flex-col gap-1.5">
                     <p className="text-xs font-semibold text-[#F2F3F7]">
                       {tx(lang, 'Бараа', 'Items')} ({lookupResult.itemsCount})
@@ -468,6 +494,31 @@ export function OrderTrackerModal() {
                           siteContent={storeConfig.siteContent}
                           lang={lang}
                         />
+
+                        {order.status === 'pending_verification' && order.expiresAtMs && (
+                          <div
+                            className={`px-3 py-2 border text-[11px] flex items-center gap-2 ${
+                              order.expiresAtMs <= nowMs
+                                ? 'bg-[#1C0F12] border-[#FF4D5E]/40 text-[#FF8590]'
+                                : 'bg-[#090A0F] border-white/10 text-[#C8CAD6]'
+                            }`}
+                          >
+                            <Clock className="w-3.5 h-3.5 shrink-0" />
+                            <span>
+                              {order.expiresAtMs <= nowMs
+                                ? tx(
+                                    lang,
+                                    'Бараа хадгалах хугацаа дууссан.',
+                                    'Reservation deadline expired.',
+                                  )
+                                : tx(
+                                    lang,
+                                    `Хадгалах хугацаа: ${formatLocalizedDateTime(order.expiresAtMs, lang)}`,
+                                    `Reserved until ${formatLocalizedDateTime(order.expiresAtMs, lang)}`,
+                                  )}
+                            </span>
+                          </div>
+                        )}
 
                         <div className="text-xs text-[#C8CAD6] flex flex-col gap-1">
                           {order.items.map((item, idx) => (

@@ -20,7 +20,7 @@ import type {
   Product,
   StoreConfig,
 } from '../types/vesquex';
-import { getSizeStock } from '../utils/commerce';
+import { getSizeStock, isProductLive, reconcileCartWithProducts } from '../utils/commerce';
 import { localizeProduct, localizeStoreConfig } from '../utils/i18n';
 
 const CART_STORAGE_KEY = 'vesquex_cart_v1';
@@ -32,6 +32,8 @@ interface StoreContextValue {
   setLang: (lang: AppLanguage) => void;
   route: AppRoute;
   navigate: (to: AppRoute) => void;
+  nowMs: number;
+  refreshNow: () => void;
   user: User | null;
   authReady: boolean;
   isAdmin: boolean;
@@ -50,6 +52,9 @@ interface StoreContextValue {
   cart: CartItem[];
   cartCount: number;
   cartSubtotal: number;
+  cartNotices: string[];
+  blockedCartKeys: string[];
+  clearCartNotices: () => void;
   addToCart: (product: Product, size: string, quantity: number) => { ok: boolean; message?: string };
   updateCartQuantity: (productId: string, size: string, nextQty: number) => void;
   removeFromCart: (productId: string, size: string) => void;
@@ -129,12 +134,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [adminRecords, setAdminRecords] = useState<AdminRecord[]>([]);
 
   const [cart, setCart] = useState<CartItem[]>(loadSavedCart);
+  const [adjustmentNotices, setAdjustmentNotices] = useState<string[]>([]);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [productsLoaded, setProductsLoaded] = useState<boolean>(() => !isFirebaseConfigured);
   const [isCartOpen, setCartOpen] = useState(false);
   const [isCheckoutOpen, setCheckoutOpen] = useState(false);
   const [isTrackerOpen, setTrackerOpen] = useState(false);
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
   const [sizingTargetProductId, setSizingTargetProductId] = useState<string | null>(null);
   const [collectionCategory, setCollectionCategory] = useState<string>('ALL');
+
+  const refreshNow = useCallback(() => {
+    setNowMs(Date.now());
+  }, []);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 30_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const setLang = useCallback((nextLang: AppLanguage) => {
     setLangState(nextLang);
@@ -233,6 +252,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!isFirebaseConfigured) {
       setRawProducts(SEED_PRODUCTS);
       setUsingSeedFallback(true);
+      setProductsLoaded(true);
       return;
     }
     const unsub = onSnapshot(
@@ -241,6 +261,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (snap.empty) {
           setRawProducts(SEED_PRODUCTS);
           setUsingSeedFallback(true);
+          setProductsLoaded(true);
           return;
         }
         const list = snap.docs
@@ -248,6 +269,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           .sort((a, b) => (a.displayOrder ?? 999) - (b.displayOrder ?? 999) || a.name.localeCompare(b.name));
         setRawProducts(list);
         setUsingSeedFallback(false);
+        setProductsLoaded(true);
       },
       (err) => {
         console.error(
@@ -256,6 +278,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         );
         setRawProducts(SEED_PRODUCTS);
         setUsingSeedFallback(true);
+        setProductsLoaded(true);
       },
     );
     return () => unsub();
@@ -415,8 +438,50 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     await signOut(auth);
   }, []);
 
+  // Reconcile cart against live products once initial snapshot is loaded
+  const cartReconciliation = useMemo(() => {
+    if (!productsLoaded) {
+      return { items: cart, changed: false, notices: [] as string[], blockedItemKeys: [] as string[] };
+    }
+    return reconcileCartWithProducts(cart, products, nowMs, lang);
+  }, [cart, products, productsLoaded, nowMs, lang]);
+
+  useEffect(() => {
+    if (!productsLoaded || !cartReconciliation.changed) return;
+    setCart(cartReconciliation.items);
+    if (cartReconciliation.notices.length > 0) {
+      setAdjustmentNotices((prev) =>
+        Array.from(new Set([...prev, ...cartReconciliation.notices])).slice(-8),
+      );
+    }
+  }, [productsLoaded, cartReconciliation]);
+
+  const blockedCartKeys = cartReconciliation.blockedItemKeys;
+
+  const cartNotices = useMemo(() => {
+    const blockedSet = new Set(cartReconciliation.notices);
+    const merged = [...adjustmentNotices];
+    for (const n of blockedSet) {
+      if (!merged.includes(n)) merged.push(n);
+    }
+    return merged;
+  }, [adjustmentNotices, cartReconciliation.notices]);
+
+  const clearCartNotices = useCallback(() => {
+    setAdjustmentNotices([]);
+  }, []);
+
   const addToCart = useCallback(
     (product: Product, size: string, quantity: number): { ok: boolean; message?: string } => {
+      if (!isProductLive(product, nowMs)) {
+        return {
+          ok: false,
+          message:
+            lang === 'en'
+              ? 'This item is not yet released or is unavailable.'
+              : 'Энэ загварын нээлт хараахан эхлээгүй эсвэл идэвхгүй байна.',
+        };
+      }
       const maxStock = getSizeStock(product, size);
       if (maxStock <= 0) {
         return {
@@ -469,7 +534,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setCartOpen(true);
       return { ok: true, message: cappedMessage };
     },
-    [lang],
+    [lang, nowMs],
   );
 
   const updateCartQuantity = useCallback(
@@ -500,6 +565,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const clearCart = useCallback(() => {
     setCart([]);
+    setAdjustmentNotices([]);
   }, []);
 
   const openSizingForProduct = useCallback(
@@ -531,6 +597,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setLang,
     route,
     navigate,
+    nowMs,
+    refreshNow,
     user,
     authReady,
     isAdmin,
@@ -549,6 +617,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     cart,
     cartCount,
     cartSubtotal,
+    cartNotices,
+    blockedCartKeys,
+    clearCartNotices,
     addToCart,
     updateCartQuantity,
     removeFromCart,

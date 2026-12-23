@@ -2,18 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildOrderLookupId,
+  buildPromoCustomerKey,
   calculateCheckoutTotals,
   computeAdminAnalytics,
   deriveProductStock,
   exportOrdersToCsv,
   formatShippingAddress,
   generateOrderNumber,
+  isProductLive,
   isValidMongolianPhone,
   normalizePhone,
+  reconcileCartWithProducts,
   validateAndApplyPromo,
 } from './commerce';
 import { DEFAULT_STORE_CONFIG, SEED_PRODUCTS } from '../data/seedData';
-import type { Order } from '../types/vesquex';
+import type { CartItem, Order, PromoCode } from '../types/vesquex';
 
 test('normalizePhone strips +976 prefix and non-digits', () => {
   assert.equal(normalizePhone('+976 9911-2233'), '99112233');
@@ -32,14 +35,33 @@ test('buildOrderLookupId produces deterministic trk_ SHA-256 hash and normalizes
   await assert.rejects(() => buildOrderLookupId('ZYV-261214-AB12', '12345'));
 });
 
-test('generateOrderNumber follows ZYV-YYMMDD-XXXX UTC format', () => {
-  const fixedDate = new Date('2026-12-14T08:00:00Z');
-  const num = generateOrderNumber(fixedDate);
-  assert.match(num, /^ZYV-261214-[A-Z0-9]{4}$/);
+test('buildPromoCustomerKey hashes normalized Mongolian phone cleanly', async () => {
+  const k1 = await buildPromoCustomerKey('+976 9911-2233', 'user@example.mn');
+  const k2 = await buildPromoCustomerKey('99112233', 'OTHER@example.mn');
+  assert.equal(k1, k2);
+  assert.match(k1!, /^cust_[a-f0-9]{32}$/);
+  assert.equal(await buildPromoCustomerKey('123', ''), null);
 });
 
-test('promo validation and shipping threshold calculation apply discount before shipping', () => {
-  const valid = validateAndApplyPromo('zyv10', 520000, DEFAULT_STORE_CONFIG.promoCodes);
+test('generateOrderNumber follows ZYV-YYMMDD-XXXXXX UTC format', () => {
+  const fixedDate = new Date('2026-12-14T08:00:00Z');
+  const num = generateOrderNumber(fixedDate);
+  assert.match(num, /^ZYV-261214-[A-Z0-9]{6}$/);
+});
+
+test('isProductLive respects active flag and publishAtMs schedule', () => {
+  const now = 1_800_000_000_000;
+  assert.equal(isProductLive({ active: false }, now), false);
+  assert.equal(isProductLive({ active: true }, now), true);
+  assert.equal(isProductLive({ active: true, publishAtMs: now + 60_000 }, now), false);
+  assert.equal(isProductLive({ active: true, publishAtMs: now - 1 }, now), true);
+});
+
+test('promo validation enforces dates, maxUses, perCustomerLimit, and shipping threshold', () => {
+  const now = 1_800_000_000_000;
+  const valid = validateAndApplyPromo('zyv10', 520000, DEFAULT_STORE_CONFIG.promoCodes, 'en', {
+    nowMs: now,
+  });
   assert.equal(valid.valid, true);
   assert.equal(valid.discountAmount, 52000);
 
@@ -50,8 +72,90 @@ test('promo validation and shipping threshold calculation apply discount before 
   assert.equal(totals.total, 478000);
 
   // Below minSubtotal 100,000 => rejected
-  const tooLow = validateAndApplyPromo('ZYV10', 80000, DEFAULT_STORE_CONFIG.promoCodes);
+  const tooLow = validateAndApplyPromo('ZYV10', 80000, DEFAULT_STORE_CONFIG.promoCodes, 'en', {
+    nowMs: now,
+  });
   assert.equal(tooLow.valid, false);
+
+  const scheduledPromos: PromoCode[] = [
+    {
+      code: 'DROP20',
+      type: 'percent',
+      value: 20,
+      active: true,
+      startsAtMs: now + 10_000,
+      expiresAtMs: now + 100_000,
+      maxUses: 5,
+      perCustomerLimit: 1,
+    },
+  ];
+  assert.equal(
+    validateAndApplyPromo('DROP20', 200000, scheduledPromos, 'en', { nowMs: now }).valid,
+    false,
+  );
+  assert.equal(
+    validateAndApplyPromo('DROP20', 200000, scheduledPromos, 'en', { nowMs: now + 200_000 }).valid,
+    false,
+  );
+  assert.equal(
+    validateAndApplyPromo('DROP20', 200000, scheduledPromos, 'en', {
+      nowMs: now + 20_000,
+      liveUsedCount: 5,
+    }).valid,
+    false,
+  );
+  assert.equal(
+    validateAndApplyPromo('DROP20', 200000, scheduledPromos, 'en', {
+      nowMs: now + 20_000,
+      liveUsedCount: 1,
+      customerUses: 1,
+    }).valid,
+    false,
+  );
+  assert.equal(
+    validateAndApplyPromo('DROP20', 200000, scheduledPromos, 'en', {
+      nowMs: now + 20_000,
+      liveUsedCount: 1,
+      customerUses: 0,
+    }).discountAmount,
+    40000,
+  );
+});
+
+test('reconcileCartWithProducts syncs prices, clamps stock, and flags sold-out items', () => {
+  const baseProduct = SEED_PRODUCTS[0];
+  const staleCart: CartItem[] = [
+    {
+      productId: baseProduct.id,
+      sku: baseProduct.sku,
+      name: 'Old Name',
+      category: baseProduct.category,
+      size: 'M',
+      unitPrice: baseProduct.price - 20000,
+      quantity: 99,
+      imageUrl: baseProduct.imageUrl,
+      garmentType: baseProduct.garmentType,
+      motifType: baseProduct.motifType,
+    },
+    {
+      productId: 'non-existent-id',
+      sku: 'NONE',
+      name: 'Deleted Tee',
+      category: 'Tees',
+      size: 'L',
+      unitPrice: 120000,
+      quantity: 1,
+      imageUrl: baseProduct.imageUrl,
+      garmentType: 'tee',
+      motifType: 'spike',
+    },
+  ];
+  const res = reconcileCartWithProducts(staleCart, SEED_PRODUCTS, Date.now(), 'en');
+  assert.equal(res.changed, true);
+  assert.equal(res.items[0].unitPrice, baseProduct.price);
+  assert.equal(res.items[0].quantity, baseProduct.sizeStock?.M ?? 0);
+  assert.deepEqual(res.blockedItemKeys, ['non-existent-id::L']);
+  assert.ok(res.notices.length >= 2);
 });
 
 test('deriveProductStock sums sizeStock cleanly', () => {

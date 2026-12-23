@@ -23,6 +23,8 @@
         "imageUrl": { "type": "string", "maxLength": 450000 },
         "galleryUrls": { "type": "array", "description": "Max 4 image URLs or data URIs" },
         "customSizeChart": { "type": "object" },
+        "publishAt": { "type": "string", "format": "date-time", "description": "Optional scheduled drop launch timestamp" },
+        "lastReservationOrderId": { "type": "string", "maxLength": 128, "description": "Most recent checkout reservation order ID for atomic stock locking" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -55,7 +57,7 @@
         "shippingAddress": { "type": "string", "minLength": 5, "maxLength": 300 },
         "city": { "type": "string", "minLength": 2, "maxLength": 80 },
         "postalCode": { "type": "string", "minLength": 2, "maxLength": 24 },
-        "items": { "type": "array", "description": "1-15 ordered garment line items" },
+        "items": { "type": "array", "description": "1-10 ordered garment line items" },
         "itemsCount": { "type": "number" },
         "subtotal": { "type": "number" },
         "shippingFee": { "type": "number" },
@@ -69,6 +71,7 @@
         "promoCode": { "type": "string", "minLength": 1, "maxLength": 32 },
         "transferNote": { "type": "string", "maxLength": 300 },
         "stockDeducted": { "type": "boolean" },
+        "expiresAt": { "type": "string", "format": "date-time", "description": "Unpaid stock reservation expiry timestamp" },
         "adminNotes": { "type": "string", "maxLength": 300 },
         "verifiedBy": { "type": "string", "maxLength": 150 },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -102,11 +105,13 @@
       "description": "Zero-PII cross-device order status document keyed by SHA-256 lookup ID.",
       "type": "object",
       "properties": {
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "orderNumber": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^[A-Z0-9-]+$" },
         "status": { "type": "string", "enum": ["pending_verification", "verified", "shipped", "cancelled"] },
         "itemsCount": { "type": "number" },
-        "itemsSummary": { "type": "array", "description": "1-15 item summary strings <= 140 chars" },
+        "itemsSummary": { "type": "array", "description": "1-10 item summary strings <= 140 chars" },
         "total": { "type": "number" },
+        "expiresAt": { "type": "string", "format": "date-time" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -120,6 +125,38 @@
         "updatedAt"
       ]
     },
+    "OrderNumberLock": {
+      "title": "OrderNumberLock",
+      "description": "Uniqueness lock keyed by public orderNumber to eliminate collision races.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "createdAt"]
+    },
+    "PromoUsage": {
+      "title": "PromoUsage",
+      "description": "Global redemption counter document keyed by uppercase promo code.",
+      "type": "object",
+      "properties": {
+        "usedCount": { "type": "number" },
+        "lastOrderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["usedCount", "lastOrderId", "updatedAt"]
+    },
+    "PromoRedemption": {
+      "title": "PromoRedemption",
+      "description": "Zero-PII per-customer promo usage counter keyed by SHA-256 customer hash.",
+      "type": "object",
+      "properties": {
+        "uses": { "type": "number" },
+        "lastOrderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uses", "lastOrderId", "updatedAt"]
+    },
     "StoreConfig": {
       "title": "StoreConfig",
       "description": "Global storefront configuration document at /storeConfig/main.",
@@ -132,6 +169,7 @@
         "currency": { "type": "string", "minLength": 3, "maxLength": 8 },
         "freeShippingThreshold": { "type": "number" },
         "flatShippingFee": { "type": "number" },
+        "reservationWindowHours": { "type": "number" },
         "categories": { "type": "array" },
         "promoCodes": { "type": "array" },
         "sizeCharts": { "type": "object" },
@@ -167,7 +205,7 @@
   "firestore": {
     "/products/{productId}": {
       "schema": { "$ref": "#/entities/Product" },
-      "description": "Public storefront product catalog; admin-only writes."
+      "description": "Public storefront product catalog; admin writes & atomic checkout stock reservation."
     },
     "/orders/{orderId}": {
       "schema": { "$ref": "#/entities/Order" },
@@ -175,7 +213,19 @@
     },
     "/orderStatus/{lookupId}": {
       "schema": { "$ref": "#/entities/OrderStatus" },
-      "description": "Zero-PII cross-device lookup documents (direct get only, no list)."
+      "description": "Zero-PII cross-device lookup documents (direct get only, no list, atomic checkout create)."
+    },
+    "/orderNumbers/{orderNumber}": {
+      "schema": { "$ref": "#/entities/OrderNumberLock" },
+      "description": "Atomic order number uniqueness locks preventing collision."
+    },
+    "/promoUsage/{promoCode}": {
+      "schema": { "$ref": "#/entities/PromoUsage" },
+      "description": "Global promo usage counter synced atomically with order creation."
+    },
+    "/promoUsage/{promoCode}/redemptions/{customerKey}": {
+      "schema": { "$ref": "#/entities/PromoRedemption" },
+      "description": "Zero-PII per-customer promo usage counter keyed by SHA-256 customer identifier."
     },
     "/storeConfig/main": {
       "schema": { "$ref": "#/entities/StoreConfig" },

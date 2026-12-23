@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowRight, LayoutGrid, Ruler, Sparkles } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { formatMnt } from '../utils/commerce';
+import { formatMnt, isProductLive } from '../utils/commerce';
 import { tx } from '../utils/i18n';
 import { ConstellationShowcase } from './ConstellationShowcase';
 import { OrbitalDropCountdown } from './OrbitalDropCountdown';
@@ -11,6 +11,7 @@ import { SpaceBackdrop } from './SpaceBackdrop';
 export function HomeView() {
   const {
     lang,
+    nowMs,
     products,
     storeConfig,
     navigate,
@@ -27,7 +28,10 @@ export function HomeView() {
   const [homeCategory, setHomeCategory] = useState<string>('ALL');
   const [archiveMode, setArchiveMode] = useState<'constellation' | 'grid'>('constellation');
 
-  const activeProducts = useMemo(() => products.filter((p) => p.active), [products]);
+  const activeProducts = useMemo(
+    () => products.filter((p) => isProductLive(p, nowMs)),
+    [products, nowMs],
+  );
 
   const visibleArchive = useMemo(() => {
     const pool =

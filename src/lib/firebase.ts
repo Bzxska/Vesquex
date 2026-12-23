@@ -1,6 +1,7 @@
 import { initializeApp, getApps, getApp, type FirebaseApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, type Auth } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore, type Firestore } from 'firebase/firestore';
+import { getStorage, type FirebaseStorage } from 'firebase/storage';
 import rawConfig from '../../firebase-applet-config.json';
 
 export interface VesquexFirebaseConfig {
@@ -52,6 +53,8 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 // Always bind explicitly to the named Vesquex Firestore database ID (never omit firestoreDatabaseId).
 export const db: Firestore = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+
+export const storage: FirebaseStorage = getStorage(app);
 
 let probeStarted = false;
 export function runFirestoreStartupProbe(onOfflineDetected?: (offline: boolean) => void): void {

@@ -164,3 +164,84 @@ export async function compressProductImageFile(
       : `Зургийг ${maxChars.toLocaleString()} тэмдэгтээс бага хэмжээтэй шахаж чадсангүй.`,
   );
 }
+
+export interface ImageBlobCompressOptions {
+  maxBytes?: number;
+  maxDimension?: number;
+  removeBackground?: boolean;
+  bgTolerance?: number;
+  lang?: AppLanguage;
+}
+
+export interface CompressedImageBlobResult {
+  blob: Blob;
+  contentType: string;
+  extension: string;
+}
+
+function canvasToBlob(canvas: HTMLCanvasElement, mime: string, quality: number): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    canvas.toBlob((b) => resolve(b), mime, quality);
+  });
+}
+
+export async function compressProductImageToBlob(
+  file: File,
+  options: ImageBlobCompressOptions = {},
+): Promise<CompressedImageBlobResult> {
+  const lang = options.lang ?? 'mn';
+  const rawUrl = await readFileAsDataUrl(file, lang);
+  const img = await loadImageElement(rawUrl, lang);
+
+  const maxBytes = options.maxBytes ?? 450 * 1024;
+  let targetDim = options.maxDimension ?? 1400;
+  const mimeCandidates = options.removeBackground
+    ? ['image/webp', 'image/png']
+    : ['image/webp', 'image/jpeg'];
+
+  for (let pass = 0; pass < 5; pass++) {
+    const scale = Math.min(1, targetDim / Math.max(img.width, img.height));
+    const width = Math.max(1, Math.round(img.width * scale));
+    const height = Math.max(1, Math.round(img.height * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error(
+        lang === 'en' ? 'Canvas 2D context unavailable.' : 'Canvas 2D контекст үүсгэж чадсангүй.',
+      );
+    }
+
+    ctx.clearRect(0, 0, width, height);
+    ctx.drawImage(img, 0, 0, width, height);
+
+    if (options.removeBackground) {
+      applyEdgeFloodFillBackgroundRemoval(ctx, width, height, options.bgTolerance ?? 36);
+    }
+
+    for (const mime of mimeCandidates) {
+      for (const quality of [0.88, 0.78, 0.68, 0.56]) {
+        const blob = await canvasToBlob(canvas, mime, quality);
+        if (blob && blob.size <= maxBytes) {
+          const actualMime = blob.type || mime;
+          const ext = actualMime.includes('webp')
+            ? 'webp'
+            : actualMime.includes('png')
+              ? 'png'
+              : 'jpg';
+          return { blob, contentType: actualMime, extension: ext };
+        }
+      }
+    }
+
+    targetDim = Math.round(targetDim * 0.78);
+  }
+
+  throw new Error(
+    lang === 'en'
+      ? 'Unable to optimize image under upload size limit.'
+      : 'Зургийг хадгалах хэмжээнд багтаан оновчилж чадсангүй.',
+  );
+}

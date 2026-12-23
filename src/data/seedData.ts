@@ -18,6 +18,7 @@ export const DEFAULT_STORE_CONFIG: StoreConfig = {
   currency: 'MNT',
   freeShippingThreshold: 500000,
   flatShippingFee: 10000,
+  reservationWindowHours: 24,
   categories: [
     { id: 'Outerwear', label: 'Гадуур хувцас' },
     { id: 'Hoodies', label: 'Хүди' },

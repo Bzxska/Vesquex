@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   BarChart3,
   ClipboardList,
@@ -9,6 +9,7 @@ import {
   Shield,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
+import { releaseExpiredReservationsAdmin } from '../../lib/firestoreService';
 import { tx } from '../../utils/i18n';
 import { SpaceBackdrop } from '../SpaceBackdrop';
 import { AnalyticsTab } from './AnalyticsTab';
@@ -31,6 +32,25 @@ export function AdminPortal() {
     adminOrders,
   } = useStore();
   const [section, setSection] = useState<AdminSection>('analytics');
+  const autoReleasedRef = useRef(false);
+
+  useEffect(() => {
+    if (!authReady || !isAdmin || !user?.email || autoReleasedRef.current || adminOrders.length === 0) {
+      return;
+    }
+    const now = Date.now();
+    const hasExpired = adminOrders.some(
+      (o) =>
+        o.status === 'pending_verification' &&
+        typeof o.expiresAtMs === 'number' &&
+        o.expiresAtMs <= now,
+    );
+    if (!hasExpired) return;
+    autoReleasedRef.current = true;
+    void releaseExpiredReservationsAdmin(user.email, lang).catch(() => {
+      // Non-blocking auto cleanup; manual button remains available in OrdersTab
+    });
+  }, [authReady, isAdmin, user?.email, adminOrders, lang]);
 
   if (!authReady) {
     return (

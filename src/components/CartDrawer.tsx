@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, Minus, Plus, Trash2, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Minus, Plus, Trash2, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { calculateCheckoutTotals, formatMnt, getSizeStock } from '../utils/commerce';
 import { localizeSeedText, tx } from '../utils/i18n';
@@ -13,6 +13,9 @@ export function CartDrawer() {
     setCheckoutOpen,
     cart,
     cartSubtotal,
+    cartNotices,
+    blockedCartKeys,
+    clearCartNotices,
     products,
     storeConfig,
     updateCartQuantity,
@@ -24,6 +27,8 @@ export function CartDrawer() {
 
   const totals = calculateCheckoutTotals(cartSubtotal, 0, storeConfig);
   const totalCount = cart.reduce((s, i) => s + i.quantity, 0);
+  const hasBlockedItems = blockedCartKeys.length > 0;
+  const exceedsLineLimit = cart.length > 10;
 
   return (
     <div
@@ -54,6 +59,34 @@ export function CartDrawer() {
             <X className="w-5 h-5" />
           </button>
         </div>
+
+        {/* Cart sync / price / stock change notices */}
+        {cartNotices.length > 0 && (
+          <div className="px-6 py-3 bg-[#1C0F12] border-b border-[#FF4D5E]/40 text-xs text-[#FF8590] flex flex-col gap-1.5">
+            <div className="flex items-center justify-between gap-2 font-semibold text-[#FFB3BA]">
+              <span className="inline-flex items-center gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {tx(lang, 'Сагсны мэдээлэл шинэчлэгдлээ', 'Your bag was updated')}
+                </span>
+              </span>
+              {!hasBlockedItems && (
+                <button
+                  type="button"
+                  onClick={clearCartNotices}
+                  className="text-[11px] underline text-[#FFB3BA] hover:text-white cursor-pointer"
+                >
+                  {tx(lang, 'Хаах', 'Dismiss')}
+                </button>
+              )}
+            </div>
+            <ul className="list-disc pl-4 space-y-0.5 text-[11px]">
+              {cartNotices.map((msg, i) => (
+                <li key={i}>{msg}</li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {/* Free shipping indicator */}
         {cart.length > 0 && (
@@ -118,11 +151,13 @@ export function CartDrawer() {
               const liveProduct = products.find((p) => p.id === item.productId);
               const maxStock = liveProduct ? getSizeStock(liveProduct, item.size) : item.quantity;
               const itemName = localizeSeedText(item.name, lang);
+              const key = `${item.productId}::${item.size}`;
+              const isBlocked = blockedCartKeys.includes(key);
 
               return (
                 <div
                   key={`${item.productId}-${item.size}`}
-                  className="py-4 flex items-start gap-4"
+                  className={`py-4 flex items-start gap-4 ${isBlocked ? 'opacity-75' : ''}`}
                 >
                   <div className="w-20 aspect-[4/3] bg-[#101016] border border-[#232330] overflow-hidden shrink-0">
                     <GarmentVisual
@@ -151,46 +186,61 @@ export function CartDrawer() {
                       {tx(lang, 'Хэмжээ', 'Size')} {item.size} · {item.sku}
                     </p>
 
-                    <div className="mt-3 flex items-center justify-between gap-2">
-                      <div className="inline-flex items-center border border-[#232330] bg-[#070709]">
-                        <button
-                          type="button"
-                          aria-label={tx(
-                            lang,
-                            `${itemName} (${item.size}) тоо хасах`,
-                            `Decrease ${itemName} (${item.size}) quantity`,
-                          )}
-                          onClick={() =>
-                            updateCartQuantity(item.productId, item.size, item.quantity - 1)
-                          }
-                          className="p-1.5 text-[#F2F3F7] hover:bg-[#161620] cursor-pointer"
-                        >
-                          <Minus className="w-3 h-3" />
-                        </button>
-                        <span className="w-8 text-center font-mono text-xs tabular-nums text-[#F2F3F7]">
-                          {item.quantity}
+                    {isBlocked ? (
+                      <div className="mt-2 flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-mono px-2 py-0.5 border border-[#FF4D5E]/50 bg-[#1C0F12] text-[#FF8590]">
+                          {tx(lang, 'Дууссан / Боломжгүй', 'Unavailable / Sold Out')}
                         </span>
                         <button
                           type="button"
-                          aria-label={tx(
-                            lang,
-                            `${itemName} (${item.size}) тоо нэмэх`,
-                            `Increase ${itemName} (${item.size}) quantity`,
-                          )}
-                          disabled={item.quantity >= maxStock}
-                          onClick={() =>
-                            updateCartQuantity(item.productId, item.size, item.quantity + 1)
-                          }
-                          className="p-1.5 text-[#F2F3F7] hover:bg-[#161620] disabled:opacity-40 cursor-pointer"
+                          onClick={() => removeFromCart(item.productId, item.size)}
+                          className="text-[11px] underline text-[#FF8590] hover:text-white cursor-pointer"
                         >
-                          <Plus className="w-3 h-3" />
+                          {tx(lang, 'Хасах', 'Remove')}
                         </button>
                       </div>
+                    ) : (
+                      <div className="mt-3 flex items-center justify-between gap-2">
+                        <div className="inline-flex items-center border border-[#232330] bg-[#070709]">
+                          <button
+                            type="button"
+                            aria-label={tx(
+                              lang,
+                              `${itemName} (${item.size}) тоо хасах`,
+                              `Decrease ${itemName} (${item.size}) quantity`,
+                            )}
+                            onClick={() =>
+                              updateCartQuantity(item.productId, item.size, item.quantity - 1)
+                            }
+                            className="p-1.5 text-[#F2F3F7] hover:bg-[#161620] cursor-pointer"
+                          >
+                            <Minus className="w-3 h-3" />
+                          </button>
+                          <span className="w-8 text-center font-mono text-xs tabular-nums text-[#F2F3F7]">
+                            {item.quantity}
+                          </span>
+                          <button
+                            type="button"
+                            aria-label={tx(
+                              lang,
+                              `${itemName} (${item.size}) тоо нэмэх`,
+                              `Increase ${itemName} (${item.size}) quantity`,
+                            )}
+                            disabled={item.quantity >= maxStock}
+                            onClick={() =>
+                              updateCartQuantity(item.productId, item.size, item.quantity + 1)
+                            }
+                            className="p-1.5 text-[#F2F3F7] hover:bg-[#161620] disabled:opacity-40 cursor-pointer"
+                          >
+                            <Plus className="w-3 h-3" />
+                          </button>
+                        </div>
 
-                      <span className="font-mono text-sm font-medium text-[#F2F3F7] tabular-nums">
-                        {formatMnt(item.unitPrice * item.quantity)}
-                      </span>
-                    </div>
+                        <span className="font-mono text-sm font-medium text-[#F2F3F7] tabular-nums">
+                          {formatMnt(item.unitPrice * item.quantity)}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
               );
@@ -217,13 +267,29 @@ export function CartDrawer() {
                 )}
               </span>
             </div>
+            {(hasBlockedItems || exceedsLineLimit) && (
+              <p className="text-[11px] text-[#FF8590]">
+                {hasBlockedItems
+                  ? tx(
+                      lang,
+                      'Үргэлжлүүлэхийн өмнө дууссан эсвэл боломжгүй барааг сагснаас хасна уу.',
+                      'Remove unavailable or sold-out items before continuing.',
+                    )
+                  : tx(
+                      lang,
+                      'Нэг захиалгад хамгийн ихдээ 10 мөр багтах тул илүү мөрийг цөөлнө үү.',
+                      'Maximum 10 distinct line items allowed per order.',
+                    )}
+              </p>
+            )}
             <button
               type="button"
+              disabled={hasBlockedItems || exceedsLineLimit}
               onClick={() => {
                 setCartOpen(false);
                 setCheckoutOpen(true);
               }}
-              className="y2k-chamfer y2k-chrome-btn mt-1 w-full inline-flex items-center justify-center gap-2 py-3.5 px-5 text-sm font-bold transition-all cursor-pointer"
+              className="y2k-chamfer y2k-chrome-btn mt-1 w-full inline-flex items-center justify-center gap-2 py-3.5 px-5 text-sm font-bold disabled:opacity-40 transition-all cursor-pointer"
             >
               <span>{tx(lang, 'Захиалга хийх', 'Proceed to Checkout')}</span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />

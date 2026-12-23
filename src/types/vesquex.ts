@@ -56,6 +56,8 @@ export interface Product {
   imageUrl?: string;
   galleryUrls?: string[];
   customSizeChart?: CustomSizeChart;
+  publishAtMs?: number;
+  lastReservationOrderId?: string;
   createdAtMs?: number;
   updatedAtMs?: number;
 }
@@ -94,6 +96,7 @@ export interface Order {
   promoCode?: string;
   transferNote?: string;
   stockDeducted?: boolean;
+  expiresAtMs?: number;
   adminNotes?: string;
   verifiedBy?: string;
   createdAtMs: number;
@@ -101,11 +104,13 @@ export interface Order {
 }
 
 export interface OrderStatusLookup {
+  orderId?: string;
   orderNumber: string;
   status: OrderStatus;
   itemsCount: number;
   itemsSummary: string[];
   total: number;
+  expiresAtMs?: number;
   createdAtMs: number;
   updatedAtMs: number;
 }
@@ -122,6 +127,11 @@ export interface PromoCode {
   value: number;
   minSubtotal?: number;
   active: boolean;
+  startsAtMs?: number;
+  expiresAtMs?: number;
+  maxUses?: number;
+  usedCount?: number;
+  perCustomerLimit?: number;
 }
 
 export interface StoreSizeCharts {
@@ -144,6 +154,7 @@ export interface StoreConfig {
   currency: string;
   freeShippingThreshold: number;
   flatShippingFee: number;
+  reservationWindowHours?: number;
   categories: StoreCategory[];
   promoCodes: PromoCode[];
   sizeCharts: StoreSizeCharts;

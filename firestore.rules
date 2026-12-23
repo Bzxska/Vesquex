@@ -65,7 +65,8 @@ service cloud.firestore {
         data.keys().hasOnly([
           'name', 'sku', 'category', 'price', 'description', 'fabricSpec',
           'motifType', 'garmentType', 'sizes', 'stock', 'active', 'createdAt', 'updatedAt',
-          'sizeStock', 'featured', 'displayOrder', 'dropTag', 'imageUrl', 'galleryUrls', 'customSizeChart'
+          'sizeStock', 'featured', 'displayOrder', 'dropTag', 'imageUrl', 'galleryUrls',
+          'customSizeChart', 'publishAt', 'lastReservationOrderId'
         ]) &&
         isNonEmptyString(data.name, 2, 120) &&
         isNonEmptyString(data.sku, 2, 40) && data.sku.matches('^[A-Z0-9_\\-]+$') &&
@@ -87,11 +88,30 @@ service cloud.firestore {
         (!('dropTag' in data) || (data.dropTag is string && data.dropTag.size() <= 40)) &&
         (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 450000)) &&
         (!('galleryUrls' in data) || (data.galleryUrls is list && data.galleryUrls.size() <= 4 && (data.galleryUrls.size() == 0 || (data.galleryUrls[0] is string && data.galleryUrls[0].size() <= 450000)))) &&
-        (!('customSizeChart' in data) || (data.customSizeChart is map && data.customSizeChart.size() <= 10));
+        (!('customSizeChart' in data) || (data.customSizeChart is map && data.customSizeChart.size() <= 10)) &&
+        (!('publishAt' in data) || data.publishAt is timestamp) &&
+        (!('lastReservationOrderId' in data) || isValidId(data.lastReservationOrderId));
+    }
+
+    function isCustomerProductReservation() {
+      let orderAfter = getAfter(/databases/$(database)/documents/orders/$(incoming().lastReservationOrderId)).data;
+      return incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'sizeStock', 'stock', 'lastReservationOrderId', 'updatedAt'
+        ]) &&
+        existing().active == true &&
+        (!('publishAt' in existing()) || existing().publishAt <= request.time) &&
+        incoming().stock < existing().stock &&
+        incoming().stock >= 0 &&
+        orderAfter.createdAt == request.time &&
+        orderAfter.status == 'pending_verification' &&
+        orderAfter.stockDeducted == true;
     }
 
     // 2. Order Validation Blueprint
     function isValidOrder(data) {
+      let discount = ('discountAmount' in data) ? data.discountAmount : 0;
       return data.keys().hasAll([
           'orderNumber', 'userId', 'customerName', 'customerEmail', 'customerPhone',
           'shippingAddress', 'city', 'postalCode', 'items', 'itemsCount',
@@ -105,7 +125,8 @@ service cloud.firestore {
           'subtotal', 'shippingFee', 'total', 'paymentMethod',
           'bankTransferRef', 'senderBankName', 'senderAccountName',
           'status', 'createdAt', 'updatedAt',
-          'discountAmount', 'promoCode', 'transferNote', 'stockDeducted', 'adminNotes', 'verifiedBy'
+          'discountAmount', 'promoCode', 'transferNote', 'stockDeducted', 'expiresAt',
+          'adminNotes', 'verifiedBy'
         ]) &&
         isNonEmptyString(data.orderNumber, 4, 32) && data.orderNumber.matches('^[A-Z0-9\\-]+$') &&
         isNonEmptyString(data.userId, 1, 128) &&
@@ -115,12 +136,18 @@ service cloud.firestore {
         isNonEmptyString(data.shippingAddress, 5, 300) &&
         isNonEmptyString(data.city, 2, 80) &&
         isNonEmptyString(data.postalCode, 2, 24) &&
-        data.items is list && data.items.size() >= 1 && data.items.size() <= 15 &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 10 &&
         data.items[0] is map &&
+        data.items[0].productId is string && isValidId(data.items[0].productId) &&
+        data.items[0].quantity is int && data.items[0].quantity >= 1 && data.items[0].quantity <= 100 &&
+        isValidNumberRange(data.items[0].unitPrice, 0, 50000000) &&
         isValidNumberRange(data.itemsCount, 1, 100) &&
-        isValidNumberRange(data.subtotal, 0, 500000000) &&
+        isValidNumberRange(data.subtotal, 1, 500000000) &&
         isValidNumberRange(data.shippingFee, 0, 5000000) &&
         isValidNumberRange(data.total, 0, 505000000) &&
+        (!('discountAmount' in data) || (isValidNumberRange(data.discountAmount, 0, 500000000) && data.discountAmount <= data.subtotal)) &&
+        (!('discountAmount' in data) || data.discountAmount == 0 || 'promoCode' in data) &&
+        data.total == data.subtotal - discount + data.shippingFee &&
         data.paymentMethod == 'bank_transfer' &&
         isNonEmptyString(data.bankTransferRef, 3, 80) &&
         isNonEmptyString(data.senderBankName, 2, 100) &&
@@ -128,12 +155,27 @@ service cloud.firestore {
         data.status in ['pending_verification', 'verified', 'shipped', 'cancelled'] &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp &&
-        (!('discountAmount' in data) || isValidNumberRange(data.discountAmount, 0, 500000000)) &&
-        (!('promoCode' in data) || isNonEmptyString(data.promoCode, 1, 32)) &&
+        (!('promoCode' in data) || (isNonEmptyString(data.promoCode, 2, 32) && data.promoCode.matches('^[A-Z0-9_\\-]+$'))) &&
         (!('transferNote' in data) || (data.transferNote is string && data.transferNote.size() <= 300)) &&
         (!('stockDeducted' in data) || data.stockDeducted is bool) &&
+        (!('expiresAt' in data) || data.expiresAt is timestamp) &&
         (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 300)) &&
         (!('verifiedBy' in data) || (data.verifiedBy is string && data.verifiedBy.size() <= 150));
+    }
+
+    function matchesStoreShippingAndFirstLine(orderId, orderData) {
+      let cfgPath = /databases/$(database)/documents/storeConfig/main;
+      let discounted = orderData.subtotal - (('discountAmount' in orderData) ? orderData.discountAmount : 0);
+      let firstProdAfter = getAfter(/databases/$(database)/documents/products/$(orderData.items[0].productId)).data;
+      let firstLineTotal = orderData.items[0].unitPrice * orderData.items[0].quantity;
+      return firstProdAfter.lastReservationOrderId == orderId &&
+        orderData.items[0].unitPrice == firstProdAfter.price &&
+        (orderData.items.size() == 1 ? orderData.subtotal == firstLineTotal : orderData.subtotal >= firstLineTotal) &&
+        (!exists(cfgPath) || (
+          discounted >= get(cfgPath).data.freeShippingThreshold
+            ? orderData.shippingFee == 0
+            : orderData.shippingFee == get(cfgPath).data.flatShippingFee
+        ));
     }
 
     // 3. Zero-PII Order Status Lookup Validation Blueprint
@@ -142,19 +184,46 @@ service cloud.firestore {
           'orderNumber', 'status', 'itemsCount', 'itemsSummary', 'total', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'orderNumber', 'status', 'itemsCount', 'itemsSummary', 'total', 'createdAt', 'updatedAt'
+          'orderId', 'orderNumber', 'status', 'itemsCount', 'itemsSummary', 'total', 'expiresAt', 'createdAt', 'updatedAt'
         ]) &&
+        (!('orderId' in data) || isValidId(data.orderId)) &&
         isNonEmptyString(data.orderNumber, 4, 32) && data.orderNumber.matches('^[A-Z0-9\\-]+$') &&
         data.status in ['pending_verification', 'verified', 'shipped', 'cancelled'] &&
         isValidNumberRange(data.itemsCount, 1, 100) &&
-        data.itemsSummary is list && data.itemsSummary.size() >= 1 && data.itemsSummary.size() <= 15 &&
+        data.itemsSummary is list && data.itemsSummary.size() >= 1 && data.itemsSummary.size() <= 10 &&
         data.itemsSummary[0] is string && data.itemsSummary[0].size() <= 140 &&
         isValidNumberRange(data.total, 0, 505000000) &&
+        (!('expiresAt' in data) || data.expiresAt is timestamp) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
 
-    // 4. Store Config Validation Blueprint
+    // 4. Order Number Lock Validation Blueprint
+    function isValidOrderNumberLock(data) {
+      return data.keys().hasAll(['orderId', 'createdAt']) &&
+        data.keys().hasOnly(['orderId', 'createdAt']) &&
+        isValidId(data.orderId) &&
+        data.createdAt is timestamp;
+    }
+
+    // 5. Promo Usage Validation Blueprints
+    function isValidPromoUsage(data) {
+      return data.keys().hasAll(['usedCount', 'lastOrderId', 'updatedAt']) &&
+        data.keys().hasOnly(['usedCount', 'lastOrderId', 'updatedAt']) &&
+        isValidIntRange(data.usedCount, 0, 1000000) &&
+        isValidId(data.lastOrderId) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPromoRedemption(data) {
+      return data.keys().hasAll(['uses', 'lastOrderId', 'updatedAt']) &&
+        data.keys().hasOnly(['uses', 'lastOrderId', 'updatedAt']) &&
+        isValidIntRange(data.uses, 0, 1000) &&
+        isValidId(data.lastOrderId) &&
+        data.updatedAt is timestamp;
+    }
+
+    // 6. Store Config Validation Blueprint
     function isValidStoreConfig(data) {
       return data.keys().hasAll([
           'bankName', 'accountHolder', 'accountNumber', 'transferInstructions',
@@ -162,7 +231,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'bankName', 'accountHolder', 'accountNumber', 'transferInstructions',
-          'currency', 'freeShippingThreshold', 'flatShippingFee', 'updatedAt',
+          'currency', 'freeShippingThreshold', 'flatShippingFee', 'reservationWindowHours', 'updatedAt',
           'categories', 'promoCodes', 'sizeCharts', 'siteContent',
           'textOffsets', 'textStyles', 'customTexts'
         ]) &&
@@ -173,6 +242,7 @@ service cloud.firestore {
         isNonEmptyString(data.currency, 3, 8) &&
         isValidNumberRange(data.freeShippingThreshold, 0, 50000000) &&
         isValidNumberRange(data.flatShippingFee, 0, 1000000) &&
+        (!('reservationWindowHours' in data) || isValidIntRange(data.reservationWindowHours, 1, 168)) &&
         data.updatedAt is timestamp &&
         (!('categories' in data) || (data.categories is list && data.categories.size() <= 20)) &&
         (!('promoCodes' in data) || (data.promoCodes is list && data.promoCodes.size() <= 20)) &&
@@ -180,7 +250,7 @@ service cloud.firestore {
         (!('siteContent' in data) || (data.siteContent is map && data.siteContent.size() <= 160));
     }
 
-    // 5. Admin Record Validation Blueprint
+    // 7. Admin Record Validation Blueprint
     function isValidAdminRecord(data) {
       return data.keys().hasAll(['email', 'role', 'addedAt']) &&
         data.keys().hasOnly(['email', 'role', 'addedAt']) &&
@@ -201,8 +271,12 @@ service cloud.firestore {
       allow update: if isValidId(productId) &&
         isValidProduct(incoming()) &&
         incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time &&
-        isAdmin();
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            'lastReservationOrderId' in incoming() &&
+            isCustomerProductReservation()
+          )
+        );
       allow delete: if isValidId(productId) && isAdmin();
     }
 
@@ -216,14 +290,20 @@ service cloud.firestore {
       allow create: if isValidId(orderId) &&
         isValidOrder(incoming()) &&
         incoming().status == 'pending_verification' &&
-        (!('stockDeducted' in incoming()) || incoming().stockDeducted == false) &&
+        incoming().stockDeducted == true &&
+        'expiresAt' in incoming() &&
+        incoming().expiresAt > request.time &&
+        incoming().expiresAt <= request.time + duration.value(168, 'h') &&
         !('verifiedBy' in incoming()) &&
         !('adminNotes' in incoming()) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time && (
           (isVerifiedUser() && incoming().userId == request.auth.uid) ||
           (!isVerifiedUser() && incoming().userId == 'guest')
-        );
+        ) &&
+        matchesStoreShippingAndFirstLine(orderId, incoming()) &&
+        existsAfter(/databases/$(database)/documents/orderNumbers/$(incoming().orderNumber)) &&
+        (!('promoCode' in incoming()) || existsAfter(/databases/$(database)/documents/promoUsage/$(incoming().promoCode)));
       allow update: if isValidId(orderId) &&
         isValidOrder(incoming()) &&
         incoming().userId == existing().userId &&
@@ -251,8 +331,13 @@ service cloud.firestore {
         isValidOrderStatus(incoming()) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time && (
-          incoming().status == 'pending_verification' ||
-          isAdmin()
+          isAdmin() || (
+            incoming().status == 'pending_verification' &&
+            'orderId' in incoming() &&
+            getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.createdAt == request.time &&
+            getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.orderNumber == incoming().orderNumber &&
+            getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.total == incoming().total
+          )
         );
       allow update: if isValidId(lookupId) &&
         isValidOrderStatus(incoming()) &&
@@ -263,7 +348,74 @@ service cloud.firestore {
       allow delete: if isValidId(lookupId) && isAdmin();
     }
 
-    // Collection 4: /storeConfig/main
+    // Collection 4: /orderNumbers/{orderNumber} (Collision Lock)
+    match /orderNumbers/{orderNumber} {
+      allow get: if isValidId(orderNumber) && isAdmin();
+      allow list: if false;
+      allow create: if isValidId(orderNumber) &&
+        orderNumber.size() >= 4 &&
+        orderNumber.size() <= 32 &&
+        orderNumber.matches('^[A-Z0-9\\-]+$') &&
+        isValidOrderNumberLock(incoming()) &&
+        incoming().createdAt == request.time &&
+        getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.createdAt == request.time &&
+        getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.orderNumber == orderNumber;
+      allow update: if false;
+      allow delete: if isValidId(orderNumber) && isAdmin();
+    }
+
+    // Collection 5: /promoUsage/{promoCode}
+    match /promoUsage/{promoCode} {
+      allow get: if isValidId(promoCode);
+      allow list: if false;
+      allow create: if isValidId(promoCode) &&
+        isValidPromoUsage(incoming()) &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            incoming().usedCount == 1 &&
+            getAfter(/databases/$(database)/documents/orders/$(incoming().lastOrderId)).data.createdAt == request.time &&
+            getAfter(/databases/$(database)/documents/orders/$(incoming().lastOrderId)).data.promoCode == promoCode
+          )
+        );
+      allow update: if isValidId(promoCode) &&
+        isValidPromoUsage(incoming()) &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            incoming().usedCount == existing().usedCount + 1 &&
+            getAfter(/databases/$(database)/documents/orders/$(incoming().lastOrderId)).data.createdAt == request.time &&
+            getAfter(/databases/$(database)/documents/orders/$(incoming().lastOrderId)).data.promoCode == promoCode
+          )
+        );
+      allow delete: if isValidId(promoCode) && isAdmin();
+
+      match /redemptions/{customerKey} {
+        allow get: if isValidId(promoCode) && isValidId(customerKey);
+        allow list: if false;
+        allow create: if isValidId(promoCode) &&
+          isValidId(customerKey) &&
+          isValidPromoRedemption(incoming()) &&
+          incoming().updatedAt == request.time && (
+            isAdmin() || (
+              incoming().uses == 1 &&
+              getAfter(/databases/$(database)/documents/orders/$(incoming().lastOrderId)).data.createdAt == request.time &&
+              getAfter(/databases/$(database)/documents/orders/$(incoming().lastOrderId)).data.promoCode == promoCode
+            )
+          );
+        allow update: if isValidId(promoCode) &&
+          isValidId(customerKey) &&
+          isValidPromoRedemption(incoming()) &&
+          incoming().updatedAt == request.time && (
+            isAdmin() || (
+              incoming().uses == existing().uses + 1 &&
+              getAfter(/databases/$(database)/documents/orders/$(incoming().lastOrderId)).data.createdAt == request.time &&
+              getAfter(/databases/$(database)/documents/orders/$(incoming().lastOrderId)).data.promoCode == promoCode
+            )
+          );
+        allow delete: if isValidId(promoCode) && isValidId(customerKey) && isAdmin();
+      }
+    }
+
+    // Collection 6: /storeConfig/main
     match /storeConfig/main {
       allow get: if true;
       allow list: if false;
@@ -276,7 +428,7 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Collection 5: /admins/{adminId}
+    // Collection 7: /admins/{adminId}
     match /admins/{adminId} {
       allow get: if isValidId(adminId) && (
         (isVerifiedUser() && request.auth.uid == adminId) ||

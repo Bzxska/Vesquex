@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Copy, X } from 'lucide-react';
+import { AlertTriangle, Check, Clock, Copy, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import {
   MONGOLIA_REGIONS,
   MONGOLIAN_BANKS,
   OTHER_BANK_VALUE,
 } from '../data/mongoliaLocations';
-import { createBankTransferOrder } from '../lib/firestoreService';
+import { createBankTransferOrder, fetchPromoUsageSnapshot } from '../lib/firestoreService';
 import type { Order } from '../types/vesquex';
 import {
   calculateCheckoutTotals,
@@ -16,7 +16,7 @@ import {
   normalizePhone,
   validateAndApplyPromo,
 } from '../utils/commerce';
-import { localizeSeedText, tx } from '../utils/i18n';
+import { formatLocalizedDateTime, localizeSeedText, tx } from '../utils/i18n';
 
 export function CheckoutModal() {
   const {
@@ -26,6 +26,8 @@ export function CheckoutModal() {
     setTrackerOpen,
     cart,
     cartSubtotal,
+    cartNotices,
+    blockedCartKeys,
     products,
     storeConfig,
     user,
@@ -92,15 +94,57 @@ export function CheckoutModal() {
     }
   }, [user, customerName, customerEmail]);
 
+  const [promoChecking, setPromoChecking] = useState(false);
+
   useEffect(() => {
     if (isCheckoutOpen && !receiptOrder) {
       setFormError(null);
     }
   }, [isCheckoutOpen, receiptOrder]);
 
+  // Automatically re-evaluate an applied promo when cart subtotal, config, or customer contact changes
+  useEffect(() => {
+    if (!appliedPromoCode || !isCheckoutOpen || receiptOrder) return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      const snap = await fetchPromoUsageSnapshot(appliedPromoCode, customerPhone, customerEmail);
+      if (cancelled) return;
+      const res = validateAndApplyPromo(
+        appliedPromoCode,
+        cartSubtotal,
+        storeConfig.promoCodes,
+        lang,
+        snap,
+      );
+      if (!res.valid) {
+        setAppliedPromoCode(undefined);
+        setAppliedDiscount(0);
+        setPromoFeedback({ ok: false, text: res.message });
+      } else {
+        setAppliedDiscount(res.discountAmount);
+        setPromoFeedback({ ok: true, text: res.message });
+      }
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [
+    appliedPromoCode,
+    cartSubtotal,
+    storeConfig.promoCodes,
+    customerPhone,
+    customerEmail,
+    lang,
+    isCheckoutOpen,
+    receiptOrder,
+  ]);
+
   if (!isCheckoutOpen) return null;
 
   const suggestedMemo = `${customerName.trim() || tx(lang, 'Нэр', 'Name')} ${normalizePhone(customerPhone) || '99000000'}`;
+  const reservationHours = storeConfig.reservationWindowHours ?? 24;
+  const hasBlockedItems = blockedCartKeys.length > 0;
 
   const copyText = async (key: string, value: string) => {
     try {
@@ -126,17 +170,23 @@ export function CheckoutModal() {
     setUnitName(sub.units[0]);
   };
 
-  const handleApplyPromo = () => {
-    const res = validateAndApplyPromo(promoInput, cartSubtotal, storeConfig.promoCodes, lang);
-    if (!res.valid) {
-      setAppliedPromoCode(undefined);
-      setAppliedDiscount(0);
-      setPromoFeedback({ ok: false, text: res.message });
-      return;
+  const handleApplyPromo = async () => {
+    setPromoChecking(true);
+    try {
+      const snap = await fetchPromoUsageSnapshot(promoInput, customerPhone, customerEmail);
+      const res = validateAndApplyPromo(promoInput, cartSubtotal, storeConfig.promoCodes, lang, snap);
+      if (!res.valid) {
+        setAppliedPromoCode(undefined);
+        setAppliedDiscount(0);
+        setPromoFeedback({ ok: false, text: res.message });
+        return;
+      }
+      setAppliedPromoCode(res.code);
+      setAppliedDiscount(res.discountAmount);
+      setPromoFeedback({ ok: true, text: res.message });
+    } finally {
+      setPromoChecking(false);
     }
-    setAppliedPromoCode(res.code);
-    setAppliedDiscount(res.discountAmount);
-    setPromoFeedback({ ok: true, text: res.message });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -145,6 +195,16 @@ export function CheckoutModal() {
 
     if (cart.length === 0) {
       setFormError(tx(lang, 'Таны сагс хоосон байна.', 'Your bag is empty.'));
+      return;
+    }
+    if (hasBlockedItems) {
+      setFormError(
+        tx(
+          lang,
+          'Дууссан эсвэл захиалах боломжгүй барааг сагснаас хассаны дараа үргэлжлүүлнэ үү.',
+          'Please remove unavailable or sold-out items from your bag before submitting.',
+        ),
+      );
       return;
     }
 
@@ -257,6 +317,7 @@ export function CheckoutModal() {
         senderAccountName: cleanSenderAccount,
         transferNote: transferNote.trim() || undefined,
         liveProducts: products,
+        storeConfig,
         lang,
       });
 
@@ -376,6 +437,18 @@ export function CheckoutModal() {
                     tx(lang, 'Шилжүүлэг шалгаж байна', 'Pending Verification')}
                 </strong>
               </p>
+              {receiptOrder.expiresAtMs && (
+                <div className="mt-3 px-3 py-2 bg-[#0B0C12] border border-white/12 text-xs text-[#C8CAD6] inline-flex items-center gap-2">
+                  <Clock className="w-3.5 h-3.5 text-[#FF6B74] shrink-0" />
+                  <span>
+                    {tx(
+                      lang,
+                      `Үлдэгдэл хадгалах хугацаа: ${formatLocalizedDateTime(receiptOrder.expiresAtMs, lang)} хүртэл`,
+                      `Stock reserved until ${formatLocalizedDateTime(receiptOrder.expiresAtMs, lang)}`,
+                    )}
+                  </span>
+                </div>
+              )}
               <p className="mt-2 text-xs text-[#9D9FAA] leading-relaxed">
                 {lang === 'mn' ? (
                   <>
@@ -446,6 +519,22 @@ export function CheckoutModal() {
           <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12">
             {/* Left: Customer, Address & Bank Transfer Form */}
             <div className="lg:col-span-7 p-6 sm:p-8 flex flex-col gap-6 border-b lg:border-b-0 lg:border-r border-[#1E1E29]">
+              {cartNotices.length > 0 && (
+                <div className="p-3.5 bg-[#1C0F12] border border-[#FF4D5E]/40 text-xs text-[#FF8590] flex flex-col gap-1">
+                  <div className="flex items-center gap-1.5 font-semibold text-[#FFB3BA]">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {tx(lang, 'Сагсны мэдээлэл шинэчлэгдлээ', 'Your bag was updated')}
+                    </span>
+                  </div>
+                  <ul className="list-disc pl-4 space-y-0.5 text-[11px]">
+                    {cartNotices.map((msg, i) => (
+                      <li key={i}>{msg}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
               {/* 1. Contact Info */}
               <fieldset className="flex flex-col gap-4">
                 <legend className="font-display text-lg font-bold text-[#F2F3F7] mb-1">
@@ -732,9 +821,20 @@ export function CheckoutModal() {
                 </div>
               )}
 
+              <div className="flex items-center gap-2 text-[11px] text-[#9D9FAA]">
+                <Clock className="w-3.5 h-3.5 text-[#FF6B74] shrink-0" />
+                <span>
+                  {tx(
+                    lang,
+                    `Захиалга илгээснээр барааны үлдэгдэл ${reservationHours} цагийн турш таны нэр дээр хадгалагдана.`,
+                    `Items are reserved exclusively for ${reservationHours} hours upon order submission.`,
+                  )}
+                </span>
+              </div>
+
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || hasBlockedItems || cart.length > 10}
                 className="y2k-chamfer y2k-chrome-btn w-full py-3.5 px-6 text-sm font-bold disabled:opacity-40 transition-all cursor-pointer"
               >
                 {submitting
@@ -824,10 +924,11 @@ export function CheckoutModal() {
                   />
                   <button
                     type="button"
-                    onClick={handleApplyPromo}
-                    className="px-4 py-2 y2k-chrome-btn text-xs font-bold cursor-pointer whitespace-nowrap"
+                    disabled={promoChecking}
+                    onClick={() => void handleApplyPromo()}
+                    className="px-4 py-2 y2k-chrome-btn text-xs font-bold disabled:opacity-40 cursor-pointer whitespace-nowrap"
                   >
-                    {tx(lang, 'Хэрэглэх', 'Apply')}
+                    {promoChecking ? '...' : tx(lang, 'Хэрэглэх', 'Apply')}
                   </button>
                 </div>
                 {promoFeedback && (

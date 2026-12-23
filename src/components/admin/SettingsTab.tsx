@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Save, Trash2 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
-import { saveStoreConfigAdmin } from '../../lib/firestoreService';
+import { fetchPromoUsageMapAdmin, saveStoreConfigAdmin } from '../../lib/firestoreService';
 import type { BottomSizeRow, PromoCode, StoreConfig, TopSizeRow } from '../../types/vesquex';
 import { formatMnt } from '../../utils/commerce';
-import { tx } from '../../utils/i18n';
+import { formatLocalizedDateTime, tx } from '../../utils/i18n';
 
 function isoToDatetimeLocal(iso: string | undefined): string {
   if (!iso) return '';
@@ -33,6 +33,11 @@ export function SettingsTab() {
   const [promoType, setPromoType] = useState<'percent' | 'fixed'>('percent');
   const [promoValue, setPromoValue] = useState(10);
   const [promoMin, setPromoMin] = useState(0);
+  const [promoStartsAt, setPromoStartsAt] = useState('');
+  const [promoExpiresAt, setPromoExpiresAt] = useState('');
+  const [promoMaxUses, setPromoMaxUses] = useState('');
+  const [promoPerCustomer, setPromoPerCustomer] = useState('');
+  const [promoUsageMap, setPromoUsageMap] = useState<Record<string, number>>({});
 
   // Chart sub-tab
   const [chartTab, setChartTab] = useState<'tops' | 'tees' | 'bottoms' | 'accessories'>('tops');
@@ -40,6 +45,19 @@ export function SettingsTab() {
   useEffect(() => {
     setDraft(storeConfig);
   }, [storeConfig]);
+
+  const promoCodesKey = draft.promoCodes.map((p) => p.code).join(',');
+  useEffect(() => {
+    const codes = promoCodesKey ? promoCodesKey.split(',') : [];
+    if (codes.length === 0) return;
+    let cancelled = false;
+    void fetchPromoUsageMapAdmin(codes).then((usage) => {
+      if (!cancelled) setPromoUsageMap(usage);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [promoCodesKey]);
 
   const setContentKey = (key: string, value: string) => {
     setDraft((prev) => ({
@@ -75,11 +93,30 @@ export function SettingsTab() {
       );
       return;
     }
+    const parsedStart = promoStartsAt ? Date.parse(promoStartsAt) : NaN;
+    const parsedEnd = promoExpiresAt ? Date.parse(promoExpiresAt) : NaN;
+    if (Number.isFinite(parsedStart) && Number.isFinite(parsedEnd) && parsedEnd <= parsedStart) {
+      setFeedback(
+        tx(
+          lang,
+          'Дуусах хугацаа нь эхлэх хугацаанаас хойш байх ёстой.',
+          'Promo expiration must be after start time.',
+        ),
+      );
+      return;
+    }
+    const maxUsesNum = Number(promoMaxUses);
+    const perCustNum = Number(promoPerCustomer);
     const nextPromo: PromoCode = {
       code: clean,
       type: promoType,
       value: promoValue,
       minSubtotal: promoMin > 0 ? promoMin : undefined,
+      startsAtMs: Number.isFinite(parsedStart) ? parsedStart : undefined,
+      expiresAtMs: Number.isFinite(parsedEnd) ? parsedEnd : undefined,
+      maxUses: Number.isFinite(maxUsesNum) && maxUsesNum > 0 ? Math.floor(maxUsesNum) : undefined,
+      perCustomerLimit:
+        Number.isFinite(perCustNum) && perCustNum > 0 ? Math.floor(perCustNum) : undefined,
       active: true,
     };
     setDraft((prev) => ({
@@ -87,6 +124,10 @@ export function SettingsTab() {
       promoCodes: [...prev.promoCodes.filter((p) => p.code !== clean), nextPromo],
     }));
     setPromoCode('');
+    setPromoStartsAt('');
+    setPromoExpiresAt('');
+    setPromoMaxUses('');
+    setPromoPerCustomer('');
   };
 
   const updateTopRow = (
@@ -272,7 +313,7 @@ export function SettingsTab() {
           />
         </label>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <label className="flex flex-col gap-1">
             <span className="font-semibold text-[#9899A6]">
               {tx(lang, 'Үнэгүй хүргэлтийн босго (₮)', 'Free Shipping Threshold (MNT)')}
@@ -298,6 +339,24 @@ export function SettingsTab() {
               max={1000000}
               value={draft.flatShippingFee}
               onChange={(e) => setDraft({ ...draft, flatShippingFee: Number(e.target.value) })}
+              className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#FFFFFF]"
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="font-semibold text-[#9899A6]">
+              {tx(lang, 'Нөөцлөх хугацаа (цаг · 1–168)', 'Stock Reservation Window (hrs · 1–168)')}
+            </span>
+            <input
+              type="number"
+              min={1}
+              max={168}
+              value={draft.reservationWindowHours ?? 24}
+              onChange={(e) =>
+                setDraft({
+                  ...draft,
+                  reservationWindowHours: Math.min(168, Math.max(1, Number(e.target.value) || 24)),
+                })
+              }
               className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#FFFFFF]"
             />
           </label>
@@ -458,48 +517,133 @@ export function SettingsTab() {
           </button>
         </div>
 
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] text-[#7D7F8E]">
+              {tx(lang, 'Эхлэх хугацаа (сонголттой)', 'Starts At (optional)')}
+            </span>
+            <input
+              type="datetime-local"
+              value={promoStartsAt}
+              onChange={(e) => setPromoStartsAt(e.target.value)}
+              className="px-2.5 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#FFFFFF]"
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] text-[#7D7F8E]">
+              {tx(lang, 'Дуусах хугацаа (сонголттой)', 'Expires At (optional)')}
+            </span>
+            <input
+              type="datetime-local"
+              value={promoExpiresAt}
+              onChange={(e) => setPromoExpiresAt(e.target.value)}
+              className="px-2.5 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#FFFFFF]"
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] text-[#7D7F8E]">
+              {tx(lang, 'Нийт ашиглах хязгаар', 'Max Total Uses')}
+            </span>
+            <input
+              type="number"
+              min={1}
+              value={promoMaxUses}
+              onChange={(e) => setPromoMaxUses(e.target.value)}
+              placeholder={tx(lang, 'Хязгааргүй', 'Unlimited')}
+              className="px-2.5 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono placeholder:text-[#6B6C7A] focus:outline-none focus:border-[#FFFFFF]"
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] text-[#7D7F8E]">
+              {tx(lang, '1 хэрэглэгчийн хязгаар', 'Per-Customer Limit')}
+            </span>
+            <input
+              type="number"
+              min={1}
+              value={promoPerCustomer}
+              onChange={(e) => setPromoPerCustomer(e.target.value)}
+              placeholder={tx(lang, 'Хязгааргүй', 'Unlimited')}
+              className="px-2.5 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono placeholder:text-[#6B6C7A] focus:outline-none focus:border-[#FFFFFF]"
+            />
+          </label>
+        </div>
+
         <div className="divide-y divide-white/10 border border-white/15">
-          {draft.promoCodes.map((p) => (
-            <div key={p.code} className="px-3 py-2 bg-[#06060A] flex items-center justify-between gap-2">
-              <div className="font-mono text-[#9D9FAA]">
-                <strong className="text-[#FFFFFF]">{p.code}</strong> ·{' '}
-                {p.type === 'percent' ? `${p.value}%` : formatMnt(p.value)}
-                {p.minSubtotal ? ` · ${tx(lang, 'доод дүн', 'min')} ${formatMnt(p.minSubtotal)}` : ''}
+          {draft.promoCodes.map((p) => {
+            const liveUsed = promoUsageMap[p.code] ?? p.usedCount ?? 0;
+            return (
+              <div
+                key={p.code}
+                className="px-3 py-2.5 bg-[#06060A] flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+              >
+                <div className="flex flex-col gap-1">
+                  <div className="font-mono text-[#9D9FAA] flex flex-wrap items-center gap-2">
+                    <strong className="text-[#FFFFFF]">{p.code}</strong>
+                    <span>· {p.type === 'percent' ? `${p.value}%` : formatMnt(p.value)}</span>
+                    {p.minSubtotal ? (
+                      <span>
+                        · {tx(lang, 'доод дүн', 'min')} {formatMnt(p.minSubtotal)}
+                      </span>
+                    ) : null}
+                    <span className="px-1.5 py-0.5 text-[10px] border border-white/15 bg-white/[0.04] text-[#FFFFFF]">
+                      {tx(lang, 'Ашиглалт:', 'Uses:')} {liveUsed} / {p.maxUses ?? '∞'}
+                    </span>
+                    {p.perCustomerLimit ? (
+                      <span className="text-[11px] text-[#7D7F8E]">
+                        ({tx(lang, `1 хүнд ≤${p.perCustomerLimit}`, `≤${p.perCustomerLimit}/customer`)})
+                      </span>
+                    ) : null}
+                  </div>
+                  {(p.startsAtMs || p.expiresAtMs) && (
+                    <div className="font-mono text-[10px] text-[#7D7F8E] flex flex-wrap gap-3">
+                      {p.startsAtMs && (
+                        <span>
+                          {tx(lang, 'Эхлэх:', 'Starts:')} {formatLocalizedDateTime(p.startsAtMs, lang)}
+                        </span>
+                      )}
+                      {p.expiresAtMs && (
+                        <span className={p.expiresAtMs <= Date.now() ? 'text-[#FF6B78]' : ''}>
+                          {tx(lang, 'Дуусах:', 'Expires:')} {formatLocalizedDateTime(p.expiresAtMs, lang)}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+                <div className="flex items-center gap-2 self-end sm:self-center">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        promoCodes: prev.promoCodes.map((x) =>
+                          x.code === p.code ? { ...x, active: !x.active } : x,
+                        ),
+                      }))
+                    }
+                    className={`px-2 py-0.5 font-mono border cursor-pointer ${
+                      p.active
+                        ? 'border-[#1F4A33] bg-[#0E1A14] text-[#34D399]'
+                        : 'border-white/15 text-[#7D7F8E]'
+                    }`}
+                  >
+                    {p.active ? tx(lang, 'Идэвхтэй', 'Active') : tx(lang, 'Идэвхгүй', 'Inactive')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        promoCodes: prev.promoCodes.filter((x) => x.code !== p.code),
+                      }))
+                    }
+                    className="p-1 text-[#FF6B78] hover:bg-[#1D0E12] cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      promoCodes: prev.promoCodes.map((x) =>
-                        x.code === p.code ? { ...x, active: !x.active } : x,
-                      ),
-                    }))
-                  }
-                  className={`px-2 py-0.5 font-mono border cursor-pointer ${
-                    p.active
-                      ? 'border-[#1F4A33] bg-[#0E1A14] text-[#34D399]'
-                      : 'border-white/15 text-[#7D7F8E]'
-                  }`}
-                >
-                  {p.active ? tx(lang, 'Идэвхтэй', 'Active') : tx(lang, 'Идэвхгүй', 'Inactive')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      promoCodes: prev.promoCodes.filter((x) => x.code !== p.code),
-                    }))
-                  }
-                  className="p-1 text-[#FF6B78] hover:bg-[#1D0E12] cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 

@@ -1,4 +1,13 @@
-import type { AppLanguage, Order, OrderItem, OrderStatus, Product, PromoCode, StoreConfig } from '../types/vesquex';
+import type {
+  AppLanguage,
+  CartItem,
+  Order,
+  OrderItem,
+  OrderStatus,
+  Product,
+  PromoCode,
+  StoreConfig,
+} from '../types/vesquex';
 
 export function formatMnt(amount: number): string {
   const safe = Number.isFinite(amount) ? Math.round(amount) : 0;
@@ -14,6 +23,17 @@ export function sanitizeDocId(raw: string): string {
     .toLowerCase()
     .slice(0, 128);
   return cleaned || `item-${Date.now()}`;
+}
+
+export function isProductLive(
+  product: Pick<Product, 'active' | 'publishAtMs'>,
+  nowMs: number = Date.now(),
+): boolean {
+  if (!product.active) return false;
+  if (typeof product.publishAtMs === 'number' && Number.isFinite(product.publishAtMs)) {
+    return product.publishAtMs <= nowMs;
+  }
+  return true;
 }
 
 export function normalizePhone(raw: string): string {
@@ -61,12 +81,45 @@ export async function buildOrderLookupId(
   return `trk_${hex.slice(0, 32)}`;
 }
 
-export function generateOrderId(now = Date.now()): string {
-  const alphabet = 'abcdefghijklmnopqrstuvwxyz0123456789';
-  let suffix = '';
-  for (let i = 0; i < 4; i++) {
-    suffix += alphabet[Math.floor(Math.random() * alphabet.length)];
+export async function buildPromoCustomerKey(
+  customerPhone: string,
+  customerEmail = '',
+): Promise<string | null> {
+  const cleanPhone = normalizePhone(customerPhone);
+  const cleanEmail = customerEmail.trim().toLowerCase();
+  const seed =
+    cleanPhone.length >= 8
+      ? `phone:${cleanPhone}`
+      : cleanEmail.includes('@')
+        ? `email:${cleanEmail}`
+        : '';
+  if (!seed) return null;
+  const encoded = new TextEncoder().encode(seed);
+  const hashBuffer = await globalThis.crypto.subtle.digest('SHA-256', encoded);
+  const hex = Array.from(new Uint8Array(hashBuffer))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+  return `cust_${hex.slice(0, 32)}`;
+}
+
+function randomFromAlphabet(alphabet: string, length: number): string {
+  const bytes = new Uint8Array(length);
+  if (globalThis.crypto?.getRandomValues) {
+    globalThis.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
   }
+  let out = '';
+  for (let i = 0; i < length; i++) {
+    out += alphabet[bytes[i] % alphabet.length];
+  }
+  return out;
+}
+
+export function generateOrderId(now = Date.now()): string {
+  const suffix = randomFromAlphabet('abcdefghijklmnopqrstuvwxyz0123456789', 6);
   return `ord_${now}_${suffix}`;
 }
 
@@ -74,11 +127,7 @@ export function generateOrderNumber(date = new Date()): string {
   const yy = String(date.getUTCFullYear()).slice(-2);
   const mm = String(date.getUTCMonth() + 1).padStart(2, '0');
   const dd = String(date.getUTCDate()).padStart(2, '0');
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-  let rand = '';
-  for (let i = 0; i < 4; i++) {
-    rand += alphabet[Math.floor(Math.random() * alphabet.length)];
-  }
+  const rand = randomFromAlphabet('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', 6);
   return `ZYV-${yy}${mm}${dd}-${rand}`;
 }
 
@@ -110,12 +159,20 @@ export interface PromoValidationResult {
   message: string;
 }
 
+export interface PromoValidationOptions {
+  nowMs?: number;
+  liveUsedCount?: number;
+  customerUses?: number;
+}
+
 export function validateAndApplyPromo(
   rawCode: string,
   subtotal: number,
   promoCodes: PromoCode[],
   lang: AppLanguage = 'mn',
+  options?: PromoValidationOptions,
 ): PromoValidationResult {
+  const nowMs = options?.nowMs ?? Date.now();
   const cleanCode = rawCode.trim().toUpperCase();
   if (!cleanCode) {
     return {
@@ -130,6 +187,45 @@ export function validateAndApplyPromo(
       valid: false,
       discountAmount: 0,
       message: lang === 'en' ? 'Invalid or inactive promo code.' : 'Хүчингүй эсвэл идэвхгүй промо код байна.',
+    };
+  }
+  if (typeof match.startsAtMs === 'number' && nowMs < match.startsAtMs) {
+    return {
+      valid: false,
+      discountAmount: 0,
+      message: lang === 'en' ? 'This promo code is not active yet.' : 'Энэ промо кодын эхлэх хугацаа болоогүй байна.',
+    };
+  }
+  if (typeof match.expiresAtMs === 'number' && nowMs > match.expiresAtMs) {
+    return {
+      valid: false,
+      discountAmount: 0,
+      message: lang === 'en' ? 'This promo code has expired.' : 'Энэ промо кодын хугацаа дууссан байна.',
+    };
+  }
+  const effectiveUsed = Math.max(match.usedCount ?? 0, options?.liveUsedCount ?? 0);
+  if (typeof match.maxUses === 'number' && match.maxUses > 0 && effectiveUsed >= match.maxUses) {
+    return {
+      valid: false,
+      discountAmount: 0,
+      message:
+        lang === 'en'
+          ? 'This promo code has reached its usage limit.'
+          : 'Энэ промо кодын нийт ашиглах тоо дууссан байна.',
+    };
+  }
+  if (
+    typeof match.perCustomerLimit === 'number' &&
+    match.perCustomerLimit > 0 &&
+    (options?.customerUses ?? 0) >= match.perCustomerLimit
+  ) {
+    return {
+      valid: false,
+      discountAmount: 0,
+      message:
+        lang === 'en'
+          ? `Limit of ${match.perCustomerLimit} use(s) per customer reached for this code.`
+          : `Нэг хэрэглэгч энэ кодыг хамгийн ихдээ ${match.perCustomerLimit} удаа ашиглах боломжтой.`,
     };
   }
   if (match.minSubtotal && subtotal < match.minSubtotal) {
@@ -159,6 +255,120 @@ export function validateAndApplyPromo(
         : match.type === 'percent'
           ? `${match.code.toUpperCase()} (-${match.value}%) амжилттай хэрэгжлээ.`
           : `${match.code.toUpperCase()} (-${formatMnt(discountAmount)}) амжилттай хэрэгжлээ.`,
+  };
+}
+
+export interface CartReconciliationResult {
+  items: CartItem[];
+  changed: boolean;
+  notices: string[];
+  blockedItemKeys: string[];
+}
+
+export function reconcileCartWithProducts(
+  cart: CartItem[],
+  products: Product[],
+  nowMs: number = Date.now(),
+  lang: AppLanguage = 'mn',
+): CartReconciliationResult {
+  if (cart.length === 0 || products.length === 0) {
+    return { items: cart, changed: false, notices: [], blockedItemKeys: [] };
+  }
+
+  let changed = false;
+  const notices: string[] = [];
+  const blockedItemKeys: string[] = [];
+  const nextItems: CartItem[] = [];
+
+  for (const item of cart) {
+    const key = `${item.productId}::${item.size}`;
+    const live = products.find((p) => p.id === item.productId);
+
+    if (!live || !isProductLive(live, nowMs)) {
+      blockedItemKeys.push(key);
+      notices.push(
+        lang === 'en'
+          ? `"${item.name}" (${item.size}) is currently unavailable — please remove it.`
+          : `"${item.name}" (${item.size}) одоогоор захиалах боломжгүй байна — сагснаас хасна уу.`,
+      );
+      nextItems.push(item);
+      continue;
+    }
+
+    const available = getSizeStock(live, item.size);
+    if (available <= 0) {
+      blockedItemKeys.push(key);
+      notices.push(
+        lang === 'en'
+          ? `"${live.name}" (${item.size}) just sold out — please remove it.`
+          : `"${live.name}" (${item.size}) хэмжээ дууссан байна — сагснаас хасна уу.`,
+      );
+      nextItems.push({
+        ...item,
+        name: live.name,
+        sku: live.sku,
+        category: live.category,
+        unitPrice: live.price,
+        imageUrl: live.imageUrl,
+        garmentType: live.garmentType,
+        motifType: live.motifType,
+      });
+      if (item.unitPrice !== live.price || item.name !== live.name || item.imageUrl !== live.imageUrl) {
+        changed = true;
+      }
+      continue;
+    }
+
+    let nextQty = item.quantity;
+    if (item.quantity > available) {
+      nextQty = available;
+      changed = true;
+      notices.push(
+        lang === 'en'
+          ? `Adjusted "${live.name}" (${item.size}) quantity from ${item.quantity} to ${available} remaining in stock.`
+          : `"${live.name}" (${item.size}) тоо ширхэгийг үлдэгдэл ${available} ширхэгээр шинэчиллээ.`,
+      );
+    }
+
+    if (item.unitPrice !== live.price) {
+      changed = true;
+      notices.push(
+        lang === 'en'
+          ? `Price updated for "${live.name}": ${formatMnt(item.unitPrice)} → ${formatMnt(live.price)}.`
+          : `"${live.name}" үнэ шинэчлэгдлээ: ${formatMnt(item.unitPrice)} → ${formatMnt(live.price)}.`,
+      );
+    }
+
+    if (
+      item.name !== live.name ||
+      item.sku !== live.sku ||
+      item.category !== live.category ||
+      item.imageUrl !== live.imageUrl ||
+      item.garmentType !== live.garmentType ||
+      item.motifType !== live.motifType
+    ) {
+      changed = true;
+    }
+
+    nextItems.push({
+      productId: live.id,
+      sku: live.sku,
+      name: live.name,
+      category: live.category,
+      size: item.size,
+      unitPrice: live.price,
+      quantity: nextQty,
+      imageUrl: live.imageUrl,
+      garmentType: live.garmentType,
+      motifType: live.motifType,
+    });
+  }
+
+  return {
+    items: nextItems,
+    changed,
+    notices,
+    blockedItemKeys,
   };
 }
 

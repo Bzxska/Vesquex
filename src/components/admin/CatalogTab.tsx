@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowDown, ArrowUp, Database, Plus, Trash2, Upload, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Calendar, Database, Plus, Trash2, Upload, X } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import {
   deleteProductAdmin,
@@ -7,6 +7,7 @@ import {
   saveStoreConfigAdmin,
   seedDefaultCatalogAdmin,
 } from '../../lib/firestoreService';
+import { deleteProductImageByUrl, uploadProductImageToStorage } from '../../lib/storageService';
 import type {
   AppLanguage,
   CustomSizeChart,
@@ -15,9 +16,15 @@ import type {
   Product,
 } from '../../types/vesquex';
 import { formatMnt, sanitizeDocId } from '../../utils/commerce';
-import { tx } from '../../utils/i18n';
-import { compressProductImageFile } from '../../utils/imageProcessing';
+import { formatLocalizedDateTime, tx } from '../../utils/i18n';
 import { GarmentVisual } from '../GarmentVisual';
+
+function toDatetimeLocal(ms: number | undefined): string {
+  if (!ms || !Number.isFinite(ms)) return '';
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 
 function createBlankProduct(
   nextOrder: number,
@@ -51,12 +58,15 @@ function createBlankProduct(
 }
 
 export function CatalogTab() {
-  const { lang, products, usingSeedFallback, storeConfig } = useStore();
+  const { lang, nowMs, products, usingSeedFallback, storeConfig } = useStore();
   const [editing, setEditing] = useState<Product | null>(null);
   const [sizesInput, setSizesInput] = useState('S, M, L, XL');
   const [removeBg, setRemoveBg] = useState(false);
   const [galleryUrlDraft, setGalleryUrlDraft] = useState('');
   const [useCustomChart, setUseCustomChart] = useState(false);
+  const [primaryUploadPct, setPrimaryUploadPct] = useState<number | null>(null);
+  const [galleryUploadPct, setGalleryUploadPct] = useState<number | null>(null);
+  const [pendingDeleteUrls, setPendingDeleteUrls] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -100,6 +110,9 @@ export function CatalogTab() {
     setEditing(target);
     setSizesInput(target.sizes.join(', '));
     setUseCustomChart(Boolean(target.customSizeChart));
+    setPrimaryUploadPct(null);
+    setGalleryUploadPct(null);
+    setPendingDeleteUrls([]);
     setFeedback(null);
   };
 
@@ -120,18 +133,25 @@ export function CatalogTab() {
 
   const handlePrimaryImageUpload = async (file: File | undefined) => {
     if (!file || !editing) return;
+    const productIdHint = editing.id || sanitizeDocId(`${editing.sku}-${editing.name}`);
+    setPrimaryUploadPct(0);
+    setFeedback(null);
     try {
-      const dataUri = await compressProductImageFile(file, {
-        maxChars: 135000,
+      const prevUrl = editing.imageUrl;
+      const result = await uploadProductImageToStorage(file, productIdHint, {
         removeBackground: removeBg,
         lang,
+        onProgress: (pct) => setPrimaryUploadPct(pct),
       });
-      setEditing({ ...editing, imageUrl: dataUri });
+      if (prevUrl && prevUrl !== result.url) {
+        setPendingDeleteUrls((prev) => [...prev, prevUrl]);
+      }
+      setEditing((prev) => (prev ? { ...prev, imageUrl: result.url } : prev));
       setFeedback(
         tx(
           lang,
-          `Үндсэн зураг шахагдлаа (${dataUri.length.toLocaleString()} тэмдэгт).`,
-          `Primary image compressed (${dataUri.length.toLocaleString()} chars).`,
+          'Үндсэн зураг Firebase Storage руу амжилттай байршлаа.',
+          'Primary image uploaded to Firebase Storage.',
         ),
       );
     } catch (err: unknown) {
@@ -140,6 +160,8 @@ export function CatalogTab() {
           ? err.message
           : tx(lang, 'Зураг байршуулахад алдаа гарлаа.', 'Image upload failed.'),
       );
+    } finally {
+      setPrimaryUploadPct(null);
     }
   };
 
@@ -152,18 +174,25 @@ export function CatalogTab() {
       );
       return;
     }
+    const productIdHint = editing.id || sanitizeDocId(`${editing.sku}-${editing.name}`);
+    setGalleryUploadPct(0);
+    setFeedback(null);
     try {
-      const dataUri = await compressProductImageFile(file, {
-        maxChars: 120000,
+      const result = await uploadProductImageToStorage(file, productIdHint, {
         removeBackground: removeBg,
         lang,
+        onProgress: (pct) => setGalleryUploadPct(pct),
       });
-      setEditing({ ...editing, galleryUrls: [...current, dataUri] });
+      setEditing((prev) =>
+        prev
+          ? { ...prev, galleryUrls: [...(prev.galleryUrls ?? []), result.url].slice(0, 4) }
+          : prev,
+      );
       setFeedback(
         tx(
           lang,
-          `Галерейн зураг нэмэгдлээ (${dataUri.length.toLocaleString()} тэмдэгт).`,
-          `Gallery image added (${dataUri.length.toLocaleString()} chars).`,
+          'Галерейн зураг Firebase Storage руу нэмэгдлээ.',
+          'Gallery image uploaded to Firebase Storage.',
         ),
       );
     } catch (err: unknown) {
@@ -172,6 +201,8 @@ export function CatalogTab() {
           ? err.message
           : tx(lang, 'Галерей байршуулахад алдаа гарлаа.', 'Gallery upload failed.'),
       );
+    } finally {
+      setGalleryUploadPct(null);
     }
   };
 
@@ -197,6 +228,13 @@ export function CatalogTab() {
         customSizeChart: useCustomChart ? editing.customSizeChart : undefined,
       };
       await saveProductAdmin(payload, usingSeedFallback);
+      if (pendingDeleteUrls.length > 0) {
+        const toDelete = pendingDeleteUrls.filter(
+          (u) => u !== payload.imageUrl && !(payload.galleryUrls ?? []).includes(u),
+        );
+        await Promise.all(toDelete.map((u) => deleteProductImageByUrl(u)));
+      }
+      setPendingDeleteUrls([]);
       setEditing(null);
       setFeedback(
         tx(lang, `"${payload.name}" бүтээгдэхүүн хадгалагдлаа.`, `Saved product "${payload.name}".`),
@@ -247,6 +285,8 @@ export function CatalogTab() {
   const handleDeleteProduct = async (product: Product) => {
     try {
       await deleteProductAdmin(product.id, usingSeedFallback);
+      const urlsToRemove = [product.imageUrl, ...(product.galleryUrls ?? [])].filter(Boolean);
+      await Promise.all(urlsToRemove.map((u) => deleteProductImageByUrl(u)));
       setFeedback(tx(lang, `"${product.name}" устгагдлаа.`, `Removed "${product.name}".`));
     } catch (err: unknown) {
       setFeedback(
@@ -437,7 +477,7 @@ export function CatalogTab() {
                   {p.stock}
                 </td>
                 <td className="py-2.5 px-3">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => void handleQuickToggle(p, 'active')}
@@ -460,6 +500,12 @@ export function CatalogTab() {
                     >
                       {tx(lang, 'Онцлох', 'Featured')}
                     </button>
+                    {p.active && p.publishAtMs && p.publishAtMs > nowMs && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-mono border border-[#FBBF24]/45 bg-[#20190B] text-[#FBBF24]">
+                        <Calendar className="w-2.5 h-2.5" />
+                        {tx(lang, 'Төлөвлөгдсөн', 'Scheduled')} · {formatLocalizedDateTime(p.publishAtMs, lang)}
+                      </span>
+                    )}
                   </div>
                 </td>
                 <td className="py-2.5 px-4 text-right">
@@ -747,6 +793,65 @@ export function CatalogTab() {
               </label>
             </div>
 
+            {/* Scheduled Drop Release Timestamp */}
+            <div className="p-4 bg-[#09090D] border border-[#232330] flex flex-col gap-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-[#F2F3F7]">
+                  <Calendar className="w-3.5 h-3.5 text-[#FF6B74]" />
+                  <span>{tx(lang, 'Төлөвлөсөн нээлтийн цаг (Сонголттой)', 'Scheduled Drop Release (Optional)')}</span>
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {Number.isFinite(Date.parse(storeConfig.siteContent.dropBannerTargetIso || '')) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const bannerMs = Date.parse(storeConfig.siteContent.dropBannerTargetIso || '');
+                        if (Number.isFinite(bannerMs)) {
+                          setEditing({ ...editing, publishAtMs: bannerMs });
+                        }
+                      }}
+                      className="px-2.5 py-1 border border-white/20 bg-white/[0.04] font-mono text-[11px] text-[#FFFFFF] hover:border-[#FF4D5A] cursor-pointer"
+                    >
+                      {tx(lang, 'Дроп тоолууртай тааруулах', 'Sync Drop Banner')}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setEditing({ ...editing, publishAtMs: undefined })}
+                    className="px-2.5 py-1 border border-white/15 text-[11px] text-[#9D9FAA] hover:text-[#FFFFFF] cursor-pointer"
+                  >
+                    {tx(lang, 'Одоо нийтлэх', 'Clear Schedule')}
+                  </button>
+                </div>
+              </div>
+              <input
+                type="datetime-local"
+                value={toDatetimeLocal(editing.publishAtMs)}
+                onChange={(e) => {
+                  if (!e.target.value) {
+                    setEditing({ ...editing, publishAtMs: undefined });
+                    return;
+                  }
+                  const ms = Date.parse(e.target.value);
+                  setEditing({ ...editing, publishAtMs: Number.isFinite(ms) ? ms : undefined });
+                }}
+                className="w-full sm:w-72 px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#FFFFFF]"
+              />
+              <p className="text-[11px] text-[#9D9FAA]">
+                {editing.publishAtMs && editing.publishAtMs > nowMs
+                  ? tx(
+                      lang,
+                      `Энэ загвар ${formatLocalizedDateTime(editing.publishAtMs, lang)} хүртэл дэлгүүрт харагдахгүй бөгөөд захиалах боломжгүй байна.`,
+                      `Hidden from customers and checkout until ${formatLocalizedDateTime(editing.publishAtMs, lang)}.`,
+                    )
+                  : tx(
+                      lang,
+                      'Хоосон үлдээвэл "Идэвхтэй" төлөвтэй үед дэлгүүрт шууд харагдана.',
+                      'Leave blank to publish immediately whenever Active is enabled.',
+                    )}
+              </p>
+            </div>
+
             {/* Sizes & Per-Size Stock */}
             <div className="p-4 bg-[#09090D] border border-[#232330] flex flex-col gap-3">
               <label className="flex flex-col gap-1">
@@ -818,12 +923,21 @@ export function CatalogTab() {
                   )}
                   className="flex-1 px-3 py-2 bg-[#040407] border border-white/15 text-[#FFFFFF] placeholder:text-[#686A78] focus:outline-none focus:border-[#FFFFFF]"
                 />
-                <label className="y2k-chamfer y2k-chrome-btn inline-flex items-center justify-center gap-1.5 px-3.5 py-2 font-bold cursor-pointer shrink-0">
+                <label
+                  className={`y2k-chamfer y2k-chrome-btn inline-flex items-center justify-center gap-1.5 px-3.5 py-2 font-bold shrink-0 ${
+                    primaryUploadPct !== null ? 'opacity-60 cursor-wait' : 'cursor-pointer'
+                  }`}
+                >
                   <Upload className="w-3.5 h-3.5" />
-                  <span>{tx(lang, 'Зураг оруулах', 'Upload Image')}</span>
+                  <span>
+                    {primaryUploadPct !== null
+                      ? `${tx(lang, 'Байршуулж байна', 'Uploading')} ${primaryUploadPct}%`
+                      : tx(lang, 'Зураг оруулах', 'Upload Image')}
+                  </span>
                   <input
                     type="file"
                     accept="image/*"
+                    disabled={primaryUploadPct !== null}
                     className="hidden"
                     onChange={(e) => void handlePrimaryImageUpload(e.target.files?.[0])}
                   />
@@ -857,12 +971,21 @@ export function CatalogTab() {
                   >
                     {tx(lang, 'URL нэмэх', 'Add URL')}
                   </button>
-                  <label className="inline-flex items-center justify-center gap-1 px-3 py-1.5 border border-white/30 text-[#FFFFFF] hover:bg-[#FFFFFF] hover:text-[#040407] transition-colors cursor-pointer">
+                  <label
+                    className={`inline-flex items-center justify-center gap-1 px-3 py-1.5 border border-white/30 text-[#FFFFFF] hover:bg-[#FFFFFF] hover:text-[#040407] transition-colors ${
+                      galleryUploadPct !== null ? 'opacity-60 cursor-wait' : 'cursor-pointer'
+                    }`}
+                  >
                     <Upload className="w-3 h-3" />
-                    <span>{tx(lang, 'Галерей зураг', 'Gallery Upload')}</span>
+                    <span>
+                      {galleryUploadPct !== null
+                        ? `${tx(lang, 'Байршуулж байна', 'Uploading')} ${galleryUploadPct}%`
+                        : tx(lang, 'Галерей зураг', 'Gallery Upload')}
+                    </span>
                     <input
                       type="file"
                       accept="image/*"
+                      disabled={galleryUploadPct !== null}
                       className="hidden"
                       onChange={(e) => void handleGalleryImageUpload(e.target.files?.[0])}
                     />
@@ -875,12 +998,13 @@ export function CatalogTab() {
                         <img src={url} alt="" className="w-full h-full object-cover" />
                         <button
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
+                            setPendingDeleteUrls((prev) => [...prev, url]);
                             setEditing({
                               ...editing,
                               galleryUrls: editing.galleryUrls?.filter((_, i) => i !== idx),
-                            })
-                          }
+                            });
+                          }}
                           className="absolute -top-1.5 -right-1.5 bg-[#FF4D5E] text-[#040407] p-0.5 cursor-pointer"
                         >
                           <X className="w-3 h-3" />
@@ -1004,8 +1128,8 @@ export function CatalogTab() {
               </button>
               <button
                 type="submit"
-                disabled={saving}
-                className="y2k-chamfer y2k-chrome-btn px-5 py-2 font-bold transition-all cursor-pointer"
+                disabled={saving || primaryUploadPct !== null || galleryUploadPct !== null}
+                className="y2k-chamfer y2k-chrome-btn px-5 py-2 font-bold transition-all disabled:opacity-50 cursor-pointer"
               >
                 {saving
                   ? tx(lang, 'Хадгалж байна...', 'Saving...')

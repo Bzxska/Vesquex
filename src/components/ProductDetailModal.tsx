@@ -1,14 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Minus, Plus, Ruler, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { formatMnt, getSizeStock } from '../utils/commerce';
-import { tx } from '../utils/i18n';
+import { formatMnt, getSizeStock, isProductLive } from '../utils/commerce';
+import { formatLocalizedDateTime, tx } from '../utils/i18n';
 import { resolveChartModeForProduct } from '../utils/sizing';
 import { GarmentVisual, MotifGlyph } from './GarmentVisual';
 
 export function ProductDetailModal() {
   const {
     lang,
+    nowMs,
     selectedProduct,
     setSelectedProduct,
     cart,
@@ -59,6 +60,7 @@ export function ProductDetailModal() {
 
   if (!selectedProduct) return null;
 
+  const isLive = isProductLive(selectedProduct, nowMs);
   const sizeStock = getSizeStock(selectedProduct, selectedSize);
   const alreadyInCart =
     cart.find((c) => c.productId === selectedProduct.id && c.size === selectedSize)?.quantity ?? 0;
@@ -77,6 +79,18 @@ export function ProductDetailModal() {
       : storeConfig.sizeCharts.bottoms;
 
   const handleAdd = () => {
+    if (!isLive) {
+      setFeedback(
+        selectedProduct.publishAtMs && selectedProduct.publishAtMs > nowMs
+          ? tx(
+              lang,
+              `Энэ загвар ${formatLocalizedDateTime(selectedProduct.publishAtMs, lang)} цагт нээгдэнэ.`,
+              `This item drops on ${formatLocalizedDateTime(selectedProduct.publishAtMs, lang)}.`,
+            )
+          : tx(lang, 'Энэ загвар одоогоор захиалах боломжгүй байна.', 'This item is currently unavailable.'),
+      );
+      return;
+    }
     if (remainingAddable <= 0) {
       setFeedback(
         sizeStock <= 0
@@ -284,13 +298,25 @@ export function ProductDetailModal() {
               </div>
             </div>
 
+            {!isLive && (
+              <div className="p-3 bg-[#1D0E12] border border-[#FF4D5A]/40 text-xs text-[#FF8A95]">
+                {selectedProduct.publishAtMs && selectedProduct.publishAtMs > nowMs
+                  ? tx(
+                      lang,
+                      `Товлосон нээлт: ${formatLocalizedDateTime(selectedProduct.publishAtMs, lang)}`,
+                      `Scheduled release: ${formatLocalizedDateTime(selectedProduct.publishAtMs, lang)}`,
+                    )
+                  : tx(lang, 'Энэ загвар түр хаагдсан байна.', 'This item is currently unavailable.')}
+              </div>
+            )}
+
             {/* Quantity Stepper + Add to Bag */}
             <div className="flex items-center gap-3 pt-1">
               <div className="inline-flex items-center border border-[#232330] bg-[#070709]">
                 <button
                   type="button"
                   aria-label={tx(lang, 'Тоо ширхэг хасах', 'Decrease quantity')}
-                  disabled={quantity <= 1}
+                  disabled={!isLive || quantity <= 1}
                   onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                   className="p-3 text-[#F2F3F7] hover:bg-[#161620] disabled:opacity-40 cursor-pointer"
                 >
@@ -302,7 +328,7 @@ export function ProductDetailModal() {
                 <button
                   type="button"
                   aria-label={tx(lang, 'Тоо ширхэг нэмэх', 'Increase quantity')}
-                  disabled={quantity >= Math.max(1, remainingAddable)}
+                  disabled={!isLive || quantity >= Math.max(1, remainingAddable)}
                   onClick={() => setQuantity((q) => Math.min(Math.max(1, remainingAddable), q + 1))}
                   className="p-3 text-[#F2F3F7] hover:bg-[#161620] disabled:opacity-40 cursor-pointer"
                 >
@@ -312,15 +338,17 @@ export function ProductDetailModal() {
 
               <button
                 type="button"
-                disabled={sizeStock <= 0 || remainingAddable <= 0}
+                disabled={!isLive || sizeStock <= 0 || remainingAddable <= 0}
                 onClick={handleAdd}
                 className="y2k-chamfer y2k-chrome-btn flex-1 py-3 px-5 text-sm font-bold disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
               >
-                {sizeStock <= 0
-                  ? tx(lang, 'Дууссан', 'Sold Out')
-                  : remainingAddable <= 0
-                    ? tx(lang, 'Боломжит үлдэгдэл сагсанд орсон', 'Max Stock in Bag')
-                    : `${tx(lang, 'Сагсанд хийх', 'Add to Bag')} · ${formatMnt(selectedProduct.price * quantity)}`}
+                {!isLive
+                  ? tx(lang, 'Нээлт хүлээгдэж байна', 'Drop Scheduled')
+                  : sizeStock <= 0
+                    ? tx(lang, 'Дууссан', 'Sold Out')
+                    : remainingAddable <= 0
+                      ? tx(lang, 'Боломжит үлдэгдэл сагсанд орсон', 'Max Stock in Bag')
+                      : `${tx(lang, 'Сагсанд хийх', 'Add to Bag')} · ${formatMnt(selectedProduct.price * quantity)}`}
               </button>
             </div>
 

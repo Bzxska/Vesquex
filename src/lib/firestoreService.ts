@@ -5,11 +5,14 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
+  query,
   runTransaction,
   serverTimestamp,
   setDoc,
   Timestamp,
   updateDoc,
+  where,
   writeBatch,
   type DocumentData,
 } from 'firebase/firestore';
@@ -25,23 +28,33 @@ import type {
   OrderStatus,
   OrderStatusLookup,
   Product,
+  PromoCode,
   StoreConfig,
 } from '../types/vesquex';
 import {
   buildItemsSummary,
   buildOrderLookupId,
+  buildPromoCustomerKey,
+  calculateCheckoutTotals,
   deriveProductStock,
   generateOrderId,
   generateOrderNumber,
   getSizeStock,
+  isProductLive,
   normalizePhone,
   sanitizeDocId,
+  validateAndApplyPromo,
 } from '../utils/commerce';
 
 export function timestampToMs(val: unknown): number {
   if (!val) return Date.now();
   if (val instanceof Timestamp) return val.toMillis();
-  if (typeof val === 'object' && val !== null && 'toMillis' in val && typeof (val as { toMillis: () => number }).toMillis === 'function') {
+  if (
+    typeof val === 'object' &&
+    val !== null &&
+    'toMillis' in val &&
+    typeof (val as { toMillis: () => number }).toMillis === 'function'
+  ) {
     return (val as { toMillis: () => number }).toMillis();
   }
   if (typeof val === 'number' && Number.isFinite(val)) return val;
@@ -87,6 +100,9 @@ export function mapProductDoc(id: string, data: DocumentData): Product {
       ? data.galleryUrls.map(String).slice(0, 4)
       : undefined,
     customSizeChart: data.customSizeChart ?? undefined,
+    publishAtMs: data.publishAt ? timestampToMs(data.publishAt) : undefined,
+    lastReservationOrderId:
+      typeof data.lastReservationOrderId === 'string' ? data.lastReservationOrderId : undefined,
     createdAtMs: data.createdAt ? timestampToMs(data.createdAt) : undefined,
     updatedAtMs: data.updatedAt ? timestampToMs(data.updatedAt) : undefined,
   };
@@ -118,11 +134,52 @@ export function mapOrderDoc(id: string, data: DocumentData): Order {
     promoCode: typeof data.promoCode === 'string' ? data.promoCode : undefined,
     transferNote: typeof data.transferNote === 'string' ? data.transferNote : undefined,
     stockDeducted: typeof data.stockDeducted === 'boolean' ? data.stockDeducted : undefined,
+    expiresAtMs: data.expiresAt ? timestampToMs(data.expiresAt) : undefined,
     adminNotes: typeof data.adminNotes === 'string' ? data.adminNotes : undefined,
     verifiedBy: typeof data.verifiedBy === 'string' ? data.verifiedBy : undefined,
     createdAtMs: timestampToMs(data.createdAt),
     updatedAtMs: timestampToMs(data.updatedAt),
   };
+}
+
+function mapPromoCodeEntry(raw: unknown): PromoCode | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const p = raw as Record<string, unknown>;
+  const code = String(p.code ?? '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, '')
+    .slice(0, 32);
+  if (!code) return null;
+  const mapped: PromoCode = {
+    code,
+    type: p.type === 'fixed' ? 'fixed' : 'percent',
+    value: Math.max(0, Number(p.value ?? 0)),
+    active: Boolean(p.active ?? true),
+  };
+  if (typeof p.minSubtotal === 'number' && Number.isFinite(p.minSubtotal) && p.minSubtotal > 0) {
+    mapped.minSubtotal = Math.round(p.minSubtotal);
+  }
+  if (typeof p.startsAtMs === 'number' && Number.isFinite(p.startsAtMs)) {
+    mapped.startsAtMs = Math.round(p.startsAtMs);
+  }
+  if (typeof p.expiresAtMs === 'number' && Number.isFinite(p.expiresAtMs)) {
+    mapped.expiresAtMs = Math.round(p.expiresAtMs);
+  }
+  if (typeof p.maxUses === 'number' && Number.isFinite(p.maxUses) && p.maxUses > 0) {
+    mapped.maxUses = Math.floor(p.maxUses);
+  }
+  if (typeof p.usedCount === 'number' && Number.isFinite(p.usedCount) && p.usedCount >= 0) {
+    mapped.usedCount = Math.floor(p.usedCount);
+  }
+  if (
+    typeof p.perCustomerLimit === 'number' &&
+    Number.isFinite(p.perCustomerLimit) &&
+    p.perCustomerLimit > 0
+  ) {
+    mapped.perCustomerLimit = Math.floor(p.perCustomerLimit);
+  }
+  return mapped;
 }
 
 export function mapStoreConfigDoc(data: DocumentData | undefined): StoreConfig {
@@ -141,6 +198,15 @@ export function mapStoreConfigDoc(data: DocumentData | undefined): StoreConfig {
         }))
       : DEFAULT_STORE_CONFIG.categories;
 
+  const mappedPromos = Array.isArray(data.promoCodes)
+    ? (data.promoCodes.map(mapPromoCodeEntry).filter(Boolean) as PromoCode[])
+    : DEFAULT_STORE_CONFIG.promoCodes;
+
+  const rawResHours =
+    typeof data.reservationWindowHours === 'number' && Number.isFinite(data.reservationWindowHours)
+      ? Math.min(168, Math.max(1, Math.round(data.reservationWindowHours)))
+      : (DEFAULT_STORE_CONFIG.reservationWindowHours ?? 24);
+
   return {
     bankName: String(data.bankName ?? DEFAULT_STORE_CONFIG.bankName),
     accountHolder: String(data.accountHolder ?? DEFAULT_STORE_CONFIG.accountHolder),
@@ -157,10 +223,9 @@ export function mapStoreConfigDoc(data: DocumentData | undefined): StoreConfig {
       typeof data.flatShippingFee === 'number'
         ? data.flatShippingFee
         : DEFAULT_STORE_CONFIG.flatShippingFee,
+    reservationWindowHours: rawResHours,
     categories: mappedCategories,
-    promoCodes: Array.isArray(data.promoCodes)
-      ? data.promoCodes
-      : DEFAULT_STORE_CONFIG.promoCodes,
+    promoCodes: mappedPromos,
     sizeCharts: data.sizeCharts
       ? {
           tops: Array.isArray(data.sizeCharts.tops)
@@ -206,6 +271,81 @@ export async function checkIsAdmin(user: User | null): Promise<boolean> {
   }
 }
 
+export interface PromoUsageSnapshot {
+  liveUsedCount: number;
+  customerUses: number;
+}
+
+export async function fetchPromoUsageSnapshot(
+  promoCode: string,
+  customerPhone = '',
+  customerEmail = '',
+): Promise<PromoUsageSnapshot> {
+  const cleanCode = promoCode
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, '')
+    .slice(0, 32);
+  if (!cleanCode || !isFirebaseConfigured) {
+    return { liveUsedCount: 0, customerUses: 0 };
+  }
+
+  let liveUsedCount = 0;
+  let customerUses = 0;
+  try {
+    const usageSnap = await getDoc(doc(db, 'promoUsage', cleanCode));
+    if (usageSnap.exists()) {
+      const val = Number(usageSnap.data().usedCount ?? 0);
+      if (Number.isFinite(val)) liveUsedCount = Math.max(0, Math.floor(val));
+    }
+
+    const customerKey = await buildPromoCustomerKey(customerPhone, customerEmail);
+    if (customerKey) {
+      const redempSnap = await getDoc(
+        doc(db, 'promoUsage', cleanCode, 'redemptions', customerKey),
+      );
+      if (redempSnap.exists()) {
+        const val = Number(redempSnap.data().uses ?? 0);
+        if (Number.isFinite(val)) customerUses = Math.max(0, Math.floor(val));
+      }
+    }
+  } catch {
+    // Non-fatal pre-check; transaction enforces authoritative check at submit time
+  }
+
+  return { liveUsedCount, customerUses };
+}
+
+export async function fetchPromoUsageMapAdmin(
+  codes: string[],
+): Promise<Record<string, number>> {
+  if (!isFirebaseConfigured || codes.length === 0) return {};
+  const uniqueCodes = Array.from(
+    new Set(
+      codes
+        .map((c) => c.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 32))
+        .filter(Boolean),
+    ),
+  );
+  const result: Record<string, number> = {};
+  await Promise.all(
+    uniqueCodes.map(async (code) => {
+      try {
+        const snap = await getDoc(doc(db, 'promoUsage', code));
+        if (snap.exists()) {
+          const val = Number(snap.data().usedCount ?? 0);
+          result[code] = Number.isFinite(val) ? Math.max(0, Math.floor(val)) : 0;
+        } else {
+          result[code] = 0;
+        }
+      } catch {
+        // Ignore single lookup error
+      }
+    }),
+  );
+  return result;
+}
+
 export interface CreateOrderInput {
   user: User | null;
   customerName: string;
@@ -225,149 +365,462 @@ export interface CreateOrderInput {
   senderAccountName: string;
   transferNote?: string;
   liveProducts: Product[];
+  storeConfig?: StoreConfig;
   lang?: AppLanguage;
+}
+
+class DomainCheckoutError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'DomainCheckoutError';
+  }
 }
 
 export async function createBankTransferOrder(input: CreateOrderInput): Promise<Order> {
   const lang = input.lang ?? 'mn';
-  // 1. Re-verify live stock for every cart line before writing
-  for (const item of input.items) {
-    let liveProduct = input.liveProducts.find((p) => p.id === item.productId);
-    if (isFirebaseConfigured) {
-      try {
-        const snap = await getDoc(doc(db, 'products', item.productId));
-        if (snap.exists()) {
-          liveProduct = mapProductDoc(snap.id, snap.data());
-        }
-      } catch {
-        // Fallback to live snapshot state if single read fails
-      }
-    }
-    if (!liveProduct || !liveProduct.active) {
-      throw new Error(
-        lang === 'en'
-          ? `"${item.name}" is currently unavailable.`
-          : `"${item.name}" бүтээгдэхүүн одоогоор борлуулалтанд байхгүй байна.`,
-      );
-    }
-    const available = getSizeStock(liveProduct, item.size);
-    if (item.quantity > available) {
-      throw new Error(
-        lang === 'en'
-          ? `Only ${available} unit(s) remain for "${item.name}" (${item.size}).`
-          : `"${item.name}" (${item.size}) хэмжээнээс зөвхөн ${available} ширхэг үлдсэн байна.`,
-      );
-    }
+  if (input.items.length === 0) {
+    throw new Error(lang === 'en' ? 'Your cart is empty.' : 'Таны сагс хоосон байна.');
+  }
+  if (input.items.length > 10) {
+    throw new Error(
+      lang === 'en'
+        ? 'Maximum 10 distinct line items per order.'
+        : 'Нэг захиалгад хамгийн ихдээ 10 төрлийн мөр багтах боломжтой.',
+    );
   }
 
   const nowMs = Date.now();
-  const orderId = generateOrderId(nowMs);
-  const orderNumber = generateOrderNumber(new Date(nowMs));
   const cleanPhone = normalizePhone(input.customerPhone);
   const cleanName = input.customerName.trim().slice(0, 100);
+  const cleanEmail = input.customerEmail.trim().slice(0, 150);
   const userId = input.user && input.user.emailVerified ? input.user.uid : 'guest';
-  const itemsCount = input.items.reduce((sum, i) => sum + i.quantity, 0);
-  const bankTransferRef = (
-    input.bankTransferRef?.trim() || `${cleanName} ${cleanPhone}`
-  ).slice(0, 80);
+  const cleanPromo = input.promoCode
+    ? input.promoCode
+        .trim()
+        .toUpperCase()
+        .replace(/[^A-Z0-9_-]/g, '')
+        .slice(0, 32)
+    : '';
+  const bankTransferRef = (input.bankTransferRef?.trim() || `${cleanName} ${cleanPhone}`).slice(
+    0,
+    80,
+  );
+  const fallbackConfig = input.storeConfig ?? DEFAULT_STORE_CONFIG;
 
-  const sanitizedItems: OrderItem[] = input.items.slice(0, 15).map((item) => ({
-    productId: item.productId,
-    sku: item.sku,
-    name: item.name.slice(0, 120),
-    category: item.category,
-    size: item.size.slice(0, 16),
-    unitPrice: Math.round(item.unitPrice),
-    quantity: Math.floor(item.quantity),
-  }));
-
-  // Strict Firestore /orders/{orderId} payload (no verifiedBy, no adminNotes, no stockDeducted)
-  const orderDocPayload: Record<string, unknown> = {
-    orderNumber,
-    userId,
-    customerName: cleanName,
-    customerEmail: input.customerEmail.trim().slice(0, 150),
-    customerPhone: cleanPhone,
-    shippingAddress: input.shippingAddress.trim().slice(0, 300),
-    city: input.city.trim().slice(0, 80),
-    postalCode: (input.postalCode?.trim() || '00000').slice(0, 24),
-    items: sanitizedItems,
-    itemsCount,
-    subtotal: Math.round(input.subtotal),
-    shippingFee: Math.round(input.shippingFee),
-    total: Math.round(input.total),
-    paymentMethod: 'bank_transfer',
-    bankTransferRef,
-    senderBankName: input.senderBankName.trim().slice(0, 100),
-    senderAccountName: input.senderAccountName.trim().slice(0, 100),
-    status: 'pending_verification',
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  };
-
-  if (input.discountAmount && input.discountAmount > 0) {
-    orderDocPayload.discountAmount = Math.round(input.discountAmount);
-  }
-  if (input.promoCode && input.promoCode.trim()) {
-    orderDocPayload.promoCode = input.promoCode.trim().toUpperCase().slice(0, 32);
-  }
-  if (input.transferNote && input.transferNote.trim()) {
-    orderDocPayload.transferNote = input.transferNote.trim().slice(0, 300);
-  }
-
-  if (isFirebaseConfigured) {
-    try {
-      await setDoc(doc(db, 'orders', orderId), orderDocPayload);
-    } catch (error) {
-      handleFirestoreError(error, OperationType.CREATE, `orders/${orderId}`);
-    }
-
-    // Non-fatal zero-PII lookup doc write to /orderStatus/{lookupId}
-    try {
-      const lookupId = await buildOrderLookupId(orderNumber, cleanPhone);
-      await setDoc(doc(db, 'orderStatus', lookupId), {
-        orderNumber,
-        status: 'pending_verification',
-        itemsCount,
-        itemsSummary: buildItemsSummary(sanitizedItems),
-        total: Math.round(input.total),
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
+  // Non-Firebase demo/offline fallback
+  if (!isFirebaseConfigured) {
+    const authItems: OrderItem[] = [];
+    for (const item of input.items) {
+      const liveProduct = input.liveProducts.find((p) => p.id === item.productId);
+      if (!liveProduct || !isProductLive(liveProduct, nowMs)) {
+        throw new Error(
+          lang === 'en'
+            ? `"${item.name}" is currently unavailable.`
+            : `"${item.name}" бүтээгдэхүүн одоогоор борлуулалтанд байхгүй байна.`,
+        );
+      }
+      const available = getSizeStock(liveProduct, item.size);
+      if (item.quantity > available) {
+        throw new Error(
+          lang === 'en'
+            ? `Only ${available} unit(s) remain for "${liveProduct.name}" (${item.size}).`
+            : `"${liveProduct.name}" (${item.size}) хэмжээнээс зөвхөн ${available} ширхэг үлдсэн байна.`,
+        );
+      }
+      authItems.push({
+        productId: liveProduct.id,
+        sku: liveProduct.sku,
+        name: liveProduct.name.slice(0, 120),
+        category: liveProduct.category,
+        size: item.size.slice(0, 16),
+        unitPrice: Math.round(liveProduct.price),
+        quantity: Math.floor(item.quantity),
       });
-    } catch {
-      // Non-fatal by design so checkout never fails if lookup sync encounters an issue
+    }
+
+    const subtotal = authItems.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
+    const itemsCount = authItems.reduce((sum, i) => sum + i.quantity, 0);
+    let discountAmount = 0;
+    let appliedPromo: string | undefined;
+    if (cleanPromo) {
+      const promoCheck = validateAndApplyPromo(
+        cleanPromo,
+        subtotal,
+        fallbackConfig.promoCodes,
+        lang,
+        { nowMs },
+      );
+      if (!promoCheck.valid) {
+        throw new Error(promoCheck.message);
+      }
+      discountAmount = promoCheck.discountAmount;
+      appliedPromo = promoCheck.code;
+    }
+    const totals = calculateCheckoutTotals(subtotal, discountAmount, fallbackConfig);
+    const resHours = Math.min(168, Math.max(1, fallbackConfig.reservationWindowHours ?? 24));
+    const expiresAtMs = nowMs + resHours * 3600_000;
+
+    return {
+      id: generateOrderId(nowMs),
+      orderNumber: generateOrderNumber(new Date(nowMs)),
+      userId,
+      customerName: cleanName,
+      customerEmail: cleanEmail,
+      customerPhone: cleanPhone,
+      shippingAddress: input.shippingAddress.trim().slice(0, 300),
+      city: input.city.trim().slice(0, 80),
+      postalCode: (input.postalCode?.trim() || '00000').slice(0, 24),
+      items: authItems,
+      itemsCount,
+      subtotal,
+      shippingFee: totals.shippingFee,
+      total: totals.total,
+      paymentMethod: 'bank_transfer',
+      bankTransferRef,
+      senderBankName: input.senderBankName.trim().slice(0, 100),
+      senderAccountName: input.senderAccountName.trim().slice(0, 100),
+      status: 'pending_verification',
+      stockDeducted: true,
+      expiresAtMs,
+      discountAmount: discountAmount > 0 ? discountAmount : undefined,
+      promoCode: appliedPromo,
+      transferNote: input.transferNote?.trim() ? input.transferNote.trim().slice(0, 300) : undefined,
+      createdAtMs: nowMs,
+      updatedAtMs: nowMs,
+    };
+  }
+
+  const customerKey = await buildPromoCustomerKey(cleanPhone, cleanEmail);
+  const uniqueProductIds = Array.from(new Set(input.items.map((i) => i.productId)));
+
+  let lastOrderId = generateOrderId(nowMs);
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const attemptNowMs = Date.now();
+    const orderId = generateOrderId(attemptNowMs);
+    lastOrderId = orderId;
+    const orderNumber = generateOrderNumber(new Date(attemptNowMs));
+    const lookupId = await buildOrderLookupId(orderNumber, cleanPhone, lang);
+
+    try {
+      const createdOrder = await runTransaction(db, async (transaction) => {
+        // 1. ALL READS FIRST
+        const cfgRef = doc(db, 'storeConfig', 'main');
+        const cfgSnap = await transaction.get(cfgRef);
+        const liveConfig = cfgSnap.exists() ? mapStoreConfigDoc(cfgSnap.data()) : fallbackConfig;
+
+        const orderNumRef = doc(db, 'orderNumbers', orderNumber);
+        const orderNumSnap = await transaction.get(orderNumRef);
+        if (orderNumSnap.exists()) {
+          throw new Error('__ORDER_NUMBER_COLLISION__');
+        }
+
+        const productMap = new Map<
+          string,
+          { ref: ReturnType<typeof doc>; product: Product; rawStock: number }
+        >();
+        for (const pid of uniqueProductIds) {
+          const pRef = doc(db, 'products', pid);
+          const pSnap = await transaction.get(pRef);
+          if (!pSnap.exists()) {
+            const missingItem = input.items.find((i) => i.productId === pid);
+            throw new DomainCheckoutError(
+              lang === 'en'
+                ? `"${missingItem?.name ?? pid}" is no longer available.`
+                : `"${missingItem?.name ?? pid}" бүтээгдэхүүн олдсонгүй.`,
+            );
+          }
+          const rawData = pSnap.data();
+          productMap.set(pid, {
+            ref: pRef,
+            product: mapProductDoc(pSnap.id, rawData),
+            rawStock: Number(rawData.stock ?? 0),
+          });
+        }
+
+        let promoUsageSnapData: { exists: boolean; usedCount: number } = {
+          exists: false,
+          usedCount: 0,
+        };
+        let redemptionSnapData: { exists: boolean; uses: number } = {
+          exists: false,
+          uses: 0,
+        };
+
+        if (cleanPromo) {
+          const pUsageSnap = await transaction.get(doc(db, 'promoUsage', cleanPromo));
+          if (pUsageSnap.exists()) {
+            promoUsageSnapData = {
+              exists: true,
+              usedCount: Math.max(0, Math.floor(Number(pUsageSnap.data().usedCount ?? 0))),
+            };
+          }
+          if (customerKey) {
+            const redempSnap = await transaction.get(
+              doc(db, 'promoUsage', cleanPromo, 'redemptions', customerKey),
+            );
+            if (redempSnap.exists()) {
+              redemptionSnapData = {
+                exists: true,
+                uses: Math.max(0, Math.floor(Number(redempSnap.data().uses ?? 0))),
+              };
+            }
+          }
+        }
+
+        // 2. VALIDATE STOCK, AVAILABILITY, & COMPUTE AUTHORITATIVE TOTALS
+        const deductedByProductAndSize = new Map<string, Map<string, number>>();
+        const authoritativeItems: OrderItem[] = [];
+
+        for (const item of input.items) {
+          const entry = productMap.get(item.productId)!;
+          const liveProduct = entry.product;
+
+          if (!isProductLive(liveProduct, attemptNowMs)) {
+            throw new DomainCheckoutError(
+              lang === 'en'
+                ? `"${liveProduct.name}" is currently unavailable or not yet dropped.`
+                : `"${liveProduct.name}" бүтээгдэхүүн одоогоор захиалах боломжгүй байна.`,
+            );
+          }
+
+          const sizeMap = deductedByProductAndSize.get(liveProduct.id) ?? new Map<string, number>();
+          const qtyRequested = Math.floor(item.quantity);
+          const alreadyQueuedQty = sizeMap.get(item.size) ?? 0;
+          const totalNeededForSize = alreadyQueuedQty + qtyRequested;
+          const available = getSizeStock(liveProduct, item.size);
+
+          if (qtyRequested < 1 || totalNeededForSize > available) {
+            throw new DomainCheckoutError(
+              lang === 'en'
+                ? `Only ${available} unit(s) remain for "${liveProduct.name}" (${item.size}).`
+                : `"${liveProduct.name}" (${item.size}) хэмжээнээс зөвхөн ${available} ширхэг үлдсэн байна.`,
+            );
+          }
+
+          sizeMap.set(item.size, totalNeededForSize);
+          deductedByProductAndSize.set(liveProduct.id, sizeMap);
+
+          authoritativeItems.push({
+            productId: liveProduct.id,
+            sku: liveProduct.sku,
+            name: liveProduct.name.slice(0, 120),
+            category: liveProduct.category,
+            size: item.size.slice(0, 16),
+            unitPrice: Math.round(liveProduct.price),
+            quantity: qtyRequested,
+          });
+        }
+
+        const subtotal = authoritativeItems.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
+        const itemsCount = authoritativeItems.reduce((sum, i) => sum + i.quantity, 0);
+
+        let discountAmount = 0;
+        let appliedPromoCode: string | undefined;
+
+        if (cleanPromo) {
+          const promoRes = validateAndApplyPromo(cleanPromo, subtotal, liveConfig.promoCodes, lang, {
+            nowMs: attemptNowMs,
+            liveUsedCount: promoUsageSnapData.usedCount,
+            customerUses: redemptionSnapData.uses,
+          });
+          if (!promoRes.valid) {
+            throw new DomainCheckoutError(promoRes.message);
+          }
+          discountAmount = promoRes.discountAmount;
+          appliedPromoCode = promoRes.code;
+        }
+
+        const totals = calculateCheckoutTotals(subtotal, discountAmount, liveConfig);
+        const resHours = Math.min(168, Math.max(1, Math.round(liveConfig.reservationWindowHours ?? 24)));
+        // Cap reservation delta at 167h55m so up to 5m client clock skew never fails Firestore's <= +168h rule
+        const safeWindowMs = Math.min(resHours * 3600_000, (168 * 60 - 5) * 60_000);
+        const expiresAtMs = attemptNowMs + Math.max(120_000, safeWindowMs);
+
+        // 3. WRITE ATOMICALLY (PRODUCTS + LOCK + ORDER + STATUS + PROMO USAGE)
+        for (const [pid, sizeMap] of deductedByProductAndSize.entries()) {
+          const { ref: prodRef, product: currentProduct, rawStock } = productMap.get(pid)!;
+          const nextSizeStock: Record<string, number> = { ...(currentProduct.sizeStock ?? {}) };
+          if (Object.keys(nextSizeStock).length === 0) {
+            for (const sz of currentProduct.sizes) {
+              nextSizeStock[sz] = Math.floor(
+                currentProduct.stock / Math.max(1, currentProduct.sizes.length),
+              );
+            }
+          }
+
+          for (const [sz, qtyToDeduct] of sizeMap.entries()) {
+            const prevQty = nextSizeStock[sz] ?? 0;
+            nextSizeStock[sz] = Math.max(0, prevQty - qtyToDeduct);
+          }
+
+          const recomputedStock = Math.min(
+            100000,
+            Math.max(
+              0,
+              deriveProductStock({
+                sizes: currentProduct.sizes,
+                stock: currentProduct.stock,
+                sizeStock: nextSizeStock,
+              }),
+            ),
+          );
+
+          if (recomputedStock >= rawStock && rawStock > 0) {
+            // Ensure Firestore rule incoming().stock < existing().stock passes even on mismatched legacy docs
+            throw new DomainCheckoutError(
+              lang === 'en'
+                ? `Inventory sync mismatch for "${currentProduct.name}". Please retry or contact support.`
+                : `"${currentProduct.name}" үлдэгдлийн бүртгэл зөрүүтэй байна. Дахин оролдоно уу.`,
+            );
+          }
+
+          transaction.update(prodRef, {
+            sizeStock: nextSizeStock,
+            stock: recomputedStock,
+            lastReservationOrderId: orderId,
+            updatedAt: serverTimestamp(),
+          });
+        }
+
+        const orderRef = doc(db, 'orders', orderId);
+        const orderDocPayload: Record<string, unknown> = {
+          orderNumber,
+          userId,
+          customerName: cleanName,
+          customerEmail: cleanEmail,
+          customerPhone: cleanPhone,
+          shippingAddress: input.shippingAddress.trim().slice(0, 300),
+          city: input.city.trim().slice(0, 80),
+          postalCode: (input.postalCode?.trim() || '00000').slice(0, 24),
+          items: authoritativeItems,
+          itemsCount,
+          subtotal,
+          shippingFee: totals.shippingFee,
+          total: totals.total,
+          paymentMethod: 'bank_transfer',
+          bankTransferRef,
+          senderBankName: input.senderBankName.trim().slice(0, 100),
+          senderAccountName: input.senderAccountName.trim().slice(0, 100),
+          status: 'pending_verification',
+          stockDeducted: true,
+          expiresAt: Timestamp.fromMillis(expiresAtMs),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        };
+
+        if (discountAmount > 0 && appliedPromoCode) {
+          orderDocPayload.discountAmount = discountAmount;
+          orderDocPayload.promoCode = appliedPromoCode;
+        } else if (appliedPromoCode) {
+          orderDocPayload.promoCode = appliedPromoCode;
+        }
+        if (input.transferNote && input.transferNote.trim()) {
+          orderDocPayload.transferNote = input.transferNote.trim().slice(0, 300);
+        }
+
+        transaction.set(orderNumRef, {
+          orderId,
+          createdAt: serverTimestamp(),
+        });
+
+        transaction.set(orderRef, orderDocPayload);
+
+        transaction.set(doc(db, 'orderStatus', lookupId), {
+          orderId,
+          orderNumber,
+          status: 'pending_verification',
+          itemsCount,
+          itemsSummary: buildItemsSummary(authoritativeItems).slice(0, 10),
+          total: totals.total,
+          expiresAt: Timestamp.fromMillis(expiresAtMs),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        if (appliedPromoCode) {
+          const promoUsageRef = doc(db, 'promoUsage', appliedPromoCode);
+          if (promoUsageSnapData.exists) {
+            transaction.update(promoUsageRef, {
+              usedCount: promoUsageSnapData.usedCount + 1,
+              lastOrderId: orderId,
+              updatedAt: serverTimestamp(),
+            });
+          } else {
+            transaction.set(promoUsageRef, {
+              usedCount: 1,
+              lastOrderId: orderId,
+              updatedAt: serverTimestamp(),
+            });
+          }
+
+          if (customerKey) {
+            const redempRef = doc(db, 'promoUsage', appliedPromoCode, 'redemptions', customerKey);
+            if (redemptionSnapData.exists) {
+              transaction.update(redempRef, {
+                uses: redemptionSnapData.uses + 1,
+                lastOrderId: orderId,
+                updatedAt: serverTimestamp(),
+              });
+            } else {
+              transaction.set(redempRef, {
+                uses: 1,
+                lastOrderId: orderId,
+                updatedAt: serverTimestamp(),
+              });
+            }
+          }
+        }
+
+        return {
+          id: orderId,
+          orderNumber,
+          userId,
+          customerName: cleanName,
+          customerEmail: cleanEmail,
+          customerPhone: cleanPhone,
+          shippingAddress: input.shippingAddress.trim().slice(0, 300),
+          city: input.city.trim().slice(0, 80),
+          postalCode: (input.postalCode?.trim() || '00000').slice(0, 24),
+          items: authoritativeItems,
+          itemsCount,
+          subtotal,
+          shippingFee: totals.shippingFee,
+          total: totals.total,
+          paymentMethod: 'bank_transfer' as const,
+          bankTransferRef,
+          senderBankName: input.senderBankName.trim().slice(0, 100),
+          senderAccountName: input.senderAccountName.trim().slice(0, 100),
+          status: 'pending_verification' as const,
+          stockDeducted: true,
+          expiresAtMs,
+          discountAmount: discountAmount > 0 ? discountAmount : undefined,
+          promoCode: appliedPromoCode,
+          transferNote: input.transferNote?.trim()
+            ? input.transferNote.trim().slice(0, 300)
+            : undefined,
+          createdAtMs: attemptNowMs,
+          updatedAtMs: attemptNowMs,
+        };
+      });
+
+      return createdOrder;
+    } catch (error) {
+      if (error instanceof Error && error.message === '__ORDER_NUMBER_COLLISION__') {
+        continue;
+      }
+      if (error instanceof DomainCheckoutError) {
+        throw new Error(error.message);
+      }
+      handleFirestoreError(error, OperationType.CREATE, `orders/${lastOrderId}`);
     }
   }
 
-  return {
-    id: orderId,
-    orderNumber,
-    userId,
-    customerName: cleanName,
-    customerEmail: input.customerEmail.trim().slice(0, 150),
-    customerPhone: cleanPhone,
-    shippingAddress: input.shippingAddress.trim().slice(0, 300),
-    city: input.city.trim().slice(0, 80),
-    postalCode: (input.postalCode?.trim() || '00000').slice(0, 24),
-    items: sanitizedItems,
-    itemsCount,
-    subtotal: Math.round(input.subtotal),
-    shippingFee: Math.round(input.shippingFee),
-    total: Math.round(input.total),
-    paymentMethod: 'bank_transfer',
-    bankTransferRef,
-    senderBankName: input.senderBankName.trim().slice(0, 100),
-    senderAccountName: input.senderAccountName.trim().slice(0, 100),
-    status: 'pending_verification',
-    discountAmount:
-      input.discountAmount && input.discountAmount > 0
-        ? Math.round(input.discountAmount)
-        : undefined,
-    promoCode: input.promoCode?.trim() ? input.promoCode.trim().toUpperCase().slice(0, 32) : undefined,
-    transferNote: input.transferNote?.trim() ? input.transferNote.trim().slice(0, 300) : undefined,
-    createdAtMs: nowMs,
-    updatedAtMs: nowMs,
-  };
+  throw new Error(
+    lang === 'en'
+      ? 'Could not allocate a unique order number. Please try again.'
+      : 'Захиалгын дугаар давхцсан тул дахин оролдоно уу.',
+  );
 }
 
 export async function updateCustomerTransferMetadata(
@@ -412,11 +865,13 @@ export async function lookupOrderStatusRemote(
       if (snap.exists()) {
         const d = snap.data();
         return {
+          orderId: typeof d.orderId === 'string' ? d.orderId : undefined,
           orderNumber: String(d.orderNumber ?? ''),
           status: (d.status as OrderStatus) ?? 'pending_verification',
           itemsCount: Number(d.itemsCount ?? 0),
           itemsSummary: Array.isArray(d.itemsSummary) ? d.itemsSummary.map(String) : [],
           total: Number(d.total ?? 0),
+          expiresAtMs: d.expiresAt ? timestampToMs(d.expiresAt) : undefined,
           createdAtMs: timestampToMs(d.createdAt),
           updatedAtMs: timestampToMs(d.updatedAt),
         };
@@ -436,11 +891,13 @@ export async function lookupOrderStatusRemote(
   );
   if (localMatch) {
     return {
+      orderId: localMatch.id,
       orderNumber: localMatch.orderNumber,
       status: localMatch.status,
       itemsCount: localMatch.itemsCount,
       itemsSummary: buildItemsSummary(localMatch.items),
       total: localMatch.total,
+      expiresAtMs: localMatch.expiresAtMs,
       createdAtMs: localMatch.createdAtMs,
       updatedAtMs: localMatch.updatedAtMs,
     };
@@ -473,7 +930,8 @@ export async function updateOrderStatusAdmin(
       const order = mapOrderDoc(orderSnap.id, orderSnap.data());
       syncedOrder = order;
       const wasDeducted = Boolean(order.stockDeducted);
-      const nextShouldBeDeducted = nextStatus === 'verified' || nextStatus === 'shipped';
+      // Pending verification now reserves stock atomically; only 'cancelled' releases stock back.
+      const nextShouldBeDeducted = nextStatus !== 'cancelled';
 
       const needsDeduct = !wasDeducted && nextShouldBeDeducted;
       const needsRestore = wasDeducted && !nextShouldBeDeducted;
@@ -500,13 +958,12 @@ export async function updateOrderStatusAdmin(
         for (const [pid, { ref, data }] of productSnaps.entries()) {
           const currentProduct = mapProductDoc(pid, data);
           const nextSizeStock: Record<string, number> = { ...(currentProduct.sizeStock ?? {}) };
-          let hadSizeStock = Object.keys(nextSizeStock).length > 0;
-
-          if (!hadSizeStock) {
+          if (Object.keys(nextSizeStock).length === 0) {
             for (const sz of currentProduct.sizes) {
-              nextSizeStock[sz] = Math.floor(currentProduct.stock / Math.max(1, currentProduct.sizes.length));
+              nextSizeStock[sz] = Math.floor(
+                currentProduct.stock / Math.max(1, currentProduct.sizes.length),
+              );
             }
-            hadSizeStock = true;
           }
 
           for (const item of order.items) {
@@ -536,6 +993,9 @@ export async function updateOrderStatusAdmin(
         verifiedBy: adminEmail.slice(0, 150),
         updatedAt: serverTimestamp(),
       };
+      if (nextStatus === 'verified' || nextStatus === 'shipped' || nextStatus === 'cancelled') {
+        orderUpdate.expiresAt = deleteField();
+      }
       if (adminNotes && adminNotes.trim()) {
         orderUpdate.adminNotes = adminNotes.trim().slice(0, 300);
       } else {
@@ -554,7 +1014,7 @@ export async function updateOrderStatusAdmin(
     handleFirestoreError(error, OperationType.UPDATE, `orders/${orderId}`);
   }
 
-  // Non-fatal upsert to /orderStatus/{lookupId} (backfills older orders automatically)
+  // Non-fatal upsert to /orderStatus/{lookupId}
   if (syncedOrder) {
     const order = syncedOrder as Order;
     try {
@@ -562,23 +1022,32 @@ export async function updateOrderStatusAdmin(
       const statusRef = doc(db, 'orderStatus', lookupId);
       const existing = await getDoc(statusRef);
       if (existing.exists()) {
-        await updateDoc(statusRef, {
+        const patch: Record<string, unknown> = {
           status: nextStatus,
           itemsCount: order.itemsCount,
-          itemsSummary: buildItemsSummary(order.items),
+          itemsSummary: buildItemsSummary(order.items).slice(0, 10),
           total: order.total,
           updatedAt: serverTimestamp(),
-        });
+        };
+        if (nextStatus !== 'pending_verification') {
+          patch.expiresAt = deleteField();
+        }
+        await updateDoc(statusRef, patch);
       } else {
-        await setDoc(statusRef, {
+        const createBody: Record<string, unknown> = {
+          orderId: order.id,
           orderNumber: order.orderNumber,
           status: nextStatus,
           itemsCount: order.itemsCount,
-          itemsSummary: buildItemsSummary(order.items),
+          itemsSummary: buildItemsSummary(order.items).slice(0, 10),
           total: order.total,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
-        });
+        };
+        if (nextStatus === 'pending_verification' && order.expiresAtMs) {
+          createBody.expiresAt = Timestamp.fromMillis(order.expiresAtMs);
+        }
+        await setDoc(statusRef, createBody);
       }
     } catch {
       // Non-fatal sync
@@ -588,36 +1057,129 @@ export async function updateOrderStatusAdmin(
   return { stockAction };
 }
 
-export async function deleteOrderAdmin(orderId: string): Promise<void> {
+export interface DeleteOrderResult {
+  stockRestored: boolean;
+}
+
+export async function deleteOrderAdmin(
+  orderId: string,
+  lang: AppLanguage = 'mn',
+): Promise<DeleteOrderResult> {
   const orderRef = doc(db, 'orders', orderId);
   let orderNumber = '';
   let customerPhone = '';
+  let stockRestored = false;
 
   try {
-    const snap = await getDoc(orderRef);
-    if (snap.exists()) {
-      const data = snap.data();
-      orderNumber = String(data.orderNumber ?? '');
-      customerPhone = String(data.customerPhone ?? '');
-    }
-  } catch {
-    // Proceed with deletion
-  }
+    await runTransaction(db, async (transaction) => {
+      const snap = await transaction.get(orderRef);
+      if (!snap.exists()) {
+        return;
+      }
 
-  try {
-    await deleteDoc(orderRef);
+      const order = mapOrderDoc(snap.id, snap.data());
+      orderNumber = order.orderNumber;
+      customerPhone = order.customerPhone;
+
+      if (order.stockDeducted === true) {
+        const uniqueProductIds = Array.from(new Set(order.items.map((i) => i.productId)));
+        const productSnaps = new Map<string, { ref: ReturnType<typeof doc>; data: DocumentData }>();
+        for (const pid of uniqueProductIds) {
+          const pRef = doc(db, 'products', pid);
+          const pSnap = await transaction.get(pRef);
+          if (pSnap.exists()) {
+            productSnaps.set(pid, { ref: pRef, data: pSnap.data() });
+          }
+        }
+
+        for (const [pid, { ref, data }] of productSnaps.entries()) {
+          const currentProduct = mapProductDoc(pid, data);
+          const nextSizeStock: Record<string, number> = { ...(currentProduct.sizeStock ?? {}) };
+          if (Object.keys(nextSizeStock).length === 0) {
+            for (const sz of currentProduct.sizes) {
+              nextSizeStock[sz] = Math.floor(
+                currentProduct.stock / Math.max(1, currentProduct.sizes.length),
+              );
+            }
+          }
+
+          for (const item of order.items) {
+            if (item.productId !== pid) continue;
+            const prevQty = nextSizeStock[item.size] ?? 0;
+            nextSizeStock[item.size] = Math.min(100000, Math.max(0, prevQty + item.quantity));
+          }
+
+          const recomputedStock = deriveProductStock({
+            sizes: currentProduct.sizes,
+            stock: currentProduct.stock,
+            sizeStock: nextSizeStock,
+          });
+
+          transaction.update(ref, {
+            sizeStock: nextSizeStock,
+            stock: Math.min(100000, Math.max(0, recomputedStock)),
+            updatedAt: serverTimestamp(),
+          });
+          stockRestored = true;
+        }
+      }
+
+      transaction.delete(orderRef);
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `orders/${orderId}`);
   }
 
   if (orderNumber && customerPhone) {
     try {
-      const lookupId = await buildOrderLookupId(orderNumber, customerPhone);
+      const lookupId = await buildOrderLookupId(orderNumber, customerPhone, lang);
       await deleteDoc(doc(db, 'orderStatus', lookupId));
     } catch {
       // Best-effort cleanup
     }
   }
+  if (orderNumber) {
+    try {
+      await deleteDoc(doc(db, 'orderNumbers', orderNumber));
+    } catch {
+      // Best-effort cleanup
+    }
+  }
+
+  return { stockRestored };
+}
+
+export interface ReleaseExpiredResult {
+  scannedCount: number;
+  cancelledCount: number;
+}
+
+export async function releaseExpiredReservationsAdmin(
+  adminEmail: string,
+  lang: AppLanguage = 'mn',
+): Promise<ReleaseExpiredResult> {
+  if (!isFirebaseConfigured) return { scannedCount: 0, cancelledCount: 0 };
+
+  const nowMs = Date.now();
+  const pendingSnap = await getDocs(
+    query(collection(db, 'orders'), where('status', '==', 'pending_verification'), limit(100)),
+  );
+
+  let cancelledCount = 0;
+  const expiredNote =
+    lang === 'en'
+      ? 'Auto-cancelled: unpaid reservation deadline expired (stock restored).'
+      : 'Төлбөрийн хүлээлгийн хугацаа дууссан тул цуцлагдаж үлдэгдэл сэргээгдлээ.';
+
+  for (const docSnap of pendingSnap.docs) {
+    const order = mapOrderDoc(docSnap.id, docSnap.data());
+    if (order.expiresAtMs && order.expiresAtMs <= nowMs) {
+      await updateOrderStatusAdmin(order.id, 'cancelled', adminEmail, expiredNote, lang);
+      cancelledCount += 1;
+    }
+  }
+
+  return { scannedCount: pendingSnap.size, cancelledCount };
 }
 
 function buildProductWriteFields(
@@ -629,7 +1191,10 @@ function buildProductWriteFields(
   if (product.sizeStock) {
     for (const sz of cleanSizes) {
       const raw = Number(product.sizeStock[sz] ?? 0);
-      cleanSizeStock[sz] = Math.min(100000, Math.max(0, Math.floor(Number.isFinite(raw) ? raw : 0)));
+      cleanSizeStock[sz] = Math.min(
+        100000,
+        Math.max(0, Math.floor(Number.isFinite(raw) ? raw : 0)),
+      );
     }
   }
   const hasSizeStock = Object.keys(cleanSizeStock).length > 0;
@@ -673,14 +1238,26 @@ function buildProductWriteFields(
       : undefined,
   );
   setOrDelete('dropTag', product.dropTag?.trim() ? product.dropTag.trim().slice(0, 40) : undefined);
-  setOrDelete('imageUrl', product.imageUrl?.trim() ? product.imageUrl.trim().slice(0, 450000) : undefined);
+  setOrDelete(
+    'imageUrl',
+    product.imageUrl?.trim() ? product.imageUrl.trim().slice(0, 450000) : undefined,
+  );
   setOrDelete(
     'galleryUrls',
     product.galleryUrls && product.galleryUrls.filter(Boolean).length > 0
-      ? product.galleryUrls.filter(Boolean).slice(0, 4).map((u) => u.slice(0, 450000))
+      ? product.galleryUrls
+          .filter(Boolean)
+          .slice(0, 4)
+          .map((u) => u.slice(0, 450000))
       : undefined,
   );
   setOrDelete('customSizeChart', product.customSizeChart ?? undefined);
+  setOrDelete(
+    'publishAt',
+    typeof product.publishAtMs === 'number' && Number.isFinite(product.publishAtMs)
+      ? Timestamp.fromMillis(Math.round(product.publishAtMs))
+      : undefined,
+  );
 
   return payload;
 }
@@ -772,6 +1349,10 @@ export async function saveStoreConfigAdmin(config: StoreConfig): Promise<void> {
     currency: (config.currency || 'MNT').trim().slice(0, 8),
     freeShippingThreshold: Math.min(50000000, Math.max(0, Math.round(config.freeShippingThreshold))),
     flatShippingFee: Math.min(1000000, Math.max(0, Math.round(config.flatShippingFee))),
+    reservationWindowHours: Math.min(
+      168,
+      Math.max(1, Math.round(config.reservationWindowHours ?? 24)),
+    ),
     categories: config.categories.slice(0, 20).map((c) => ({
       id: c.id.trim().slice(0, 40),
       label: c.label.trim().slice(0, 60),
@@ -788,6 +1369,25 @@ export async function saveStoreConfigAdmin(config: StoreConfig): Promise<void> {
       };
       if (typeof p.minSubtotal === 'number' && p.minSubtotal > 0) {
         clean.minSubtotal = Math.min(50000000, Math.round(p.minSubtotal));
+      }
+      if (typeof p.startsAtMs === 'number' && Number.isFinite(p.startsAtMs)) {
+        clean.startsAtMs = Math.round(p.startsAtMs);
+      }
+      if (typeof p.expiresAtMs === 'number' && Number.isFinite(p.expiresAtMs)) {
+        clean.expiresAtMs = Math.round(p.expiresAtMs);
+      }
+      if (typeof p.maxUses === 'number' && Number.isFinite(p.maxUses) && p.maxUses > 0) {
+        clean.maxUses = Math.floor(p.maxUses);
+      }
+      if (typeof p.usedCount === 'number' && Number.isFinite(p.usedCount) && p.usedCount >= 0) {
+        clean.usedCount = Math.floor(p.usedCount);
+      }
+      if (
+        typeof p.perCustomerLimit === 'number' &&
+        Number.isFinite(p.perCustomerLimit) &&
+        p.perCustomerLimit > 0
+      ) {
+        clean.perCustomerLimit = Math.floor(p.perCustomerLimit);
       }
       return clean;
     }),
