@@ -10,6 +10,9 @@ import { ProductDetailModal } from './components/ProductDetailModal';
 import { CartDrawer } from './components/CartDrawer';
 import { CheckoutModal } from './components/CheckoutModal';
 import { OrderTrackerModal } from './components/OrderTrackerModal';
+import { AccountModal } from './components/AccountModal';
+import { FilterDrawer } from './components/FilterDrawer';
+import { MobileBottomNav } from './components/MobileBottomNav';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { tx } from './utils/i18n';
 
@@ -44,6 +47,9 @@ function VesquexShell() {
       <CartDrawer />
       <CheckoutModal />
       <OrderTrackerModal />
+      <AccountModal />
+      <FilterDrawer />
+      <MobileBottomNav />
     </div>
   );
 }

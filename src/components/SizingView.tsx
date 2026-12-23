@@ -7,7 +7,7 @@ import { calculateRecommendedSize } from '../utils/sizing';
 import { GarmentVisual } from './GarmentVisual';
 import { SpaceBackdrop } from './SpaceBackdrop';
 
-type ChartTab = 'tops' | 'tees' | 'bottoms' | 'accessories';
+type ChartKind = 'tops' | 'tees' | 'bottoms' | 'accessories';
 
 export function SizingView() {
   const { lang, nowMs, products, storeConfig, sizingTargetProductId, addToCart } = useStore();
@@ -22,7 +22,6 @@ export function SizingView() {
   const [heightInput, setHeightInput] = useState<string>('176');
   const [weightInput, setWeightInput] = useState<string>('72');
   const [quantity, setQuantity] = useState<number>(1);
-  const [chartTab, setChartTab] = useState<ChartTab>('tops');
   const [feedback, setFeedback] = useState<string | null>(null);
 
   useEffect(() => {
@@ -52,9 +51,6 @@ export function SizingView() {
   useEffect(() => {
     setQuantity(1);
     setFeedback(null);
-    if (recommendation) {
-      setChartTab(recommendation.chartType);
-    }
   }, [selectedProductId, recommendation?.recommendedSize]);
 
   const handleDirectAdd = () => {
@@ -74,7 +70,7 @@ export function SizingView() {
     }
   };
 
-  const chartLabelMap: Record<ChartTab, string> = {
+  const chartLabelMap: Record<ChartKind, string> = {
     tops: tx(lang, 'Дээд хувцас', 'Tops'),
     tees: tx(lang, 'Футболк', 'Tees'),
     bottoms: tx(lang, 'Өмд', 'Bottoms'),
@@ -86,7 +82,7 @@ export function SizingView() {
       {/* BAND 1 (BLACK): Y2K Space Header */}
       <section className="relative overflow-hidden y2k-space-bg">
         <SpaceBackdrop variant="dark" className="opacity-70" />
-        <div className="relative z-10 max-w-[1440px] mx-auto px-4 sm:px-6 pt-10 pb-8">
+        <div className="relative z-10 max-w-2xl mx-auto px-4 sm:px-6 pt-10 pb-8 text-center">
           <p className="text-xs font-mono text-[#9D9FAA] uppercase tracking-wider mb-1.5">
             {tx(
               lang,
@@ -95,7 +91,7 @@ export function SizingView() {
             )}
           </p>
           <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-[#FFFFFF]">
-            {tx(lang, 'Хэмжээний тооцоолуур ба Заавар', 'Sizing Calculator & Guide')}
+            {tx(lang, 'Хэмжээний тооцоолуур', 'Sizing Calculator')}
           </h1>
         </div>
       </section>
@@ -103,12 +99,12 @@ export function SizingView() {
       {/* Atmospheric Transition Gradient: Space Black -> Crisp White */}
       <div className="h-10 sm:h-14 w-full y2k-black-to-white" aria-hidden="true" />
 
-      {/* BAND 2 (WHITE + SPACE OBJECTS): Crisp White Fit Calculator & Measurement Tables */}
+      {/* BAND 2 (WHITE + SPACE OBJECTS): Crisp White Fit Calculator */}
       <section className="relative overflow-hidden w-full y2k-white-band">
         <SpaceBackdrop variant="light" className="opacity-65" />
-        <div className="relative z-10 max-w-[1440px] mx-auto px-4 sm:px-6 py-8 sm:py-12 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Left: Calculator Form */}
-          <div className="lg:col-span-5 bg-white border border-[#DEDFE7] shadow-[0_14px_38px_-24px_rgba(5,5,7,0.22)] p-6 sm:p-8 flex flex-col gap-5">
+        <div className="relative z-10 max-w-2xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+          {/* Fit Calculator Card */}
+          <div className="bg-white border border-[#DEDFE7] shadow-[0_14px_38px_-24px_rgba(5,5,7,0.22)] p-6 sm:p-8 flex flex-col gap-5">
             <div>
               <h2 className="font-display text-xl font-bold text-[#050507]">
                 {tx(lang, 'Таарах хэмжээгээ олох', 'Find Your Studio Fit')}
@@ -186,13 +182,14 @@ export function SizingView() {
                 aria-live="polite"
               >
                 <div className="flex items-center gap-4">
-                  <div className="w-20 aspect-[4/3] bg-[#09090D] border border-[#D4D6E0] overflow-hidden shrink-0">
+                  <div className="w-20 aspect-[4/3] bg-white border border-[#D4D6E0] overflow-hidden shrink-0">
                     <GarmentVisual
                       imageUrl={targetProduct.imageUrl}
                       name={targetProduct.name}
                       sku={targetProduct.sku}
                       garmentType={targetProduct.garmentType}
                       motifType={targetProduct.motifType}
+                      compact
                     />
                   </div>
                   <div className="min-w-0">
@@ -276,138 +273,6 @@ export function SizingView() {
                 {feedback && <p className="text-xs font-semibold text-[#D91E36]">{feedback}</p>}
               </div>
             )}
-          </div>
-
-          {/* Right: Reference Size Charts */}
-          <div className="lg:col-span-7 bg-white border border-[#DEDFE7] shadow-[0_14px_38px_-24px_rgba(5,5,7,0.22)] p-6 sm:p-8">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#E4E5ED]">
-              <div>
-                <h2 className="font-display text-xl font-bold text-[#050507]">
-                  {tx(lang, 'Студийн хэмжээний хүснэгт', 'Studio Size Charts')}
-                </h2>
-                <p className="text-xs text-[#5C5E6B] mt-0.5">
-                  {tx(
-                    lang,
-                    'Хувцасны дэлгэж хэмжсэн хэмжээс сантиметрээр (±1.5 см зөрүүтэй байж болно).',
-                    'Flat garment measurements in centimeters (±1.5 cm tolerance).',
-                  )}
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1 bg-[#F2F3F7] p-1 border border-[#D8DAE3]" role="tablist">
-                {(['tops', 'tees', 'bottoms', 'accessories'] as ChartTab[]).map((tab) => (
-                  <button
-                    key={tab}
-                    type="button"
-                    role="tab"
-                    aria-selected={chartTab === tab}
-                    onClick={() => setChartTab(tab)}
-                    className={`px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                      chartTab === tab
-                        ? 'y2k-obsidian-btn font-bold'
-                        : 'text-[#525461] hover:text-[#050507]'
-                    }`}
-                  >
-                    {chartLabelMap[tab]}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="mt-5 overflow-x-auto">
-              {chartTab === 'accessories' ? (
-                <div className="py-4 flex flex-col gap-2">
-                  <p className="text-sm font-semibold text-[#050507]">
-                    {storeConfig.sizeCharts.accessorySizeLabel}
-                  </p>
-                  <p className="font-mono text-xs font-semibold text-[#050507]">
-                    {storeConfig.sizeCharts.accessoryRange}
-                  </p>
-                  <p className="text-sm text-[#5C5E6B] leading-relaxed">
-                    {storeConfig.sizeCharts.accessoryNote}
-                  </p>
-                </div>
-              ) : chartTab === 'bottoms' ? (
-                <table className="w-full text-left border-collapse text-xs sm:text-sm font-mono tabular-nums text-[#3C3E4A]">
-                  <thead>
-                    <tr className="border-b border-[#D8DAE3] text-[#5C5E6B] font-sans text-xs">
-                      <th className="py-2.5 pr-3">{tx(lang, 'Хэмжээ', 'Size')}</th>
-                      <th className="py-2.5 pr-3">{tx(lang, 'Өндөр (см)', 'Height (cm)')}</th>
-                      <th className="py-2.5 pr-3">{tx(lang, 'Жин (кг)', 'Weight (kg)')}</th>
-                      <th className="py-2.5 pr-3">{tx(lang, 'Бэлхүүс (см)', 'Waist (cm)')}</th>
-                      <th className="py-2.5 pr-3">{tx(lang, 'Урт (см)', 'Length (cm)')}</th>
-                      <th className="py-2.5">{tx(lang, 'Гуя (см)', 'Thigh (cm)')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {storeConfig.sizeCharts.bottoms.map((row) => {
-                      const matched =
-                        recommendation?.recommendedSize === row.size &&
-                        recommendation.chartType === 'bottoms';
-                      return (
-                        <tr
-                          key={row.size}
-                          className={`border-b border-[#ECEDF2] ${
-                            matched ? 'bg-[#D91E36] text-[#FFFFFF] font-semibold' : ''
-                          }`}
-                        >
-                          <td className={`py-3 px-2 font-semibold ${matched ? 'text-[#FFFFFF]' : 'text-[#050507]'}`}>
-                            {row.size}
-                          </td>
-                          <td className="py-3 pr-3">{row.heightRange}</td>
-                          <td className="py-3 pr-3">{row.weightRange}</td>
-                          <td className="py-3 pr-3">{row.waistCm}</td>
-                          <td className="py-3 pr-3">{row.lengthCm}</td>
-                          <td className="py-3 pr-2">{row.thighCm}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              ) : (
-                <table className="w-full text-left border-collapse text-xs sm:text-sm font-mono tabular-nums text-[#3C3E4A]">
-                  <thead>
-                    <tr className="border-b border-[#D8DAE3] text-[#5C5E6B] font-sans text-xs">
-                      <th className="py-2.5 pr-3">{tx(lang, 'Хэмжээ', 'Size')}</th>
-                      <th className="py-2.5 pr-3">{tx(lang, 'Өндөр (см)', 'Height (cm)')}</th>
-                      <th className="py-2.5 pr-3">{tx(lang, 'Жин (кг)', 'Weight (kg)')}</th>
-                      <th className="py-2.5 pr-3">{tx(lang, 'Цээж', 'Chest')}</th>
-                      <th className="py-2.5 pr-3">{tx(lang, 'Мөр', 'Shoulder')}</th>
-                      <th className="py-2.5 pr-3">{tx(lang, 'Урт', 'Length')}</th>
-                      <th className="py-2.5">{tx(lang, 'Ханцуй', 'Sleeve')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(chartTab === 'tees'
-                      ? storeConfig.sizeCharts.tees
-                      : storeConfig.sizeCharts.tops
-                    ).map((row) => {
-                      const matched =
-                        recommendation?.recommendedSize === row.size &&
-                        recommendation.chartType === chartTab;
-                      return (
-                        <tr
-                          key={row.size}
-                          className={`border-b border-[#ECEDF2] ${
-                            matched ? 'bg-[#D91E36] text-[#FFFFFF] font-semibold' : ''
-                          }`}
-                        >
-                          <td className={`py-3 px-2 font-semibold ${matched ? 'text-[#FFFFFF]' : 'text-[#050507]'}`}>
-                            {row.size}
-                          </td>
-                          <td className="py-3 pr-3">{row.heightRange}</td>
-                          <td className="py-3 pr-3">{row.weightRange}</td>
-                          <td className="py-3 pr-3">{row.chestCm}</td>
-                          <td className="py-3 pr-3">{row.shoulderCm}</td>
-                          <td className="py-3 pr-3">{row.lengthCm}</td>
-                          <td className="py-3 pr-2">{row.sleeveCm}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              )}
-            </div>
           </div>
         </div>
       </section>

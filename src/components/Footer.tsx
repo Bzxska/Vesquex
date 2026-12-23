@@ -137,7 +137,7 @@ export function Footer() {
       </div>
 
       <div className="border-t border-white/10">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-[#7D7F8E]">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 pt-4 pb-18 md:pb-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-[#7D7F8E]">
           <span>
             {tx(
               lang,

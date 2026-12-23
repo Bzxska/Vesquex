@@ -30,31 +30,22 @@ export function ProductCard({ product, onSelect, surface = 'dark' }: ProductCard
           isLight ? 'focus-visible:outline-[#D91E36]' : 'focus-visible:outline-[#FF4D5A]'
         }`}
       >
-        {/* 4:3 Dark Space Studio Frame */}
+        {/* 4:3 Sculpted White Studio Frame */}
         <div
-          className={`relative aspect-[4/3] w-full overflow-hidden bg-[#09090D] border transition-all duration-200 ease-out group-hover:-translate-y-0.5 ${
+          className={`relative aspect-[4/3] w-full overflow-hidden bg-white border transition-all duration-200 ease-out group-hover:-translate-y-0.5 ${
             isLight
               ? 'border-[#DCDEE7] group-hover:border-[#D91E36] shadow-[0_8px_24px_-16px_rgba(5,5,7,0.28)]'
-              : 'border-white/15 group-hover:border-[#FF4D5A]'
+              : 'border-white/25 group-hover:border-[#FF4D5A]'
           }`}
         >
           <GarmentVisual
             imageUrl={product.imageUrl}
+            secondaryImageUrl={secondaryImage}
             name={product.name}
             sku={product.sku}
             garmentType={product.garmentType}
             motifType={product.motifType}
-            className="w-full h-full transition-transform duration-300 ease-out group-hover:scale-[1.03]"
           />
-          {secondaryImage && (
-            <img
-              src={secondaryImage}
-              alt=""
-              aria-hidden="true"
-              referrerPolicy="no-referrer"
-              className="absolute inset-0 w-full h-full object-cover opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"
-            />
-          )}
           {soldOut && (
             <div className="absolute inset-0 bg-[#040407]/78 backdrop-blur-[1px] flex items-center justify-center">
               <span className="font-mono text-xs tracking-widest uppercase text-[#FFFFFF] bg-[#0B0B10] px-3 py-1 border border-[#FF4D5A]/55">

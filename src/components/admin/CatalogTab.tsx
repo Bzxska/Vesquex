@@ -454,13 +454,14 @@ export function CatalogTab() {
                 </td>
                 <td className="py-2.5 px-3">
                   <div className="flex items-center gap-3">
-                    <div className="w-12 aspect-[4/3] bg-[#09090D] border border-[#232330] overflow-hidden shrink-0">
+                    <div className="w-12 aspect-[4/3] bg-white border border-white/25 overflow-hidden shrink-0">
                       <GarmentVisual
                         imageUrl={p.imageUrl}
                         name={p.name}
                         sku={p.sku}
                         garmentType={p.garmentType}
                         motifType={p.motifType}
+                        compact
                       />
                     </div>
                     <div>
@@ -623,23 +624,13 @@ export function CatalogTab() {
             </div>
 
              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label className="flex flex-col gap-1">
+              <label className="flex flex-col gap-1 sm:col-span-2">
                 <span className="font-semibold text-[#9899A6]">{tx(lang, 'Нэр *', 'Name *')}</span>
                 <input
                   type="text"
                   required
                   value={editing.name}
                   onChange={(e) => setEditing({ ...editing, name: e.target.value })}
-                  className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
-                />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="font-semibold text-[#9899A6]">{tx(lang, 'Нэр (Англи)', 'Name (English)')}</span>
-                <input
-                  type="text"
-                  value={editing.nameEn || ''}
-                  onChange={(e) => setEditing({ ...editing, nameEn: e.target.value })}
-                  placeholder="Optional English name"
                   className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
                 />
               </label>
@@ -731,18 +722,6 @@ export function CatalogTab() {
               </label>
               <label className="flex flex-col gap-1">
                 <span className="font-semibold text-[#9899A6]">
-                  {tx(lang, 'Даавууны үзүүлэлт (Англи)', 'Fabric Spec (English)')}
-                </span>
-                <input
-                  type="text"
-                  value={editing.fabricSpecEn || ''}
-                  onChange={(e) => setEditing({ ...editing, fabricSpecEn: e.target.value })}
-                  placeholder="Optional English fabric spec"
-                  className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
-                />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="font-semibold text-[#9899A6]">
                   {tx(lang, 'Дроп шошго (Сонголттой)', 'Drop Tag (Optional)')}
                 </span>
                 <input
@@ -753,45 +732,19 @@ export function CatalogTab() {
                   className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
                 />
               </label>
-              <label className="flex flex-col gap-1">
-                <span className="font-semibold text-[#9899A6]">
-                  {tx(lang, 'Дроп шошго (Англи)', 'Drop Tag (English)')}
-                </span>
-                <input
-                  type="text"
-                  maxLength={40}
-                  value={editing.dropTagEn || ''}
-                  onChange={(e) => setEditing({ ...editing, dropTagEn: e.target.value })}
-                  placeholder="Optional English drop tag"
-                  className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
-                />
-              </label>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label className="flex flex-col gap-1">
-                <span className="font-semibold text-[#9899A6]">{tx(lang, 'Тайлбар *', 'Description *')}</span>
-                <textarea
-                  rows={3}
-                  required
-                  maxLength={600}
-                  value={editing.description}
-                  onChange={(e) => setEditing({ ...editing, description: e.target.value })}
-                  className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
-                />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="font-semibold text-[#9899A6]">{tx(lang, 'Тайлбар (Англи)', 'Description (English)')}</span>
-                <textarea
-                  rows={3}
-                  maxLength={600}
-                  value={editing.descriptionEn || ''}
-                  onChange={(e) => setEditing({ ...editing, descriptionEn: e.target.value })}
-                  placeholder="Optional English description"
-                  className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
-                />
-              </label>
-            </div>
+            <label className="flex flex-col gap-1">
+              <span className="font-semibold text-[#9899A6]">{tx(lang, 'Тайлбар *', 'Description *')}</span>
+              <textarea
+                rows={3}
+                required
+                maxLength={600}
+                value={editing.description}
+                onChange={(e) => setEditing({ ...editing, description: e.target.value })}
+                className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
+              />
+            </label>
 
             {/* Scheduled Drop Release Timestamp */}
             <div className="p-4 bg-[#09090D] border border-[#232330] flex flex-col gap-2.5">

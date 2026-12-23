@@ -3,11 +3,7 @@ import type { AppLanguage } from '../types/vesquex';
 import { tx } from '../utils/i18n';
 
 function getSavedLang(): AppLanguage {
-  try {
-    return localStorage.getItem('vesquex_lang_v1') === 'en' ? 'en' : 'mn';
-  } catch {
-    return 'mn';
-  }
+  return 'mn';
 }
 
 interface ErrorBoundaryState {

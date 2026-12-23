@@ -256,28 +256,6 @@ export function SettingsTab() {
           </label>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <label className="flex flex-col gap-1">
-            <span className="font-semibold text-[#9899A6]">{tx(lang, 'Банкны нэр (Англи)', 'Bank Name (English)')}</span>
-            <input
-              type="text"
-              value={draft.bankNameEn || ''}
-              onChange={(e) => setDraft({ ...draft, bankNameEn: e.target.value })}
-              placeholder="Optional English Bank Name"
-              className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
-            />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="font-semibold text-[#9899A6]">{tx(lang, 'Данс эзэмшигч (Англи)', 'Account Holder (English)')}</span>
-            <input
-              type="text"
-              value={draft.accountHolderEn || ''}
-              onChange={(e) => setDraft({ ...draft, accountHolderEn: e.target.value })}
-              placeholder="Optional English Account Holder"
-              className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
-            />
-          </label>
-        </div>
 
         <label className="flex flex-col gap-1">
           <span className="font-semibold text-[#9899A6]">
@@ -295,23 +273,7 @@ export function SettingsTab() {
             className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
           />
         </label>
-        <label className="flex flex-col gap-1">
-          <span className="font-semibold text-[#9899A6]">
-            {tx(
-              lang,
-              'Шилжүүлгийн заавар (Англи)',
-              'Transfer Instructions (English)',
-            )}
-          </span>
-          <textarea
-            rows={2}
-            maxLength={400}
-            value={draft.transferInstructionsEn || ''}
-            onChange={(e) => setDraft({ ...draft, transferInstructionsEn: e.target.value })}
-            placeholder="Optional English Transfer Instructions"
-            className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
-          />
-        </label>
+
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <label className="flex flex-col gap-1">

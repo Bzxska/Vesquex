@@ -159,13 +159,14 @@ export function CartDrawer() {
                   key={`${item.productId}-${item.size}`}
                   className={`py-4 flex items-start gap-4 ${isBlocked ? 'opacity-75' : ''}`}
                 >
-                  <div className="w-20 aspect-[4/3] bg-[#101016] border border-[#232330] overflow-hidden shrink-0">
+                  <div className="w-20 aspect-[4/3] bg-white border border-white/25 overflow-hidden shrink-0">
                     <GarmentVisual
                       imageUrl={item.imageUrl}
                       name={itemName}
                       sku={item.sku}
                       garmentType={item.garmentType}
                       motifType={item.motifType}
+                      compact
                     />
                   </div>
 

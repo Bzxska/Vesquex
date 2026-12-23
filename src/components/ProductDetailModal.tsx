@@ -155,7 +155,7 @@ export function ProductDetailModal() {
         <div className="grid grid-cols-1 lg:grid-cols-12">
           {/* Left: Gallery */}
           <div className="lg:col-span-7 bg-[#06060A] border-b lg:border-b-0 lg:border-r border-white/10 p-4 sm:p-6 flex flex-col gap-4">
-            <div className="aspect-[4/3] w-full overflow-hidden bg-[#09090E] border border-white/15">
+            <div className="aspect-[4/3] w-full overflow-hidden bg-white border border-white/25">
               <GarmentVisual
                 imageUrl={gallery[activeImageIdx]}
                 name={selectedProduct.name}
@@ -174,17 +174,19 @@ export function ProductDetailModal() {
                     type="button"
                     onClick={() => setActiveImageIdx(idx)}
                     aria-label={tx(lang, `Зураг ${idx + 1} харах`, `View image ${idx + 1}`)}
-                    className={`w-20 aspect-[4/3] overflow-hidden border shrink-0 cursor-pointer transition-all ${
+                    className={`w-20 aspect-[4/3] overflow-hidden bg-white border shrink-0 cursor-pointer transition-all ${
                       activeImageIdx === idx
                         ? 'border-[#FF4D5A]'
-                        : 'border-white/15 opacity-60 hover:opacity-100'
+                        : 'border-white/20 opacity-70 hover:opacity-100'
                     }`}
                   >
-                    <img
-                      src={url}
-                      alt={tx(lang, `${selectedProduct.name} зураг ${idx + 1}`, `${selectedProduct.name} view ${idx + 1}`)}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
+                    <GarmentVisual
+                      imageUrl={url}
+                      name={tx(lang, `${selectedProduct.name} зураг ${idx + 1}`, `${selectedProduct.name} view ${idx + 1}`)}
+                      sku={selectedProduct.sku}
+                      garmentType={selectedProduct.garmentType}
+                      motifType={selectedProduct.motifType}
+                      compact
                     />
                   </button>
                 ))}

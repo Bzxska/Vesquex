@@ -8,6 +8,8 @@ export const BOOTSTRAPPED_ADMINS: string[] = [
 export const HERO_EDITORIAL_IMAGE = '/src/assets/images/hero_y2k_obsidian_editorial_1797304418218.jpg';
 
 const DEFAULT_DROP_ISO = new Date(Date.now() + 72 * 60 * 60 * 1000).toISOString();
+const DAY_MS = 24 * 60 * 60 * 1000;
+const SEED_NOW_MS = Date.now();
 
 export const DEFAULT_STORE_CONFIG: StoreConfig = {
   bankName: 'Хаан Банк (Khan Bank)',
@@ -100,8 +102,9 @@ export const SEED_PRODUCTS: Product[] = [
     featured: true,
     displayOrder: 1,
     dropTag: 'Капсул 04',
-    imageUrl: '/src/assets/images/y2k_obsidian_hoodie_dark_1797304419221.jpg',
-    galleryUrls: ['/src/assets/images/hero_y2k_obsidian_editorial_1797304418218.jpg'],
+    imageUrl: '/src/assets/images/product_obsidian_hoodie_1797266628662.jpg',
+    galleryUrls: ['/src/assets/images/y2k_obsidian_hoodie_dark_1797304419221.jpg'],
+    createdAtMs: SEED_NOW_MS - 2 * DAY_MS,
   },
   {
     id: 'vsq-steppe-3l-shell-jacket',
@@ -121,8 +124,9 @@ export const SEED_PRODUCTS: Product[] = [
     featured: true,
     displayOrder: 2,
     dropTag: 'Хязгаарлагдмал',
-    imageUrl: '/src/assets/images/y2k_steppe_shell_dark_1797304419450.jpg',
-    galleryUrls: [],
+    imageUrl: '/src/assets/images/product_steppe_shell_jacket_1797266628710.jpg',
+    galleryUrls: ['/src/assets/images/y2k_steppe_shell_dark_1797304419450.jpg'],
+    createdAtMs: SEED_NOW_MS - 5 * DAY_MS,
   },
   {
     id: 'vsq-basalt-ripstop-cargo',
@@ -142,8 +146,9 @@ export const SEED_PRODUCTS: Product[] = [
     featured: true,
     displayOrder: 3,
     dropTag: 'Капсул 04',
-    imageUrl: '/src/assets/images/y2k_basalt_cargo_dark_1797304421917.jpg',
-    galleryUrls: ['/src/assets/images/hero_y2k_obsidian_editorial_1797304418218.jpg'],
+    imageUrl: '/src/assets/images/product_basalt_cargo_1797266630623.jpg',
+    galleryUrls: ['/src/assets/images/y2k_basalt_cargo_dark_1797304421917.jpg'],
+    createdAtMs: SEED_NOW_MS - 14 * DAY_MS,
   },
   {
     id: 'vsq-monolith-310-tee',
@@ -163,8 +168,9 @@ export const SEED_PRODUCTS: Product[] = [
     featured: false,
     displayOrder: 4,
     dropTag: 'Үндсэн цуврал',
-    imageUrl: '/src/assets/images/y2k_chrome_tee_dark_1797304421211.jpg',
-    galleryUrls: [],
+    imageUrl: '/src/assets/images/product_monolith_tee_1797266630268.jpg',
+    galleryUrls: ['/src/assets/images/y2k_chrome_tee_dark_1797304421211.jpg'],
+    createdAtMs: SEED_NOW_MS - 22 * DAY_MS,
   },
   {
     id: 'vsq-nomad-crest-cap',
@@ -184,8 +190,9 @@ export const SEED_PRODUCTS: Product[] = [
     featured: false,
     displayOrder: 5,
     dropTag: 'Үндсэн цуврал',
-    imageUrl: '/src/assets/images/y2k_nomad_headwear_dark_1797304421866.jpg',
-    galleryUrls: [],
+    imageUrl: '/src/assets/images/product_nomad_cap_1797266631893.jpg',
+    galleryUrls: ['/src/assets/images/y2k_nomad_headwear_dark_1797304421866.jpg'],
+    createdAtMs: SEED_NOW_MS - 42 * DAY_MS,
   },
   {
     id: 'vsq-altai-merino-beanie',
@@ -207,5 +214,6 @@ export const SEED_PRODUCTS: Product[] = [
     dropTag: 'Цөөн үлдсэн',
     imageUrl: '',
     galleryUrls: [],
+    createdAtMs: SEED_NOW_MS - 58 * DAY_MS,
   },
 ];

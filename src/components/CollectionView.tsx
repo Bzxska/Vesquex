@@ -7,18 +7,21 @@ import {
   Grid3X3,
   LayoutDashboard,
   Search,
+  SlidersHorizontal,
   X,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import type { Product } from '../types/vesquex';
 import { formatMnt, getSizeStock, isProductLive } from '../utils/commerce';
 import { tx } from '../utils/i18n';
+import { AtelierWhiteBackdrop } from './AtelierWhiteBackdrop';
 import { GarmentVisual, MotifGlyph } from './GarmentVisual';
 import { SpaceBackdrop } from './SpaceBackdrop';
 
-type SortOption = 'featured' | 'price_asc' | 'price_desc';
+type SortOption = 'featured' | 'price_asc' | 'price_desc' | 'newest' | 'oldest';
 type CollectionLayoutMode = 'mosaic' | 'rack' | 'sheet';
 
+const DAY_MS = 24 * 60 * 60 * 1000;
 const PAGE_SIZE = 30;
 
 interface MosaicRecipe {
@@ -153,10 +156,15 @@ export function CollectionView() {
     storeConfig,
     setSelectedProduct,
     collectionCategory,
-    setCollectionCategory,
+    priceFilter,
+    addedFilter,
+    discountFilter,
+    selectedSize,
+    inStockOnly,
+    activeFilterCount,
+    resetCollectionFilters,
+    setFilterDrawerOpen,
   } = useStore();
-  const [selectedSize, setSelectedSize] = useState<string>('ALL');
-  const [inStockOnly, setInStockOnly] = useState<boolean>(false);
   const [layoutMode, setLayoutMode] = useState<CollectionLayoutMode>('mosaic');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortOption>('featured');
@@ -177,21 +185,28 @@ export function CollectionView() {
     return map;
   }, [storeConfig.categories]);
 
-  const availableSizes = useMemo(() => {
-    const set = new Set<string>();
-    for (const p of activeProducts) {
-      for (const sz of p.sizes) set.add(sz);
-    }
-    const order = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'OS'];
-    return Array.from(set).sort((a, b) => {
-      const ia = order.indexOf(a);
-      const ib = order.indexOf(b);
-      if (ia === -1 && ib === -1) return a.localeCompare(b);
-      if (ia === -1) return 1;
-      if (ib === -1) return -1;
-      return ia - ib;
-    });
-  }, [activeProducts]);
+  const activePromos = useMemo(
+    () =>
+      storeConfig.promoCodes.filter((promo) => {
+        if (!promo.active) return false;
+        if (typeof promo.startsAtMs === 'number' && nowMs < promo.startsAtMs) return false;
+        if (typeof promo.expiresAtMs === 'number' && nowMs > promo.expiresAtMs) return false;
+        if (
+          typeof promo.maxUses === 'number' &&
+          promo.maxUses > 0 &&
+          (promo.usedCount ?? 0) >= promo.maxUses
+        ) {
+          return false;
+        }
+        return true;
+      }),
+    [storeConfig.promoCodes, nowMs],
+  );
+
+  const doesProductMatchPromo = (p: Product, promo: (typeof activePromos)[number]) =>
+    !promo.minSubtotal || p.price >= promo.minSubtotal;
+
+  const getProductAddedMs = (p: Product) => p.publishAtMs ?? p.createdAtMs ?? 0;
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -205,6 +220,34 @@ export function CollectionView() {
       if (inStockOnly && p.stock <= 0) {
         return false;
       }
+      if (priceFilter === 'under_150' && p.price > 150000) {
+        return false;
+      }
+      if (priceFilter === '150_300' && (p.price <= 150000 || p.price > 300000)) {
+        return false;
+      }
+      if (priceFilter === 'over_300' && p.price <= 300000) {
+        return false;
+      }
+      if (addedFilter !== 'all') {
+        const addedMs = getProductAddedMs(p);
+        if (addedMs <= 0) return false;
+        const ageMs = nowMs - addedMs;
+        if (addedFilter === '7d' && ageMs > 7 * DAY_MS) return false;
+        if (addedFilter === '30d' && ageMs > 30 * DAY_MS) return false;
+        if (addedFilter === 'older' && ageMs <= 30 * DAY_MS) return false;
+      }
+      if (discountFilter === 'eligible') {
+        if (!activePromos.some((promo) => doesProductMatchPromo(p, promo))) {
+          return false;
+        }
+      } else if (discountFilter.startsWith('promo:')) {
+        const targetCode = discountFilter.slice(6);
+        const promo = activePromos.find((c) => c.code === targetCode);
+        if (!promo || !doesProductMatchPromo(p, promo)) {
+          return false;
+        }
+      }
       if (!q) return true;
       return (
         p.name.toLowerCase().includes(q) ||
@@ -217,14 +260,37 @@ export function CollectionView() {
     return [...list].sort((a, b) => {
       if (sortBy === 'price_asc') return a.price - b.price;
       if (sortBy === 'price_desc') return b.price - a.price;
+      if (sortBy === 'newest') return getProductAddedMs(b) - getProductAddedMs(a);
+      if (sortBy === 'oldest') return getProductAddedMs(a) - getProductAddedMs(b);
       return (a.displayOrder ?? 999) - (b.displayOrder ?? 999) || a.name.localeCompare(b.name);
     });
-  }, [activeProducts, collectionCategory, selectedSize, inStockOnly, searchQuery, sortBy]);
+  }, [
+    activeProducts,
+    collectionCategory,
+    selectedSize,
+    inStockOnly,
+    priceFilter,
+    addedFilter,
+    discountFilter,
+    activePromos,
+    nowMs,
+    searchQuery,
+    sortBy,
+  ]);
 
   // Reset pagination batch whenever filter criteria change
   useEffect(() => {
     setVisibleLimit(PAGE_SIZE);
-  }, [collectionCategory, selectedSize, inStockOnly, searchQuery, sortBy]);
+  }, [
+    collectionCategory,
+    selectedSize,
+    inStockOnly,
+    priceFilter,
+    addedFilter,
+    discountFilter,
+    searchQuery,
+    sortBy,
+  ]);
 
   // Show quick Back-to-Top action on long archives
   useEffect(() => {
@@ -289,10 +355,37 @@ export function CollectionView() {
     el.scrollBy({ left: dir * Math.max(320, el.clientWidth * 0.65), behavior: 'smooth' });
   };
 
+  const hasActiveFilters = activeFilterCount > 0 || Boolean(searchQuery.trim());
+
+  const activeFilterSummaryParts = useMemo(() => {
+    const parts: string[] = [];
+    if (collectionCategory !== 'ALL') {
+      parts.push(categoryLabelMap.get(collectionCategory) ?? collectionCategory);
+    }
+    if (priceFilter === 'under_150') parts.push(tx(lang, '≤ 150,000₮', '≤ 150,000₮'));
+    if (priceFilter === '150_300') parts.push('150,000₮ – 300,000₮');
+    if (priceFilter === 'over_300') parts.push(tx(lang, '300,000₮+', '300,000₮+'));
+    if (addedFilter === '7d') parts.push(tx(lang, '7 хоног', 'Last 7d'));
+    if (addedFilter === '30d') parts.push(tx(lang, '30 хоног', 'Last 30d'));
+    if (addedFilter === 'older') parts.push(tx(lang, 'Архив', 'Archive'));
+    if (discountFilter === 'eligible') parts.push(tx(lang, 'Хямдралтай', 'Discounted'));
+    if (discountFilter.startsWith('promo:')) parts.push(discountFilter.slice(6));
+    if (selectedSize !== 'ALL') parts.push(`${tx(lang, 'Хэмжээ', 'Size')}: ${selectedSize}`);
+    if (inStockOnly) parts.push(tx(lang, 'Бэлэн байгаа', 'In Stock'));
+    return parts;
+  }, [
+    collectionCategory,
+    categoryLabelMap,
+    priceFilter,
+    addedFilter,
+    discountFilter,
+    selectedSize,
+    inStockOnly,
+    lang,
+  ]);
+
   const resetAllFilters = () => {
-    setCollectionCategory('ALL');
-    setSelectedSize('ALL');
-    setInStockOnly(false);
+    resetCollectionFilters();
     setSearchQuery('');
   };
 
@@ -316,16 +409,15 @@ export function CollectionView() {
           aria-label={tx(lang, `${product.name} үзэх`, `View ${product.name}`)}
           className="group w-full text-left flex flex-col bg-white border border-[#D8DAE3] hover:border-[#D91E36] p-1.5 shadow-[0_12px_26px_-18px_rgba(5,5,7,0.35)] transition-transform duration-200 hover:-translate-y-1 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D91E36]"
         >
-          <div className={`relative w-full ${aspectClass} overflow-hidden bg-[#09090D]`}>
+          <div className={`relative w-full ${aspectClass} overflow-hidden bg-white`}>
             <GarmentVisual
               imageUrl={product.imageUrl}
               name={product.name}
               sku={product.sku}
               garmentType={product.garmentType}
               motifType={product.motifType}
-              className="w-full h-full transition-transform duration-300 group-hover:scale-[1.04]"
             />
-            <div className="absolute top-1.5 left-1.5 font-mono text-[10px] text-white bg-[#040407]/75 px-1.5 py-0.5">
+            <div className="absolute top-1.5 left-1.5 z-30 font-mono text-[10px] text-white bg-[#040407]/75 px-1.5 py-0.5">
               {formatEditorialIndex(index)}
             </div>
             {soldOut && (
@@ -413,6 +505,8 @@ export function CollectionView() {
               className="px-3 py-2 bg-[#0B0C12] border border-white/15 text-sm text-[#FFFFFF] focus:outline-none focus:border-[#FFFFFF] cursor-pointer"
             >
               <option value="featured">{tx(lang, 'Онцлох дараалал', 'Featured Order')}</option>
+              <option value="newest">{tx(lang, 'Шинэ нэмэгдсэн', 'Newest Added')}</option>
+              <option value="oldest">{tx(lang, 'Өмнө нэмэгдсэн', 'Oldest Added')}</option>
               <option value="price_asc">{tx(lang, 'Үнэ: Багаас их рүү', 'Price: Low to High')}</option>
               <option value="price_desc">{tx(lang, 'Үнэ: Ихээс бага руу', 'Price: High to Low')}</option>
             </select>
@@ -469,94 +563,63 @@ export function CollectionView() {
       {/* Atmospheric Transition Gradient: Space Black -> Pure White */}
       <div className="h-8 sm:h-12 w-full y2k-black-to-white" aria-hidden="true" />
 
-      {/* BAND 2 (WHITE + SPACE OBJECTS): Crisp White Filter Toolbar & Garment Showcase */}
+      {/* BAND 2 (WHITE + ATELIER DRAFTING BACKDROP): Crisp White Filter Toolbar & Garment Showcase */}
       <section className="relative overflow-x-clip w-full y2k-white-band">
-        <SpaceBackdrop variant="light" className="opacity-60" />
+        <AtelierWhiteBackdrop />
         <div className="relative z-10 max-w-[1600px] mx-auto px-3 sm:px-6 pt-2 pb-16">
-          {/* Desktop-Sticky Multi-Axis Filter Toolbar */}
-          <div className="py-4 lg:sticky lg:top-[64px] lg:z-30 lg:bg-white/92 lg:backdrop-blur-md flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-[#DEDFE7]">
-            <div
-              className="flex items-center gap-1.5 overflow-x-auto pb-0.5 lg:pb-0"
-              role="tablist"
-              aria-label={tx(lang, 'Ангиллаар шүүх', 'Filter by category')}
-            >
+          {/* Compact Icon Trigger Bar (Opens Left Slide-Over Filter Drawer) */}
+          <div className="py-3.5 lg:sticky lg:top-[56px] lg:z-30 lg:bg-white/94 lg:backdrop-blur-md flex flex-wrap items-center justify-between gap-3 border-b border-[#DEDFE7]">
+            <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                role="tab"
-                aria-selected={collectionCategory === 'ALL'}
-                onClick={() => setCollectionCategory('ALL')}
-                className={`px-3 py-1.5 text-xs font-mono transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
-                  collectionCategory === 'ALL'
-                    ? 'y2k-obsidian-btn border-[#050507] font-bold'
-                    : 'bg-white text-[#525461] border-[#D8DAE3] hover:border-[#050507] hover:text-[#050507]'
-                }`}
+                onClick={() => setFilterDrawerOpen(true)}
+                aria-label={tx(lang, 'Ангилал ба шүүлтүүр нээх', 'Open categories and filters')}
+                className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 bg-white border border-[#D8DAE3] hover:border-[#050507] text-xs font-semibold text-[#050507] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                {tx(lang, 'Бүгд', 'All')} ({activeProducts.length})
+                <SlidersHorizontal className="w-4 h-4 text-[#D91E36]" aria-hidden="true" />
+                <span>{tx(lang, 'Шүүлтүүр ба Ангилал', 'Filters & Categories')}</span>
+                {activeFilterCount > 0 && (
+                  <span className="font-mono text-[11px] font-bold text-[#D91E36] tabular-nums">
+                    ({activeFilterCount})
+                  </span>
+                )}
               </button>
-              {storeConfig.categories.map((cat) => {
-                const count = activeProducts.filter((p) => p.category === cat.id).length;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={collectionCategory === cat.id}
-                    onClick={() => setCollectionCategory(cat.id)}
-                    className={`px-3 py-1.5 text-xs font-mono transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
-                      collectionCategory === cat.id
-                        ? 'y2k-obsidian-btn border-[#050507] font-bold'
-                        : 'bg-white text-[#525461] border-[#D8DAE3] hover:border-[#050507] hover:text-[#050507]'
-                    }`}
-                  >
-                    {cat.label} ({count})
-                  </button>
-                );
-              })}
+
+              {activeFilterSummaryParts.length > 0 && (
+                <span className="text-xs text-[#525461] font-mono">
+                  {activeFilterSummaryParts.join(' · ')}
+                </span>
+              )}
+
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={resetAllFilters}
+                  className="inline-flex items-center gap-1 font-mono text-xs text-[#D91E36] hover:text-[#050507] underline underline-offset-4 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{tx(lang, 'Цэвэрлэх', 'Reset')}</span>
+                </button>
+              )}
             </div>
 
-            {/* Size & Stock Quick Filters */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-mono text-[#6A6C7A] uppercase mr-1">
-                {tx(lang, 'Хэмжээ', 'Size')}:
+            <div className="flex items-center gap-3 text-xs">
+              {activePromos.length > 0 && (
+                <span className="hidden sm:inline font-mono text-[11px] text-[#525461]">
+                  {tx(lang, 'Код', 'Promo')}:{' '}
+                  <span className="font-semibold text-[#D91E36]">
+                    {activePromos
+                      .map(
+                        (p) =>
+                          `${p.code} (${p.type === 'percent' ? `-${p.value}%` : `-${formatMnt(p.value)}`})`,
+                      )
+                      .join(' · ')}
+                  </span>
+                </span>
+              )}
+              <span className="font-mono text-[11px] text-[#6A6C7A] tabular-nums">
+                {tx(lang, `${filteredProducts.length} загвар`, `${filteredProducts.length} items`)}
               </span>
-              <button
-                type="button"
-                onClick={() => setSelectedSize('ALL')}
-                className={`px-2.5 py-1 text-[11px] font-mono border cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
-                  selectedSize === 'ALL'
-                    ? 'y2k-obsidian-btn border-[#050507] font-bold'
-                    : 'border-[#D8DAE3] text-[#525461] bg-white hover:border-[#050507] hover:text-[#050507]'
-                }`}
-              >
-                {tx(lang, 'БҮГД', 'ALL')}
-              </button>
-              {availableSizes.map((sz) => (
-                <button
-                  key={sz}
-                  type="button"
-                  onClick={() => setSelectedSize((prev) => (prev === sz ? 'ALL' : sz))}
-                  className={`px-2.5 py-1 text-[11px] font-mono border cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
-                    selectedSize === sz
-                      ? 'y2k-obsidian-btn border-[#050507] font-bold'
-                      : 'border-[#D8DAE3] text-[#525461] bg-white hover:border-[#050507] hover:text-[#050507]'
-                  }`}
-                >
-                  {sz}
-                </button>
-              ))}
-
-              <button
-                type="button"
-                onClick={() => setInStockOnly((v) => !v)}
-                aria-pressed={inStockOnly}
-                className={`ml-1.5 px-3 py-1 text-[11px] font-mono border cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
-                  inStockOnly
-                    ? 'border-[#047857] text-[#047857] bg-[#ECFDF5] font-semibold'
-                    : 'border-[#D8DAE3] text-[#525461] bg-white hover:border-[#050507] hover:text-[#050507]'
-                }`}
-              >
-                {tx(lang, 'Бэлэн байгаа', 'In Stock Only')}
-              </button>
             </div>
           </div>
 
@@ -616,40 +679,29 @@ export function CollectionView() {
                             type="button"
                             onClick={() => setSelectedProduct(product)}
                             aria-label={tx(lang, `${product.name} үзэх`, `View ${product.name}`)}
-                            className={`relative block w-full text-left overflow-hidden bg-[#08080C] border border-[#050507]/20 group-hover:border-[#D91E36] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D91E36] ${
+                            className={`relative block w-full text-left overflow-hidden bg-white border border-[#050507]/20 group-hover:border-[#D91E36] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D91E36] ${
                               recipe.chamfer ? 'y2k-chamfer' : ''
                             }`}
                           >
-                            <div className={`relative w-full ${recipe.aspectClass} overflow-hidden`}>
+                            <div className={`relative w-full ${recipe.aspectClass} overflow-hidden bg-white`}>
                               <GarmentVisual
                                 imageUrl={product.imageUrl}
+                                secondaryImageUrl={secondaryImage}
                                 name={product.name}
                                 sku={product.sku}
                                 garmentType={product.garmentType}
                                 motifType={product.motifType}
-                                className="w-full h-full transition-transform duration-300 ease-out group-hover:scale-[1.04]"
                               />
-                              {secondaryImage && (
-                                <img
-                                  src={secondaryImage}
-                                  alt=""
-                                  aria-hidden="true"
-                                  loading="lazy"
-                                  decoding="async"
-                                  referrerPolicy="no-referrer"
-                                  className="absolute inset-0 w-full h-full object-cover opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"
-                                />
-                              )}
 
                               {/* Measured Scrim for Integrated Lookbook Overlay */}
-                              <div className="absolute inset-0 bg-gradient-to-t from-[#040407]/95 via-[#040407]/35 to-transparent pointer-events-none" />
+                              <div className="absolute inset-0 z-20 bg-gradient-to-t from-[#040407]/95 via-[#040407]/45 via-40% to-transparent pointer-events-none" />
 
                               {/* Top Corner Index & Motif */}
-                              <div className="absolute top-2 left-2 right-2 flex items-center justify-between text-[10px] font-mono text-white/85 pointer-events-none">
-                                <span className="bg-[#040407]/70 px-1.5 py-0.5 tracking-wider tabular-nums">
+                              <div className="absolute top-2 left-2 right-2 z-30 flex items-center justify-between text-[10px] font-mono text-white/95 pointer-events-none">
+                                <span className="bg-[#040407]/80 px-1.5 py-0.5 tracking-wider tabular-nums">
                                   {indexLabel}
                                 </span>
-                                <MotifGlyph motifType={product.motifType} className="w-3.5 h-3.5 text-white/80" />
+                                <MotifGlyph motifType={product.motifType} className="w-3.5 h-3.5 text-[#050507]/70" />
                               </div>
 
                               {soldOut && (
@@ -661,8 +713,8 @@ export function CollectionView() {
                               )}
 
                               {/* Bottom Integrated Title & Price */}
-                              <div className="absolute inset-x-0 bottom-0 p-2.5 sm:p-3 flex flex-col gap-0.5 text-white">
-                                <div className="flex items-center gap-1.5 text-[10px] text-white/75 truncate">
+                              <div className="absolute inset-x-0 bottom-0 z-30 p-2.5 sm:p-3 flex flex-col gap-0.5 text-white">
+                                <div className="flex items-center gap-1.5 text-[10px] text-white/80 truncate">
                                   <span>{categoryLabel}</span>
                                   {product.dropTag && (
                                     <>
@@ -678,7 +730,7 @@ export function CollectionView() {
                                   <span className="font-mono text-xs sm:text-[13px] font-semibold tabular-nums">
                                     {formatMnt(product.price)}
                                   </span>
-                                  <span className="hidden sm:inline font-mono text-[10px] text-white/70 truncate">
+                                  <span className="hidden sm:inline font-mono text-[10px] text-white/75 truncate">
                                     {inStockSizes.join('/')}
                                   </span>
                                 </div>
@@ -703,37 +755,26 @@ export function CollectionView() {
                           className="text-left flex flex-col w-full cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D91E36]"
                         >
                           <div
-                            className={`relative ${recipe.aspectClass} w-full overflow-hidden bg-[#09090D] transition-all duration-200 ${
+                            className={`relative ${recipe.aspectClass} w-full overflow-hidden bg-white transition-all duration-200 ${
                               isOffset
-                                ? 'border-2 border-[#050507] p-1 bg-white group-hover:border-[#D91E36]'
+                                ? 'border-2 border-[#050507] p-1 group-hover:border-[#D91E36]'
                                 : 'border border-[#D8DAE3] group-hover:border-[#050507] shadow-[0_8px_20px_-16px_rgba(5,5,7,0.3)]'
                             }`}
                           >
-                            <div className="relative w-full h-full overflow-hidden bg-[#09090D]">
+                            <div className="relative w-full h-full overflow-hidden bg-white">
                               <GarmentVisual
                                 imageUrl={product.imageUrl}
+                                secondaryImageUrl={secondaryImage}
                                 name={product.name}
                                 sku={product.sku}
                                 garmentType={product.garmentType}
                                 motifType={product.motifType}
-                                className="w-full h-full transition-transform duration-300 ease-out group-hover:scale-[1.04]"
                               />
-                              {secondaryImage && (
-                                <img
-                                  src={secondaryImage}
-                                  alt=""
-                                  aria-hidden="true"
-                                  loading="lazy"
-                                  decoding="async"
-                                  referrerPolicy="no-referrer"
-                                  className="absolute inset-0 w-full h-full object-cover opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"
-                                />
-                              )}
-                              <div className="absolute top-1.5 left-1.5 font-mono text-[10px] text-white/90 bg-[#040407]/70 px-1.5 py-0.5 pointer-events-none tabular-nums">
+                              <div className="absolute top-1.5 left-1.5 z-30 font-mono text-[10px] text-white/95 bg-[#040407]/75 px-1.5 py-0.5 pointer-events-none tabular-nums">
                                 {indexLabel}
                               </div>
                               {soldOut && (
-                                <div className="absolute inset-0 bg-[#040407]/78 flex items-center justify-center">
+                                <div className="absolute inset-0 z-30 bg-[#040407]/78 flex items-center justify-center">
                                   <span className="font-mono text-[10px] tracking-widest uppercase text-[#FFFFFF] bg-[#0B0B10] px-2.5 py-1 border border-[#FF4D5A]/55">
                                     {tx(lang, 'Дууссан', 'Sold Out')}
                                   </span>
@@ -851,31 +892,20 @@ export function CollectionView() {
                       aria-label={tx(lang, `${product.name} үзэх`, `View ${product.name}`)}
                       className="text-left flex flex-col w-full bg-white border border-[#D8DAE3] hover:border-[#D91E36] p-1 sm:p-1.5 transition-all duration-150 hover:-translate-y-0.5 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D91E36]"
                     >
-                      <div className="relative aspect-square w-full overflow-hidden bg-[#09090D]">
+                      <div className="relative aspect-square w-full overflow-hidden bg-white">
                         <GarmentVisual
                           imageUrl={product.imageUrl}
+                          secondaryImageUrl={secondaryImage}
                           name={product.name}
                           sku={product.sku}
                           garmentType={product.garmentType}
                           motifType={product.motifType}
-                          className="w-full h-full transition-transform duration-200 group-hover:scale-[1.04]"
                         />
-                        {secondaryImage && (
-                          <img
-                            src={secondaryImage}
-                            alt=""
-                            aria-hidden="true"
-                            loading="lazy"
-                            decoding="async"
-                            referrerPolicy="no-referrer"
-                            className="absolute inset-0 w-full h-full object-cover opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none"
-                          />
-                        )}
-                        <span className="absolute top-1 left-1 font-mono text-[9px] sm:text-[10px] text-white bg-[#040407]/75 px-1 py-0.5 tabular-nums">
+                        <span className="absolute top-1 left-1 z-30 font-mono text-[9px] sm:text-[10px] text-white bg-[#040407]/75 px-1 py-0.5 tabular-nums">
                           {formatEditorialIndex(index)}
                         </span>
                         {soldOut && (
-                          <div className="absolute inset-0 bg-[#040407]/80 flex items-center justify-center">
+                          <div className="absolute inset-0 z-30 bg-[#040407]/80 flex items-center justify-center">
                             <span className="font-mono text-[9px] sm:text-[10px] uppercase tracking-wider text-white bg-[#0B0B10] px-1.5 py-0.5 border border-[#FF4D5A]/60">
                               {tx(lang, 'Дууссан', 'Sold Out')}
                             </span>
@@ -949,7 +979,7 @@ export function CollectionView() {
             type="button"
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
             aria-label={tx(lang, 'Дээш буцах', 'Back to top')}
-            className="fixed bottom-5 right-5 z-40 y2k-chamfer y2k-obsidian-btn p-3 shadow-[0_12px_28px_rgba(0,0,0,0.45)] border border-white/20 hover:border-[#FF4D5A] transition-transform duration-150 hover:-translate-y-0.5 cursor-pointer"
+            className="fixed bottom-[68px] md:bottom-5 right-4 md:right-5 z-30 y2k-chamfer y2k-obsidian-btn p-3 shadow-[0_12px_28px_rgba(0,0,0,0.45)] border border-white/20 hover:border-[#FF4D5A] transition-transform duration-150 hover:-translate-y-0.5 cursor-pointer"
           >
             <ArrowUp className="w-4 h-4 text-[#FFFFFF]" aria-hidden="true" />
           </button>

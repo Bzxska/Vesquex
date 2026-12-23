@@ -190,3 +190,9 @@ export interface CartItem {
 export type AppRoute = '/' | '/collection' | '/sizing' | '/admin';
 
 export type AppLanguage = 'mn' | 'en';
+
+export type PriceFilter = 'all' | 'under_150' | '150_300' | 'over_300';
+
+export type AddedWindowFilter = 'all' | '7d' | '30d' | 'older';
+
+export type DiscountFilter = 'all' | 'eligible' | `promo:${string}`;

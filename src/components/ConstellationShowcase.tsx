@@ -255,24 +255,15 @@ export function ConstellationShowcase({ products, onSelect }: ConstellationShowc
                 : 'border-white/18 hover:border-[#FF4D5A]'
           }`}
         >
-          <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#08060B] border border-white/10">
+          <div className="relative aspect-[4/3] w-full overflow-hidden bg-white border border-white/25">
             <GarmentVisual
               imageUrl={product.imageUrl}
+              secondaryImageUrl={secondaryImage}
               name={product.name}
               sku={product.sku}
               garmentType={product.garmentType}
               motifType={product.motifType}
-              className="w-full h-full transition-transform duration-300 ease-out group-hover:scale-[1.04]"
             />
-            {secondaryImage && (
-              <img
-                src={secondaryImage}
-                alt=""
-                aria-hidden="true"
-                referrerPolicy="no-referrer"
-                className="absolute inset-0 w-full h-full object-cover opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"
-              />
-            )}
             {soldOut && (
               <div className="absolute inset-0 bg-[#030305]/80 backdrop-blur-[1px] flex items-center justify-center">
                 <span className="font-mono text-[11px] tracking-widest uppercase text-[#FFFFFF] bg-[#0B080D] px-2.5 py-1 border border-[#FF4D5A]/60">

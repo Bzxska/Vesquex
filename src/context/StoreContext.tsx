@@ -12,11 +12,14 @@ import {
 } from '../lib/firestoreService';
 import { DEFAULT_STORE_CONFIG, SEED_PRODUCTS } from '../data/seedData';
 import type {
+  AddedWindowFilter,
   AdminRecord,
   AppLanguage,
   AppRoute,
   CartItem,
+  DiscountFilter,
   Order,
+  PriceFilter,
   Product,
   StoreConfig,
 } from '../types/vesquex';
@@ -65,6 +68,10 @@ interface StoreContextValue {
   setCheckoutOpen: (open: boolean) => void;
   isTrackerOpen: boolean;
   setTrackerOpen: (open: boolean) => void;
+  isAccountOpen: boolean;
+  setAccountOpen: (open: boolean) => void;
+  isFilterDrawerOpen: boolean;
+  setFilterDrawerOpen: (open: boolean) => void;
   selectedProduct: Product | null;
   setSelectedProduct: (product: Product | null) => void;
   sizingTargetProductId: string | null;
@@ -72,6 +79,18 @@ interface StoreContextValue {
   collectionCategory: string;
   setCollectionCategory: (categoryId: string) => void;
   openCollectionCategory: (categoryId: string) => void;
+  priceFilter: PriceFilter;
+  setPriceFilter: (val: PriceFilter) => void;
+  addedFilter: AddedWindowFilter;
+  setAddedFilter: (val: AddedWindowFilter) => void;
+  discountFilter: DiscountFilter;
+  setDiscountFilter: (val: DiscountFilter) => void;
+  selectedSize: string;
+  setSelectedSize: (val: string) => void;
+  inStockOnly: boolean;
+  setInStockOnly: (val: boolean | ((prev: boolean) => boolean)) => void;
+  activeFilterCount: number;
+  resetCollectionFilters: () => void;
   firebaseOffline: boolean;
 }
 
@@ -86,8 +105,7 @@ function parseRouteFromPath(pathname: string): AppRoute {
 
 function loadSavedLanguage(): AppLanguage {
   try {
-    const saved = localStorage.getItem(LANG_STORAGE_KEY);
-    if (saved === 'en' || saved === 'mn') return saved;
+    localStorage.removeItem(LANG_STORAGE_KEY);
   } catch {
     // Ignore storage errors
   }
@@ -140,9 +158,36 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [isCartOpen, setCartOpen] = useState(false);
   const [isCheckoutOpen, setCheckoutOpen] = useState(false);
   const [isTrackerOpen, setTrackerOpen] = useState(false);
+  const [isAccountOpen, setAccountOpen] = useState(false);
+  const [isFilterDrawerOpen, setFilterDrawerOpen] = useState(false);
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
   const [sizingTargetProductId, setSizingTargetProductId] = useState<string | null>(null);
   const [collectionCategory, setCollectionCategory] = useState<string>('ALL');
+  const [priceFilter, setPriceFilter] = useState<PriceFilter>('all');
+  const [addedFilter, setAddedFilter] = useState<AddedWindowFilter>('all');
+  const [discountFilter, setDiscountFilter] = useState<DiscountFilter>('all');
+  const [selectedSize, setSelectedSize] = useState<string>('ALL');
+  const [inStockOnly, setInStockOnly] = useState<boolean>(false);
+
+  const activeFilterCount = useMemo(() => {
+    let count = 0;
+    if (collectionCategory !== 'ALL') count += 1;
+    if (priceFilter !== 'all') count += 1;
+    if (addedFilter !== 'all') count += 1;
+    if (discountFilter !== 'all') count += 1;
+    if (selectedSize !== 'ALL') count += 1;
+    if (inStockOnly) count += 1;
+    return count;
+  }, [collectionCategory, priceFilter, addedFilter, discountFilter, selectedSize, inStockOnly]);
+
+  const resetCollectionFilters = useCallback(() => {
+    setCollectionCategory('ALL');
+    setPriceFilter('all');
+    setAddedFilter('all');
+    setDiscountFilter('all');
+    setSelectedSize('ALL');
+    setInStockOnly(false);
+  }, []);
 
   const refreshNow = useCallback(() => {
     setNowMs(Date.now());
@@ -155,18 +200,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return () => window.clearInterval(id);
   }, []);
 
-  const setLang = useCallback((nextLang: AppLanguage) => {
-    setLangState(nextLang);
-    try {
-      localStorage.setItem(LANG_STORAGE_KEY, nextLang);
-    } catch {
-      // Ignore storage errors
-    }
+  const setLang = useCallback((_nextLang: AppLanguage) => {
+    setLangState('mn');
   }, []);
 
   useEffect(() => {
-    document.documentElement.lang = lang;
-    document.title = lang === 'en' ? 'Vesquex Clothing' : 'Vesquex Хувцас';
+    document.documentElement.lang = 'mn';
+    document.title = 'Vesquex Хувцас';
   }, [lang]);
 
   const products = useMemo(
@@ -630,6 +670,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setCheckoutOpen,
     isTrackerOpen,
     setTrackerOpen,
+    isAccountOpen,
+    setAccountOpen,
+    isFilterDrawerOpen,
+    setFilterDrawerOpen,
     selectedProduct,
     setSelectedProduct,
     sizingTargetProductId,
@@ -637,6 +681,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     collectionCategory,
     setCollectionCategory,
     openCollectionCategory,
+    priceFilter,
+    setPriceFilter,
+    addedFilter,
+    setAddedFilter,
+    discountFilter,
+    setDiscountFilter,
+    selectedSize,
+    setSelectedSize,
+    inStockOnly,
+    setInStockOnly,
+    activeFilterCount,
+    resetCollectionFilters,
     firebaseOffline,
   };
 

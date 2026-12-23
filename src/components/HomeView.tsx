@@ -1,12 +1,15 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, LayoutGrid, Ruler, Sparkles } from 'lucide-react';
+import { ArrowRight, LayoutGrid, Ruler, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { formatMnt, isProductLive } from '../utils/commerce';
+import { formatMnt, getSizeStock, isProductLive } from '../utils/commerce';
 import { tx } from '../utils/i18n';
+import { AtelierWhiteBackdrop } from './AtelierWhiteBackdrop';
 import { ConstellationShowcase } from './ConstellationShowcase';
 import { OrbitalDropCountdown } from './OrbitalDropCountdown';
 import { ProductCard } from './ProductCard';
 import { SpaceBackdrop } from './SpaceBackdrop';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export function HomeView() {
   const {
@@ -17,6 +20,15 @@ export function HomeView() {
     navigate,
     setSelectedProduct,
     openCollectionCategory,
+    setFilterDrawerOpen,
+    collectionCategory,
+    priceFilter,
+    addedFilter,
+    discountFilter,
+    selectedSize,
+    inStockOnly,
+    activeFilterCount,
+    resetCollectionFilters,
   } = useStore();
   const content = storeConfig.siteContent;
   const targetIso = (content.dropBannerTargetIso || '').trim();
@@ -25,7 +37,6 @@ export function HomeView() {
     Boolean(targetIso) &&
     Number.isFinite(Date.parse(targetIso));
 
-  const [homeCategory, setHomeCategory] = useState<string>('ALL');
   const [archiveMode, setArchiveMode] = useState<'constellation' | 'grid'>('constellation');
 
   const activeProducts = useMemo(
@@ -33,11 +44,51 @@ export function HomeView() {
     [products, nowMs],
   );
 
+  const activePromos = useMemo(
+    () =>
+      storeConfig.promoCodes.filter((promo) => {
+        if (!promo.active) return false;
+        if (typeof promo.startsAtMs === 'number' && nowMs < promo.startsAtMs) return false;
+        if (typeof promo.expiresAtMs === 'number' && nowMs > promo.expiresAtMs) return false;
+        if (
+          typeof promo.maxUses === 'number' &&
+          promo.maxUses > 0 &&
+          (promo.usedCount ?? 0) >= promo.maxUses
+        ) {
+          return false;
+        }
+        return true;
+      }),
+    [storeConfig.promoCodes, nowMs],
+  );
+
   const visibleArchive = useMemo(() => {
-    const pool =
-      homeCategory === 'ALL'
-        ? activeProducts
-        : activeProducts.filter((p) => p.category === homeCategory);
+    const pool = activeProducts.filter((p) => {
+      if (collectionCategory !== 'ALL' && p.category !== collectionCategory) return false;
+      if (selectedSize !== 'ALL' && getSizeStock(p, selectedSize) <= 0) return false;
+      if (inStockOnly && p.stock <= 0) return false;
+      if (priceFilter === 'under_150' && p.price > 150000) return false;
+      if (priceFilter === '150_300' && (p.price <= 150000 || p.price > 300000)) return false;
+      if (priceFilter === 'over_300' && p.price <= 300000) return false;
+      if (addedFilter !== 'all') {
+        const addedMs = p.publishAtMs ?? p.createdAtMs ?? 0;
+        if (addedMs <= 0) return false;
+        const ageMs = nowMs - addedMs;
+        if (addedFilter === '7d' && ageMs > 7 * DAY_MS) return false;
+        if (addedFilter === '30d' && ageMs > 30 * DAY_MS) return false;
+        if (addedFilter === 'older' && ageMs <= 30 * DAY_MS) return false;
+      }
+      if (discountFilter === 'eligible') {
+        if (!activePromos.some((promo) => !promo.minSubtotal || p.price >= promo.minSubtotal)) {
+          return false;
+        }
+      } else if (discountFilter.startsWith('promo:')) {
+        const code = discountFilter.slice(6);
+        const promo = activePromos.find((c) => c.code === code);
+        if (!promo || (promo.minSubtotal && p.price < promo.minSubtotal)) return false;
+      }
+      return true;
+    });
 
     return pool
       .slice()
@@ -48,7 +99,17 @@ export function HomeView() {
         return (a.displayOrder ?? 999) - (b.displayOrder ?? 999);
       })
       .slice(0, 9);
-  }, [activeProducts, homeCategory]);
+  }, [
+    activeProducts,
+    collectionCategory,
+    selectedSize,
+    inStockOnly,
+    priceFilter,
+    addedFilter,
+    discountFilter,
+    activePromos,
+    nowMs,
+  ]);
 
   return (
     <div className="flex flex-col">
@@ -56,11 +117,11 @@ export function HomeView() {
       <section className="relative w-full overflow-hidden y2k-space-bg">
         <SpaceBackdrop variant="dark" className="opacity-85" />
 
-        <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 py-14 sm:py-20 flex flex-col items-center text-center">
+        <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-18 flex flex-col items-center text-center">
           {/* Symmetrical Y2K Orbital Crest */}
-          <div className="flex items-center justify-center gap-6 sm:gap-10 mb-7" aria-hidden="true">
-            <div className="w-11 h-11 rounded-full border border-white/15 bg-white/[0.03] flex items-center justify-center">
-              <svg viewBox="0 0 24 24" className="w-5 h-5 text-[#FF6B74]">
+          <div className="flex items-center justify-center gap-6 sm:gap-10 mb-5" aria-hidden="true">
+            <div className="w-10 h-10 rounded-full border border-white/15 bg-white/[0.03] flex items-center justify-center">
+              <svg viewBox="0 0 24 24" className="w-4 h-4 text-[#FF6B74]">
                 <path
                   d="M12 2L14 10L22 12L14 14L12 22L10 14L2 12L10 10L12 2Z"
                   fill="currentColor"
@@ -68,8 +129,8 @@ export function HomeView() {
               </svg>
             </div>
 
-            <div className="relative w-20 h-20 rounded-full border border-white/25 bg-[#070408] shadow-[0_0_42px_rgba(225,29,72,0.38)] flex items-center justify-center">
-              <svg viewBox="0 0 80 80" className="w-16 h-16">
+            <div className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-full border border-white/25 bg-[#070408] shadow-[0_0_42px_rgba(225,29,72,0.38)] flex items-center justify-center">
+              <svg viewBox="0 0 80 80" className="w-14 h-14 sm:w-16 sm:h-16">
                 <circle cx="40" cy="40" r="32" stroke="rgba(255,255,255,0.22)" strokeWidth="1" fill="none" />
                 <ellipse
                   cx="40"
@@ -98,8 +159,8 @@ export function HomeView() {
               </svg>
             </div>
 
-            <div className="w-11 h-11 rounded-full border border-white/15 bg-white/[0.03] flex items-center justify-center">
-              <svg viewBox="0 0 24 24" className="w-5 h-5 text-white/80" fill="none">
+            <div className="w-10 h-10 rounded-full border border-white/15 bg-white/[0.03] flex items-center justify-center">
+              <svg viewBox="0 0 24 24" className="w-4 h-4 text-white/80" fill="none">
                 <circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="1.2" />
                 <ellipse
                   cx="12"
@@ -114,19 +175,25 @@ export function HomeView() {
             </div>
           </div>
 
-          <p className="text-xs font-mono tracking-[0.22em] uppercase text-[#C9CBD6] mb-4">
+          <p className="text-xs font-mono tracking-[0.22em] uppercase text-[#C9CBD6] mb-5">
             {content.heroEyebrow || tx(lang, 'Улаанбаатар Студи · Өвлийн Капсул', 'Ulaanbaatar Studio · Winter Capsule')}
           </p>
 
           <h1
-            className="font-display font-extrabold text-[#FFFFFF] leading-[1.06] tracking-tight max-w-3xl"
+            className="font-display font-black vsq-hero-headline leading-[1.01] tracking-[-0.035em] max-w-5xl"
             style={{
-              fontSize: 'clamp(2.1rem, 4.2vw, 3.75rem)',
+              fontSize: 'clamp(2.55rem, 6vw, 5.15rem)',
               textWrap: 'balance',
             }}
           >
             {content.heroHeadline || tx(lang, 'Тал нутагт зориулсан зузаан хийц.', 'Architectural weight built for the steppe.')}
           </h1>
+
+          <div className="mt-5 flex items-center justify-center gap-3" aria-hidden="true">
+            <span className="h-[1px] w-12 sm:w-20 bg-gradient-to-r from-transparent to-[#FF4D5A]" />
+            <span className="w-2 h-2 rotate-45 border border-[#FF4D5A]" />
+            <span className="h-[1px] w-12 sm:w-20 bg-gradient-to-l from-transparent to-[#FF4D5A]" />
+          </div>
 
           <p className="mt-5 text-sm sm:text-base text-[#B6B8C6] leading-relaxed max-w-xl">
             {content.heroSubcopy ||
@@ -158,41 +225,30 @@ export function HomeView() {
             </button>
           </div>
 
-          {/* Centered Silhouette Index Bar */}
-          <div className="mt-10 pt-7 border-t border-white/12 w-full max-w-3xl">
-            <div className="flex items-center justify-center gap-4 mb-4">
-              <span className="text-[11px] font-mono uppercase tracking-[0.16em] text-[#9D9FAA]">
-                {tx(lang, 'Ангиллын жагсаалт', 'Silhouette Index')}
-              </span>
-              <span aria-hidden="true" className="text-white/25">·</span>
-              <button
-                type="button"
-                onClick={() => openCollectionCategory('ALL')}
-                className="text-xs font-mono text-[#D0D2DC] hover:text-[#FF6B74] transition-colors cursor-pointer"
-              >
-                {tx(lang, 'Бүх загвар →', 'All Pieces →')}
-              </button>
-            </div>
-            <div className="flex flex-wrap items-center justify-center gap-2.5">
-              {storeConfig.categories.slice(0, 6).map((cat) => {
-                const count = activeProducts.filter((p) => p.category === cat.id).length;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => openCollectionCategory(cat.id)}
-                    className="group y2k-space-panel inline-flex items-center justify-center gap-2.5 px-4 py-2.5 border border-white/14 hover:border-[#FF4D5A] transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    <span className="text-xs font-medium text-[#E5E7F0] group-hover:text-[#FFFFFF]">
-                      {cat.label}
-                    </span>
-                    <span className="font-mono text-[11px] text-[#8C8E9D] group-hover:text-[#FF6B74] tabular-nums">
-                      {String(count).padStart(2, '0')}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+          {/* Compact Categories & Filters Icon Trigger */}
+          <div className="mt-10 pt-6 border-t border-white/12 flex flex-wrap items-center justify-center gap-4">
+            <button
+              type="button"
+              onClick={() => setFilterDrawerOpen(true)}
+              aria-label={tx(lang, 'Ангилал ба шүүлтүүр нээх', 'Open categories and filters')}
+              className="y2k-space-panel inline-flex items-center gap-2.5 min-h-[44px] px-4 py-2 border border-white/20 hover:border-[#FF4D5A] text-xs font-medium text-[#F5F6FA] transition-colors cursor-pointer"
+            >
+              <SlidersHorizontal className="w-4 h-4 text-[#FF4D5A]" aria-hidden="true" />
+              <span>{tx(lang, 'Ангилал ба шүүлтүүр', 'Categories & Filters')}</span>
+              {activeFilterCount > 0 && (
+                <span className="font-mono text-[11px] text-[#FF6B74] tabular-nums">
+                  ({activeFilterCount})
+                </span>
+              )}
+            </button>
+            <span aria-hidden="true" className="text-white/25">·</span>
+            <button
+              type="button"
+              onClick={() => openCollectionCategory('ALL')}
+              className="text-xs font-mono text-[#D0D2DC] hover:text-[#FF6B74] transition-colors cursor-pointer"
+            >
+              {tx(lang, 'Бүх загвар →', 'All Pieces →')}
+            </button>
           </div>
         </div>
       </section>
@@ -202,7 +258,7 @@ export function HomeView() {
 
       {/* BAND 2 (WHITE HEADER + FULL-HORIZONTAL STARFIELD CONSTELLATION) */}
       <section className="relative overflow-hidden w-full y2k-white-band">
-        <SpaceBackdrop variant="light" className="opacity-65" />
+        <AtelierWhiteBackdrop />
 
         {/* Centered Section Header & Controls */}
         <div className="relative z-10 max-w-[1440px] w-full mx-auto px-4 sm:px-6 pt-12 sm:pt-14 pb-6 flex flex-col items-center text-center">
@@ -256,7 +312,22 @@ export function HomeView() {
 
             <button
               type="button"
-              onClick={() => openCollectionCategory(homeCategory)}
+              onClick={() => setFilterDrawerOpen(true)}
+              aria-label={tx(lang, 'Ангилал ба шүүлтүүр нээх', 'Open categories and filters')}
+              className="inline-flex items-center gap-2 px-3.5 py-2 border border-[#D4D6E0] bg-white hover:border-[#050507] text-xs font-medium text-[#050507] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 text-[#D91E36]" aria-hidden="true" />
+              <span>{tx(lang, 'Шүүлтүүр', 'Filters')}</span>
+              {activeFilterCount > 0 && (
+                <span className="font-mono text-[11px] font-semibold text-[#D91E36] tabular-nums">
+                  ({activeFilterCount})
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigate('/collection')}
               className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#050507] hover:text-[#D91E36] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span>{tx(lang, 'Бүх загварыг үзэх', 'Explore full catalog')}</span>
@@ -264,45 +335,22 @@ export function HomeView() {
             </button>
           </div>
 
-          {/* Centered Category Filter Strip */}
-          <div
-            className="mt-5 w-full flex items-center justify-start sm:justify-center gap-1.5 overflow-x-auto pb-1"
-            role="tablist"
-            aria-label={tx(lang, 'Ангиллаар шүүх', 'Filter by category')}
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={homeCategory === 'ALL'}
-              onClick={() => setHomeCategory('ALL')}
-              className={`px-3.5 py-2 text-xs font-mono transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
-                homeCategory === 'ALL'
-                  ? 'y2k-obsidian-btn border-[#050507] font-bold'
-                  : 'bg-white text-[#525461] border-[#D8DAE3] hover:border-[#050507] hover:text-[#050507]'
-              }`}
-            >
-              {tx(lang, 'Бүгд', 'All')} ({activeProducts.length})
-            </button>
-            {storeConfig.categories.map((cat) => {
-              const count = activeProducts.filter((p) => p.category === cat.id).length;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={homeCategory === cat.id}
-                  onClick={() => setHomeCategory(cat.id)}
-                  className={`px-3.5 py-2 text-xs font-mono transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
-                    homeCategory === cat.id
-                      ? 'y2k-obsidian-btn border-[#050507] font-bold'
-                      : 'bg-white text-[#525461] border-[#D8DAE3] hover:border-[#050507] hover:text-[#050507]'
-                  }`}
-                >
-                  {cat.label} ({count})
-                </button>
-              );
-            })}
-          </div>
+          {activeFilterCount > 0 && (
+            <div className="mt-3 flex items-center justify-center gap-2 text-xs text-[#525461]">
+              <span className="font-mono">
+                {tx(lang, `${activeFilterCount} шүүлтүүр идэвхтэй`, `${activeFilterCount} active filters`)}
+              </span>
+              <span aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={resetCollectionFilters}
+                className="inline-flex items-center gap-1 font-mono text-[#D91E36] hover:text-[#050507] underline underline-offset-4 cursor-pointer"
+              >
+                <X className="w-3 h-3" aria-hidden="true" />
+                <span>{tx(lang, 'Цэвэрлэх', 'Reset')}</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Full-Horizontal Scattered Constellation OR Centered Grid */}
