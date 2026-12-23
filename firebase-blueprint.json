@@ -14,6 +14,7 @@
         "motifType": { "type": "string", "enum": ["spike", "chain", "fluid", "reticle", "orb", "crest"] },
         "garmentType": { "type": "string", "enum": ["hoodie", "tee", "jacket", "cargo", "cap", "beanie"] },
         "sizes": { "type": "array", "description": "1-10 size labels, each <= 16 chars" },
+        "colors": { "type": "array", "description": "Optional max 12 color variants with name, hex, and optional imageUrl" },
         "stock": { "type": "number", "description": "Total stock integer 0-100000" },
         "active": { "type": "boolean" },
         "sizeStock": { "type": "object", "description": "Optional per-size stock map, max 10 keys" },
@@ -125,6 +126,17 @@
         "updatedAt"
       ]
     },
+    "PhoneOrders": {
+      "title": "PhoneOrders",
+      "description": "Zero-PII customer order summaries indexed by SHA-256 hash of normalized phone number.",
+      "type": "object",
+      "properties": {
+        "lastOrderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "orders": { "type": "array", "description": "1-20 recent zero-PII order status summaries" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["lastOrderId", "orders", "updatedAt"]
+    },
     "OrderNumberLock": {
       "title": "OrderNumberLock",
       "description": "Uniqueness lock keyed by public orderNumber to eliminate collision races.",
@@ -200,6 +212,16 @@
         "addedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["email", "role", "addedAt"]
+    },
+    "ProductCost": {
+      "title": "ProductCost",
+      "description": "Admin-only private wholesale/cost price record keyed by productId so public catalog reads never expose cost or margin.",
+      "type": "object",
+      "properties": {
+        "costPrice": { "type": "number", "description": "Integer cost price in MNT (0-50000000)" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["costPrice", "updatedAt"]
     }
   },
   "firestore": {
@@ -214,6 +236,10 @@
     "/orderStatus/{lookupId}": {
       "schema": { "$ref": "#/entities/OrderStatus" },
       "description": "Zero-PII cross-device lookup documents (direct get only, no list, atomic checkout create)."
+    },
+    "/phoneOrders/{phoneHash}": {
+      "schema": { "$ref": "#/entities/PhoneOrders" },
+      "description": "Zero-PII phone-only order lookup index keyed by SHA-256 phone hash (direct get only, no list)."
     },
     "/orderNumbers/{orderNumber}": {
       "schema": { "$ref": "#/entities/OrderNumberLock" },
@@ -234,6 +260,10 @@
     "/admins/{adminId}": {
       "schema": { "$ref": "#/entities/AdminRecord" },
       "description": "Delegated administrator registry keyed by Firebase Auth UID."
+    },
+    "/productCosts/{productId}": {
+      "schema": { "$ref": "#/entities/ProductCost" },
+      "description": "Admin-only private cost price per product (no public read/write)."
     }
   }
 }

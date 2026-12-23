@@ -4,10 +4,11 @@ import { useStore } from '../context/StoreContext';
 import { MONGOLIAN_BANKS } from '../data/mongoliaLocations';
 import {
   lookupOrderStatusRemote,
+  lookupOrdersByPhoneRemote,
   updateCustomerTransferMetadata,
 } from '../lib/firestoreService';
 import type { AppLanguage, Order, OrderStatus, OrderStatusLookup } from '../types/vesquex';
-import { formatMnt, normalizePhone } from '../utils/commerce';
+import { formatMnt, isValidMongolianPhone, normalizePhone } from '../utils/commerce';
 import { formatLocalizedDateTime, localizeSeedText, tx } from '../utils/i18n';
 
 const STEPS: { status: OrderStatus; key: string; mn: string; en: string }[] = [
@@ -102,11 +103,13 @@ export function OrderTrackerModal() {
     setTrackerOpen,
     storeConfig,
     user,
+    isAdmin,
     authError,
     signInWithGoogle,
     signOutUser,
     customerOrders,
     guestSessionOrders,
+    adminOrders,
   } = useStore();
 
   const [tab, setTab] = useState<'lookup' | 'history'>('lookup');
@@ -114,7 +117,7 @@ export function OrderTrackerModal() {
   const [phoneInput, setPhoneInput] = useState('');
   const [lookupLoading, setLookupLoading] = useState(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
-  const [lookupResult, setLookupResult] = useState<OrderStatusLookup | null>(null);
+  const [lookupResults, setLookupResults] = useState<OrderStatusLookup[]>([]);
 
   const [phoneFilter, setPhoneFilter] = useState('');
   const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
@@ -144,20 +147,50 @@ export function OrderTrackerModal() {
   const handleLookupSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLookupError(null);
-    setLookupResult(null);
+    setLookupResults([]);
+
+    const cleanPhone = normalizePhone(phoneInput);
+    if (!isValidMongolianPhone(cleanPhone)) {
+      setLookupError(
+        tx(
+          lang,
+          'Утасны дугаар яг 8 оронтой тоо байх ёстой (Жишээ: 99112233).',
+          'Please enter a valid 8-digit phone number (e.g. 99112233).',
+        ),
+      );
+      return;
+    }
+
     setLookupLoading(true);
     try {
-      const res = await lookupOrderStatusRemote(orderNumberInput, phoneInput, mergedOrders, lang);
-      if (!res) {
-        setLookupError(
-          tx(
-            lang,
-            'Захиалгын дугаар болон утасны дугаарт тохирох мэдээлэл олдсонгүй.',
-            'No matching order was found for that order number and phone number.',
-          ),
-        );
+      const fallbackPool = isAdmin ? [...mergedOrders, ...adminOrders] : mergedOrders;
+      const trimmedOrderNum = orderNumberInput.trim();
+      if (trimmedOrderNum) {
+        const res = await lookupOrderStatusRemote(trimmedOrderNum, cleanPhone, fallbackPool, lang);
+        if (!res) {
+          setLookupError(
+            tx(
+              lang,
+              'Захиалгын дугаар болон утасны дугаарт тохирох мэдээлэл олдсонгүй.',
+              'No matching order was found for that order number and phone number.',
+            ),
+          );
+        } else {
+          setLookupResults([res]);
+        }
       } else {
-        setLookupResult(res);
+        const results = await lookupOrdersByPhoneRemote(cleanPhone, fallbackPool, lang);
+        if (results.length === 0) {
+          setLookupError(
+            tx(
+              lang,
+              'Энэ утасны дугаарт бүртгэлтэй захиалга олдсонгүй.',
+              'No orders found for this phone number.',
+            ),
+          );
+        } else {
+          setLookupResults(results);
+        }
       }
     } catch (err: unknown) {
       setLookupError(
@@ -217,8 +250,8 @@ export function OrderTrackerModal() {
             <p className="text-xs text-[#9D9FAA]">
               {tx(
                 lang,
-                'Захиалгын дугаар эсвэл Google бүртгэлээрээ захиалгын явцаа шалгана уу.',
-                'Check order status with your order number or signed-in Google account.',
+                'Утасны дугаараараа эсвэл Google бүртгэлээрээ захиалгын явцаа шалгана уу.',
+                'Check order status with your phone number or signed-in Google account.',
               )}
             </p>
           </div>
@@ -267,31 +300,31 @@ export function OrderTrackerModal() {
             <>
               <form onSubmit={handleLookupSubmit} className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                 <div className="sm:col-span-5 flex flex-col gap-1">
-                  <label htmlFor="trk-order-num" className="text-xs font-semibold text-[#FFFFFF]">
-                    {tx(lang, 'Захиалгын дугаар', 'Order Number')}
-                  </label>
-                  <input
-                    id="trk-order-num"
-                    type="text"
-                    required
-                    value={orderNumberInput}
-                    onChange={(e) => setOrderNumberInput(e.target.value)}
-                    placeholder="ZYV-261214-A7K2"
-                    className="px-3 py-2.5 bg-[#040407] border border-white/15 font-mono text-xs uppercase text-[#FFFFFF] placeholder:text-[#686A78] focus:outline-none focus:border-[#FF4D5A]"
-                  />
-                </div>
-                <div className="sm:col-span-4 flex flex-col gap-1">
                   <label htmlFor="trk-phone" className="text-xs font-semibold text-[#FFFFFF]">
-                    {tx(lang, 'Утас (8 оронтой)', 'Phone (8 digits)')}
+                    {tx(lang, 'Утасны дугаар (8 оронтой) *', 'Phone Number (8 digits) *')}
                   </label>
                   <input
                     id="trk-phone"
                     type="tel"
                     required
+                    maxLength={14}
                     value={phoneInput}
                     onChange={(e) => setPhoneInput(e.target.value)}
                     placeholder="99112233"
                     className="px-3 py-2.5 bg-[#040407] border border-white/15 font-mono text-xs text-[#FFFFFF] placeholder:text-[#686A78] focus:outline-none focus:border-[#FF4D5A]"
+                  />
+                </div>
+                <div className="sm:col-span-4 flex flex-col gap-1">
+                  <label htmlFor="trk-order-num" className="text-xs font-semibold text-[#9D9FAA]">
+                    {tx(lang, 'Захиалгын дугаар (заавал биш)', 'Order Number (optional)')}
+                  </label>
+                  <input
+                    id="trk-order-num"
+                    type="text"
+                    value={orderNumberInput}
+                    onChange={(e) => setOrderNumberInput(e.target.value)}
+                    placeholder="ZYV-261214-A7K2"
+                    className="px-3 py-2.5 bg-[#040407] border border-white/15 font-mono text-xs uppercase text-[#FFFFFF] placeholder:text-[#686A78] focus:outline-none focus:border-[#FF4D5A]"
                   />
                 </div>
                 <div className="sm:col-span-3 flex items-end">
@@ -313,72 +346,79 @@ export function OrderTrackerModal() {
                 </p>
               )}
 
-              {lookupResult && (
-                <div className="bg-[#06060A] border border-white/15 p-5 flex flex-col gap-4">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <div>
-                      <p className="text-[11px] font-mono text-[#9D9FAA]">
-                        {tx(lang, 'Захиалгын код', 'Order Code')}
-                      </p>
-                      <p className="font-mono text-lg font-semibold text-[#FFFFFF]">
-                        {lookupResult.orderNumber}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-[11px] font-mono text-[#9D9FAA]">
-                        {tx(lang, 'Нийт дүн', 'Total')}
-                      </p>
-                      <p className="font-mono text-base font-semibold text-[#FFFFFF] tabular-nums">
-                        {formatMnt(lookupResult.total)}
-                      </p>
-                    </div>
-                  </div>
-
-                  <StatusProgression
-                    status={lookupResult.status}
-                    siteContent={storeConfig.siteContent}
-                    lang={lang}
-                  />
-
-                  {lookupResult.status === 'pending_verification' && lookupResult.expiresAtMs && (
+              {lookupResults.length > 0 && (
+                <div className="flex flex-col gap-4">
+                  {lookupResults.map((item) => (
                     <div
-                      className={`p-3 border text-xs flex items-center gap-2 ${
-                        lookupResult.expiresAtMs <= nowMs
-                          ? 'bg-[#1C0F12] border-[#FF4D5E]/40 text-[#FF8590]'
-                          : 'bg-[#090A0F] border-white/12 text-[#C8CAD6]'
-                      }`}
+                      key={item.orderId || item.orderNumber}
+                      className="bg-[#06060A] border border-white/15 p-5 flex flex-col gap-4"
                     >
-                      <Clock className="w-4 h-4 shrink-0" />
-                      <span>
-                        {lookupResult.expiresAtMs <= nowMs
-                          ? tx(
-                              lang,
-                              'Бараа хадгалах хугацаа дууссан байна.',
-                              'Payment reservation window has expired.',
-                            )
-                          : tx(
-                              lang,
-                              `Бараа хадгалах хугацаа: ${formatLocalizedDateTime(lookupResult.expiresAtMs, lang)} хүртэл`,
-                              `Stock reserved until ${formatLocalizedDateTime(lookupResult.expiresAtMs, lang)}`,
-                            )}
-                      </span>
-                    </div>
-                  )}
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <div>
+                          <p className="text-[11px] font-mono text-[#9D9FAA]">
+                            {tx(lang, 'Захиалгын код', 'Order Code')}
+                          </p>
+                          <p className="font-mono text-lg font-semibold text-[#FFFFFF]">
+                            {item.orderNumber}
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-[11px] font-mono text-[#9D9FAA]">
+                            {tx(lang, 'Нийт дүн', 'Total')}
+                          </p>
+                          <p className="font-mono text-base font-semibold text-[#FFFFFF] tabular-nums">
+                            {formatMnt(item.total)}
+                          </p>
+                        </div>
+                      </div>
 
-                  <div className="pt-3 border-t border-[#1E1E29] flex flex-col gap-1.5">
-                    <p className="text-xs font-semibold text-[#F2F3F7]">
-                      {tx(lang, 'Бараа', 'Items')} ({lookupResult.itemsCount})
-                    </p>
-                    <ul className="text-xs text-[#C8C9D4] flex flex-col gap-1">
-                      {lookupResult.itemsSummary.map((line, i) => (
-                        <li key={i}>{line}</li>
-                      ))}
-                    </ul>
-                    <p className="mt-2 text-[11px] font-mono text-[#6B6C7A]">
-                      {tx(lang, 'Сүүлд шинэчлэгдсэн', 'Last updated')}:{' '}
-                      {formatLocalizedDateTime(lookupResult.updatedAtMs, lang)}
-                    </p>
-                  </div>
+                      <StatusProgression
+                        status={item.status}
+                        siteContent={storeConfig.siteContent}
+                        lang={lang}
+                      />
+
+                      {item.status === 'pending_verification' && item.expiresAtMs && (
+                        <div
+                          className={`p-3 border text-xs flex items-center gap-2 ${
+                            item.expiresAtMs <= nowMs
+                              ? 'bg-[#1C0F12] border-[#FF4D5E]/40 text-[#FF8590]'
+                              : 'bg-[#090A0F] border-white/12 text-[#C8CAD6]'
+                          }`}
+                        >
+                          <Clock className="w-4 h-4 shrink-0" />
+                          <span>
+                            {item.expiresAtMs <= nowMs
+                              ? tx(
+                                  lang,
+                                  'Бараа хадгалах хугацаа дууссан байна.',
+                                  'Payment reservation window has expired.',
+                                )
+                              : tx(
+                                  lang,
+                                  `Бараа хадгалах хугацаа: ${formatLocalizedDateTime(item.expiresAtMs, lang)} хүртэл`,
+                                  `Stock reserved until ${formatLocalizedDateTime(item.expiresAtMs, lang)}`,
+                                )}
+                          </span>
+                        </div>
+                      )}
+
+                      <div className="pt-3 border-t border-[#1E1E29] flex flex-col gap-1.5">
+                        <p className="text-xs font-semibold text-[#F2F3F7]">
+                          {tx(lang, 'Бараа', 'Items')} ({item.itemsCount})
+                        </p>
+                        <ul className="text-xs text-[#C8C9D4] flex flex-col gap-1">
+                          {item.itemsSummary.map((line, i) => (
+                            <li key={i}>{line}</li>
+                          ))}
+                        </ul>
+                        <p className="mt-2 text-[11px] font-mono text-[#6B6C7A]">
+                          {tx(lang, 'Сүүлд шинэчлэгдсэн', 'Last updated')}:{' '}
+                          {formatLocalizedDateTime(item.updatedAtMs, lang)}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
             </>
@@ -458,8 +498,8 @@ export function OrderTrackerModal() {
                 <div className="py-10 text-center bg-[#06060A] border border-white/12 text-xs text-[#9D9FAA]">
                   {tx(
                     lang,
-                    'Энэ сесс болон бүртгэлд захиалга олдсонгүй. Дээрх "Дугаараар хайх" хэсгээс захиалгын дугаар + утасны дугаараар шалгана уу.',
-                    'No orders found for this session or account. Use "Order Lookup" above with your order number + phone.',
+                    'Энэ сесс болон бүртгэлд захиалга олдсонгүй. Дээрх "Дугаараар хайх" хэсгээс утасны дугаараараа шалгана уу.',
+                    'No orders found for this session or account. Use "Order Lookup" above with your phone number.',
                   )}
                 </div>
               ) : (

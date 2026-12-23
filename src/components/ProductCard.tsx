@@ -114,6 +114,27 @@ export function ProductCard({ product, onSelect, surface = 'dark' }: ProductCard
               </span>
             )}
           </div>
+
+          {product.colors && product.colors.length > 0 && (
+            <div className="flex items-center gap-1.5 pt-1" aria-label={tx(lang, 'Өнгөний сонголтууд', 'Available colors')}>
+              {product.colors.slice(0, 6).map((c) => (
+                <span
+                  key={c.name}
+                  title={c.name}
+                  className={`w-2.5 h-2.5 rounded-full border ${
+                    isLight ? 'border-[#050507]/25' : 'border-white/35'
+                  }`}
+                  style={{ backgroundColor: c.hex }}
+                  aria-hidden="true"
+                />
+              ))}
+              {product.colors.length > 6 && (
+                <span className={`font-mono text-[10px] ${isLight ? 'text-[#6A6C7A]' : 'text-[#7D7F8E]'}`}>
+                  +{product.colors.length - 6}
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </button>
     </article>

@@ -21,7 +21,9 @@ export function MobileBottomNav() {
     isCheckoutOpen,
     selectedProduct,
     user,
+    storeConfig,
   } = useStore();
+  const content = storeConfig.siteContent;
 
   const [isScrolling, setIsScrolling] = useState(false);
   const [revealCycle, setRevealCycle] = useState(0);
@@ -120,21 +122,21 @@ export function MobileBottomNav() {
   }[] = [
     {
       id: 'home',
-      label: tx(lang, 'Нүүр', 'Home'),
+      label: content.navHomeLabel || tx(lang, 'Нүүр', 'Home'),
       active: route === '/' && !isTrackerOpen && !isAccountOpen,
       onClick: () => goToRoute('/'),
       icon: <Home className="w-[18px] h-[18px]" aria-hidden="true" />,
     },
     {
       id: 'collection',
-      label: tx(lang, 'Загвар', 'Collection'),
+      label: content.navCollectionLabel || tx(lang, 'Загвар', 'Collection'),
       active: route === '/collection' && !isTrackerOpen && !isAccountOpen,
       onClick: () => goToRoute('/collection'),
       icon: <LayoutGrid className="w-[18px] h-[18px]" aria-hidden="true" />,
     },
     {
       id: 'sizing',
-      label: tx(lang, 'Хэмжээ', 'Sizing'),
+      label: content.navSizingLabel || tx(lang, 'Хэмжээ', 'Sizing'),
       active: route === '/sizing' && !isTrackerOpen && !isAccountOpen,
       onClick: () => goToRoute('/sizing'),
       icon: <Ruler className="w-[18px] h-[18px]" aria-hidden="true" />,

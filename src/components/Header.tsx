@@ -16,7 +16,9 @@ export function Header() {
     isAccountOpen,
     setAccountOpen,
     user,
+    storeConfig,
   } = useStore();
+  const content = storeConfig.siteContent;
 
   const go = (to: AppRoute) => {
     navigate(to);
@@ -66,24 +68,24 @@ export function Header() {
           aria-label={tx(lang, 'Үндсэн цэс', 'Primary navigation')}
         >
           <button type="button" onClick={() => go('/')} className={linkClass(route === '/' && !isTrackerOpen && !isAccountOpen)}>
-            {tx(lang, 'Нүүр', 'Home')}
+            {content.navHomeLabel || tx(lang, 'Нүүр', 'Home')}
           </button>
           <button
             type="button"
             onClick={() => go('/collection')}
             className={linkClass(route === '/collection' && !isTrackerOpen && !isAccountOpen)}
           >
-            {tx(lang, 'Бүх загвар', 'Collection')}
+            {content.navCollectionLabel || tx(lang, 'Бүх загвар', 'Collection')}
           </button>
           <button
             type="button"
             onClick={() => go('/sizing')}
             className={linkClass(route === '/sizing' && !isTrackerOpen && !isAccountOpen)}
           >
-            {tx(lang, 'Хэмжээ', 'Sizing')}
+            {content.navSizingLabel || tx(lang, 'Хэмжээ', 'Sizing')}
           </button>
           <button type="button" onClick={openTrack} className={linkClass(isTrackerOpen)}>
-            {tx(lang, 'Захиалга шалгах', 'Track Order')}
+            {content.navTrackOrderLabel || tx(lang, 'Захиалга шалгах', 'Track Order')}
           </button>
           <button type="button" onClick={openAccount} className={linkClass(isAccountOpen)}>
             {user ? tx(lang, 'Бүртгэл', 'Account') : tx(lang, 'Нэвтрэх', 'Login')}
@@ -99,7 +101,7 @@ export function Header() {
             className="y2k-chamfer y2k-chrome-btn inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-1.5 sm:py-2 text-xs font-bold tracking-wide transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF4D5A]"
           >
             <ShoppingBag className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{tx(lang, 'Сагс', 'Bag')}</span>
+            <span>{content.bagButtonLabel || tx(lang, 'Сагс', 'Bag')}</span>
             <span className="font-mono tabular-nums">({cartCount})</span>
           </button>
         </div>

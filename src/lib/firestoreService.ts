@@ -28,12 +28,14 @@ import type {
   OrderStatus,
   OrderStatusLookup,
   Product,
+  ProductColorVariant,
   PromoCode,
   StoreConfig,
 } from '../types/vesquex';
 import {
   buildItemsSummary,
   buildOrderLookupId,
+  buildPhoneLookupId,
   buildPromoCustomerKey,
   calculateCheckoutTotals,
   deriveProductStock,
@@ -61,6 +63,27 @@ export function timestampToMs(val: unknown): number {
   return Date.now();
 }
 
+function sanitizeColorVariants(raw: unknown): ProductColorVariant[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: ProductColorVariant[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const obj = entry as Record<string, unknown>;
+    const name = String(obj.name ?? '').trim().slice(0, 32);
+    const rawHex = String(obj.hex ?? '').trim();
+    const hex = /^#[0-9a-fA-F]{3,8}$/.test(rawHex) ? rawHex : '#0E0E12';
+    if (!name) continue;
+    const variant: ProductColorVariant = { name, hex };
+    const imageUrl = typeof obj.imageUrl === 'string' ? obj.imageUrl.trim().slice(0, 450000) : '';
+    if (imageUrl) {
+      variant.imageUrl = imageUrl;
+    }
+    out.push(variant);
+    if (out.length >= 12) break;
+  }
+  return out.length > 0 ? out : undefined;
+}
+
 export function mapProductDoc(id: string, data: DocumentData): Product {
   const sizes = Array.isArray(data.sizes)
     ? data.sizes.map((s: unknown) => String(s).slice(0, 16)).slice(0, 10)
@@ -77,6 +100,7 @@ export function mapProductDoc(id: string, data: DocumentData): Product {
     }
   }
 
+  const colors = sanitizeColorVariants(data.colors);
   const rawStock = Number(data.stock ?? 0);
   const product: Product = {
     id,
@@ -89,6 +113,7 @@ export function mapProductDoc(id: string, data: DocumentData): Product {
     motifType: data.motifType ?? 'spike',
     garmentType: data.garmentType ?? 'hoodie',
     sizes,
+    colors,
     sizeStock,
     stock: deriveProductStock({ sizes, stock: rawStock, sizeStock }),
     active: Boolean(data.active ?? true),
@@ -189,6 +214,89 @@ export function mapStoreConfigDoc(data: DocumentData | undefined): StoreConfig {
     ...DEFAULT_STORE_CONFIG.siteContent,
     ...(data.siteContent && typeof data.siteContent === 'object' ? data.siteContent : {}),
   };
+  if (
+    !rawSiteContent.heroHeadline?.trim() ||
+    rawSiteContent.heroHeadline === 'Тал нутагт зориулсан зузаан хийц.' ||
+    rawSiteContent.heroHeadline === 'Vesuex Mongolia' ||
+    rawSiteContent.heroHeadline === 'Vesquex'
+  ) {
+    rawSiteContent.heroHeadline = 'Vesquex Mongolia';
+  }
+  if (rawSiteContent.heroEyebrow === 'Улаанбаатар Студи · Өвлийн Капсул') {
+    rawSiteContent.heroEyebrow = DEFAULT_STORE_CONFIG.siteContent.heroEyebrow;
+  }
+  if (
+    rawSiteContent.heroSubcopy ===
+      'Хүнд жингийн хөвөн цамц, 3 давхар салхи борооны хүрэм, чөлөөтэй эсгүүрийн карго өмд — цөөн тоогоор бүтээв.' ||
+    rawSiteContent.heroSubcopy ===
+      'Хүнд жингийн хөвөн цамц, 3 давхар салхи борооны хүрэм, чөлөөтэй эсгүүрийн карго өмд — гадаадаас захиалан 4–10 хоногт хүргэнэ.'
+  ) {
+    rawSiteContent.heroSubcopy = DEFAULT_STORE_CONFIG.siteContent.heroSubcopy;
+  }
+  if (
+    rawSiteContent.footerDescription ===
+    'Монгол Улсын Улаанбаатар хотод бүтээгдсэн зузаан хийцийн гудамжны хувцас. Цөөн тоогоор үйлдвэрлэгдэх чанартай загварууд, улс орон даяар хүргэлттэй.'
+  ) {
+    rawSiteContent.footerDescription = DEFAULT_STORE_CONFIG.siteContent.footerDescription;
+  }
+  if (rawSiteContent.footerTagline === 'Шууд үйлдвэрлэлээс · Төгрөг (₮)') {
+    rawSiteContent.footerTagline = DEFAULT_STORE_CONFIG.siteContent.footerTagline;
+  }
+  if (rawSiteContent.dropBannerBadge === 'Капсул 04') {
+    rawSiteContent.dropBannerBadge = DEFAULT_STORE_CONFIG.siteContent.dropBannerBadge;
+  }
+  if (rawSiteContent.dropBannerTitle === 'Улаанбаатар Алпийн Зузаан Цуврал') {
+    rawSiteContent.dropBannerTitle = DEFAULT_STORE_CONFIG.siteContent.dropBannerTitle;
+  }
+  if (rawSiteContent.dropBannerCtaLabel === 'Загварууд үзэх') {
+    rawSiteContent.dropBannerCtaLabel = DEFAULT_STORE_CONFIG.siteContent.dropBannerCtaLabel;
+  }
+  if (
+    rawSiteContent.dropBannerExpiredText ===
+      'Капсул 04 худалдаанд гарлаа — Улаанбаатарын студиэс хязгаарлагдмал тоогоор.' ||
+    rawSiteContent.dropBannerExpiredText ===
+      'Капсул 04 захиалга авч эхэллээ — гадаадаас 4–10 хоногт хүргэнэ.'
+  ) {
+    rawSiteContent.dropBannerExpiredText = DEFAULT_STORE_CONFIG.siteContent.dropBannerExpiredText;
+  }
+  if (
+    rawSiteContent.sizingSectionEyebrow === 'Улаанбаатар D2C · Нарийн эсгүүр' ||
+    rawSiteContent.sizingSectionEyebrow === 'Олон улсын захиалга · Нарийн эсгүүр'
+  ) {
+    rawSiteContent.sizingSectionEyebrow = DEFAULT_STORE_CONFIG.siteContent.sizingSectionEyebrow;
+  }
+  if (rawSiteContent.sizingSectionHeading === 'Өндөр, жинд тааруулсан эсгүүр.') {
+    rawSiteContent.sizingSectionHeading = DEFAULT_STORE_CONFIG.siteContent.sizingSectionHeading;
+  }
+  if (
+    rawSiteContent.sizingSectionBody ===
+      'Vesquex-ийн загвар бүрийг унжсан мөртэй чөлөөтэй суулт болон өргөн эсгүүрийн өмдний харьцаанд тулгуурлан бүтээсэн. Захиалга хийхийн өмнө хэмжээний тооцоолуурт өндөр, жингээ оруулж яг таарах хэмжээгээ шууд тодорхойлоорой.' ||
+    rawSiteContent.sizingSectionBody ===
+      'Загвар бүрийн чөлөөтэй унжсан мөр болон өргөн эсгүүрийн харьцааг урьдчилан шалгах боломжтой. Захиалга өгөхийн өмнө хэмжээний тооцоолуурт өндөр, жингээ оруулж яг таарах хэмжээгээ тодорхойлоорой.'
+  ) {
+    rawSiteContent.sizingSectionBody = DEFAULT_STORE_CONFIG.siteContent.sizingSectionBody;
+  }
+  if (rawSiteContent.sizingSectionCta === 'Хэмжээ тооцоолуур нээх') {
+    rawSiteContent.sizingSectionCta = DEFAULT_STORE_CONFIG.siteContent.sizingSectionCta;
+  }
+  if (
+    rawSiteContent.card02Eyebrow === '02. Орон даяар хүргэлт' ||
+    rawSiteContent.card02Eyebrow === '01. Орон даяар хүргэлт'
+  ) {
+    rawSiteContent.card02Eyebrow = DEFAULT_STORE_CONFIG.siteContent.card02Eyebrow;
+  }
+  if (
+    rawSiteContent.card03Eyebrow === '03. Буцаалтын нөхцөл' ||
+    rawSiteContent.card03Eyebrow === '02. Буцаалтын нөхцөл'
+  ) {
+    rawSiteContent.card03Eyebrow = DEFAULT_STORE_CONFIG.siteContent.card03Eyebrow;
+  }
+  if (
+    rawSiteContent.footerCopyright ===
+    'Vesquex Студио, Улаанбаатар. Бүх эрх хуулиар хамгаалагдсан.'
+  ) {
+    rawSiteContent.footerCopyright = DEFAULT_STORE_CONFIG.siteContent.footerCopyright;
+  }
 
   const mappedCategories =
     Array.isArray(data.categories) && data.categories.length > 0
@@ -427,12 +535,14 @@ export async function createBankTransferOrder(input: CreateOrderInput): Promise<
             : `"${liveProduct.name}" (${item.size}) хэмжээнээс зөвхөн ${available} ширхэг үлдсэн байна.`,
         );
       }
+      const cleanColor = item.color?.trim().slice(0, 40) || undefined;
       authItems.push({
         productId: liveProduct.id,
         sku: liveProduct.sku,
         name: liveProduct.name.slice(0, 120),
         category: liveProduct.category,
         size: item.size.slice(0, 16),
+        ...(cleanColor ? { color: cleanColor } : {}),
         unitPrice: Math.round(liveProduct.price),
         quantity: Math.floor(item.quantity),
       });
@@ -491,6 +601,7 @@ export async function createBankTransferOrder(input: CreateOrderInput): Promise<
   }
 
   const customerKey = await buildPromoCustomerKey(cleanPhone, cleanEmail);
+  const phoneLookupId = await buildPhoneLookupId(cleanPhone, lang);
   const uniqueProductIds = Array.from(new Set(input.items.map((i) => i.productId)));
 
   let lastOrderId = generateOrderId(nowMs);
@@ -514,6 +625,9 @@ export async function createBankTransferOrder(input: CreateOrderInput): Promise<
         if (orderNumSnap.exists()) {
           throw new Error('__ORDER_NUMBER_COLLISION__');
         }
+
+        const phoneOrdersRef = doc(db, 'phoneOrders', phoneLookupId);
+        const phoneOrdersSnap = await transaction.get(phoneOrdersRef);
 
         const productMap = new Map<
           string,
@@ -601,12 +715,14 @@ export async function createBankTransferOrder(input: CreateOrderInput): Promise<
           sizeMap.set(item.size, totalNeededForSize);
           deductedByProductAndSize.set(liveProduct.id, sizeMap);
 
+          const cleanColor = item.color?.trim().slice(0, 40) || undefined;
           authoritativeItems.push({
             productId: liveProduct.id,
             sku: liveProduct.sku,
             name: liveProduct.name.slice(0, 120),
             category: liveProduct.category,
             size: item.size.slice(0, 16),
+            ...(cleanColor ? { color: cleanColor } : {}),
             unitPrice: Math.round(liveProduct.price),
             quantity: qtyRequested,
           });
@@ -726,17 +842,54 @@ export async function createBankTransferOrder(input: CreateOrderInput): Promise<
 
         transaction.set(orderRef, orderDocPayload);
 
+        const rawSummary = buildItemsSummary(authoritativeItems).slice(0, 10);
+        const safeItemsSummary = rawSummary.length > 0 ? rawSummary : ['Vesquex Order'];
+
         transaction.set(doc(db, 'orderStatus', lookupId), {
           orderId,
           orderNumber,
           status: 'pending_verification',
           itemsCount,
-          itemsSummary: buildItemsSummary(authoritativeItems).slice(0, 10),
+          itemsSummary: safeItemsSummary,
           total: totals.total,
           expiresAt: Timestamp.fromMillis(expiresAtMs),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
+
+        const existingPhoneOrders = phoneOrdersSnap.exists() && Array.isArray(phoneOrdersSnap.data().orders)
+          ? (phoneOrdersSnap.data().orders as Record<string, unknown>[])
+          : [];
+        const newPhoneEntry: Record<string, unknown> = {
+          orderId,
+          orderNumber,
+          status: 'pending_verification',
+          itemsCount,
+          itemsSummary: safeItemsSummary,
+          total: totals.total,
+          expiresAtMs: Math.round(expiresAtMs),
+          createdAtMs: Math.round(attemptNowMs),
+          updatedAtMs: Math.round(attemptNowMs),
+        };
+        const nextPhoneOrders = [
+          newPhoneEntry,
+          ...existingPhoneOrders.filter(
+            (e) => e && e.orderId !== orderId && e.orderNumber !== orderNumber,
+          ),
+        ].slice(0, 20);
+        if (phoneOrdersSnap.exists()) {
+          transaction.update(phoneOrdersRef, {
+            lastOrderId: orderId,
+            orders: nextPhoneOrders,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          transaction.set(phoneOrdersRef, {
+            lastOrderId: orderId,
+            orders: nextPhoneOrders,
+            updatedAt: serverTimestamp(),
+          });
+        }
 
         if (appliedPromoCode) {
           const promoUsageRef = doc(db, 'promoUsage', appliedPromoCode);
@@ -905,6 +1058,74 @@ export async function lookupOrderStatusRemote(
   return null;
 }
 
+function mapPhoneOrderEntry(raw: unknown): OrderStatusLookup | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const d = raw as Record<string, unknown>;
+  const orderNumber = String(d.orderNumber ?? '').trim();
+  if (!orderNumber) return null;
+  return {
+    orderId: typeof d.orderId === 'string' ? d.orderId : undefined,
+    orderNumber,
+    status: (d.status as OrderStatus) ?? 'pending_verification',
+    itemsCount: Number(d.itemsCount ?? 0),
+    itemsSummary: Array.isArray(d.itemsSummary) ? d.itemsSummary.map(String) : [],
+    total: Number(d.total ?? 0),
+    expiresAtMs:
+      typeof d.expiresAtMs === 'number' && Number.isFinite(d.expiresAtMs)
+        ? d.expiresAtMs
+        : undefined,
+    createdAtMs: timestampToMs(d.createdAtMs ?? d.createdAt),
+    updatedAtMs: timestampToMs(d.updatedAtMs ?? d.updatedAt),
+  };
+}
+
+export async function lookupOrdersByPhoneRemote(
+  customerPhone: string,
+  fallbackOrders: Order[] = [],
+  lang: AppLanguage = 'mn',
+): Promise<OrderStatusLookup[]> {
+  const cleanPhone = normalizePhone(customerPhone);
+  const phoneLookupId = await buildPhoneLookupId(cleanPhone, lang);
+  const byNumber = new Map<string, OrderStatusLookup>();
+
+  if (isFirebaseConfigured) {
+    try {
+      const snap = await getDoc(doc(db, 'phoneOrders', phoneLookupId));
+      if (snap.exists() && Array.isArray(snap.data().orders)) {
+        for (const rawEntry of snap.data().orders) {
+          const parsed = mapPhoneOrderEntry(rawEntry);
+          if (parsed) {
+            byNumber.set(parsed.orderNumber, parsed);
+          }
+        }
+      }
+    } catch {
+      // Fallback check below
+    }
+  }
+
+  for (const local of fallbackOrders) {
+    if (normalizePhone(local.customerPhone) !== cleanPhone) continue;
+    const summary: OrderStatusLookup = {
+      orderId: local.id,
+      orderNumber: local.orderNumber,
+      status: local.status,
+      itemsCount: local.itemsCount,
+      itemsSummary: buildItemsSummary(local.items),
+      total: local.total,
+      expiresAtMs: local.expiresAtMs,
+      createdAtMs: local.createdAtMs,
+      updatedAtMs: local.updatedAtMs,
+    };
+    const existing = byNumber.get(summary.orderNumber);
+    if (!existing || summary.updatedAtMs >= existing.updatedAtMs) {
+      byNumber.set(summary.orderNumber, summary);
+    }
+  }
+
+  return Array.from(byNumber.values()).sort((a, b) => b.createdAtMs - a.createdAtMs);
+}
+
 export interface StatusUpdateResult {
   stockAction: 'deducted' | 'restored' | 'unchanged';
 }
@@ -1014,9 +1235,11 @@ export async function updateOrderStatusAdmin(
     handleFirestoreError(error, OperationType.UPDATE, `orders/${orderId}`);
   }
 
-  // Non-fatal upsert to /orderStatus/{lookupId}
+  // Non-fatal upsert to /orderStatus/{lookupId} and /phoneOrders/{phoneHash}
   if (syncedOrder) {
     const order = syncedOrder as Order;
+    const rawSummary = buildItemsSummary(order.items).slice(0, 10);
+    const safeSummary = rawSummary.length > 0 ? rawSummary : ['Vesquex Order'];
     try {
       const lookupId = await buildOrderLookupId(order.orderNumber, order.customerPhone);
       const statusRef = doc(db, 'orderStatus', lookupId);
@@ -1025,7 +1248,7 @@ export async function updateOrderStatusAdmin(
         const patch: Record<string, unknown> = {
           status: nextStatus,
           itemsCount: order.itemsCount,
-          itemsSummary: buildItemsSummary(order.items).slice(0, 10),
+          itemsSummary: safeSummary,
           total: order.total,
           updatedAt: serverTimestamp(),
         };
@@ -1039,7 +1262,7 @@ export async function updateOrderStatusAdmin(
           orderNumber: order.orderNumber,
           status: nextStatus,
           itemsCount: order.itemsCount,
-          itemsSummary: buildItemsSummary(order.items).slice(0, 10),
+          itemsSummary: safeSummary,
           total: order.total,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
@@ -1049,6 +1272,45 @@ export async function updateOrderStatusAdmin(
         }
         await setDoc(statusRef, createBody);
       }
+    } catch {
+      // Non-fatal sync
+    }
+
+    try {
+      const phoneLookupId = await buildPhoneLookupId(order.customerPhone);
+      const phoneRef = doc(db, 'phoneOrders', phoneLookupId);
+      const phoneSnap = await getDoc(phoneRef);
+      const existingList =
+        phoneSnap.exists() && Array.isArray(phoneSnap.data().orders)
+          ? (phoneSnap.data().orders as Record<string, unknown>[])
+          : [];
+      const nowStampMs = Date.now();
+      const updatedEntry: Record<string, unknown> = {
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        status: nextStatus,
+        itemsCount: Math.max(1, order.itemsCount),
+        itemsSummary: safeSummary,
+        total: order.total,
+        createdAtMs: Math.round(order.createdAtMs || nowStampMs),
+        updatedAtMs: Math.round(nowStampMs),
+      };
+      if (nextStatus === 'pending_verification' && order.expiresAtMs) {
+        updatedEntry.expiresAtMs = Math.round(order.expiresAtMs);
+      }
+      const nextList = [
+        updatedEntry,
+        ...existingList.filter(
+          (e) => e && e.orderId !== order.id && e.orderNumber !== order.orderNumber,
+        ),
+      ]
+        .sort((a, b) => Number(b.createdAtMs ?? 0) - Number(a.createdAtMs ?? 0))
+        .slice(0, 20);
+      await setDoc(phoneRef, {
+        lastOrderId: String(nextList[0].orderId || order.id),
+        orders: nextList,
+        updatedAt: serverTimestamp(),
+      });
     } catch {
       // Non-fatal sync
     }
@@ -1137,6 +1399,27 @@ export async function deleteOrderAdmin(
     } catch {
       // Best-effort cleanup
     }
+    try {
+      const phoneLookupId = await buildPhoneLookupId(customerPhone, lang);
+      const phoneRef = doc(db, 'phoneOrders', phoneLookupId);
+      const phoneSnap = await getDoc(phoneRef);
+      if (phoneSnap.exists() && Array.isArray(phoneSnap.data().orders)) {
+        const remaining = (phoneSnap.data().orders as Record<string, unknown>[]).filter(
+          (e) => e && e.orderId !== orderId && e.orderNumber !== orderNumber,
+        );
+        if (remaining.length === 0) {
+          await deleteDoc(phoneRef);
+        } else {
+          await setDoc(phoneRef, {
+            lastOrderId: String(remaining[0].orderId || ''),
+            orders: remaining.slice(0, 20),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+    } catch {
+      // Best-effort cleanup
+    }
   }
   if (orderNumber) {
     try {
@@ -1147,6 +1430,57 @@ export async function deleteOrderAdmin(
   }
 
   return { stockRestored };
+}
+
+export async function backfillPhoneOrderLookupsAdmin(orders: Order[]): Promise<number> {
+  if (!isFirebaseConfigured || orders.length === 0) return 0;
+
+  const grouped = new Map<string, Order[]>();
+  for (const order of orders) {
+    const cleanPhone = normalizePhone(order.customerPhone);
+    if (cleanPhone.length < 8) continue;
+    const list = grouped.get(cleanPhone) ?? [];
+    list.push(order);
+    grouped.set(cleanPhone, list);
+  }
+
+  let syncedPhones = 0;
+  for (const [phone, groupOrders] of grouped.entries()) {
+    try {
+      const phoneLookupId = await buildPhoneLookupId(phone);
+      const sorted = groupOrders
+        .slice()
+        .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0))
+        .slice(0, 20);
+      const entries = sorted.map((order) => {
+        const rawSummary = buildItemsSummary(order.items).slice(0, 10);
+        const entry: Record<string, unknown> = {
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          status: order.status,
+          itemsCount: Math.max(1, order.itemsCount),
+          itemsSummary: rawSummary.length > 0 ? rawSummary : ['Vesquex Order'],
+          total: order.total,
+          createdAtMs: Math.round(order.createdAtMs || Date.now()),
+          updatedAtMs: Math.round(order.updatedAtMs || order.createdAtMs || Date.now()),
+        };
+        if (order.status === 'pending_verification' && order.expiresAtMs) {
+          entry.expiresAtMs = Math.round(order.expiresAtMs);
+        }
+        return entry;
+      });
+      await setDoc(doc(db, 'phoneOrders', phoneLookupId), {
+        lastOrderId: sorted[0].id,
+        orders: entries,
+        updatedAt: serverTimestamp(),
+      });
+      syncedPhones += 1;
+    } catch {
+      // Skip malformed legacy entries
+    }
+  }
+
+  return syncedPhones;
 }
 
 export interface ReleaseExpiredResult {
@@ -1229,6 +1563,8 @@ function buildProductWriteFields(
     }
   };
 
+  const cleanColors = sanitizeColorVariants(product.colors);
+  setOrDelete('colors', cleanColors);
   setOrDelete('sizeStock', hasSizeStock ? cleanSizeStock : undefined);
   setOrDelete('featured', typeof product.featured === 'boolean' ? product.featured : undefined);
   setOrDelete(
@@ -1312,6 +1648,30 @@ export async function deleteProductAdmin(
     await deleteDoc(doc(db, 'products', docId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `products/${docId}`);
+  }
+}
+
+export async function saveProductCostAdmin(productId: string, costPrice: number): Promise<void> {
+  if (!isFirebaseConfigured) return;
+  const docId = sanitizeDocId(productId);
+  const clamped = Math.min(50000000, Math.max(0, Math.round(Number.isFinite(costPrice) ? costPrice : 0)));
+  try {
+    await setDoc(doc(db, 'productCosts', docId), {
+      costPrice: clamped,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `productCosts/${docId}`);
+  }
+}
+
+export async function deleteProductCostAdmin(productId: string): Promise<void> {
+  if (!isFirebaseConfigured) return;
+  const docId = sanitizeDocId(productId);
+  try {
+    await deleteDoc(doc(db, 'productCosts', docId));
+  } catch {
+    // Non-fatal if no cost document exists yet for this product
   }
 }
 

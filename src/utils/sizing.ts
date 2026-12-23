@@ -44,6 +44,44 @@ export function resolveChartModeForProduct(
   return 'tops';
 }
 
+export interface EffectiveSizeChartData {
+  mode: 'tops' | 'tees' | 'bottoms' | 'accessories';
+  topRows: TopSizeRow[];
+  bottomRows: BottomSizeRow[];
+  accessorySizeLabel: string;
+  accessoryRange: string;
+  accessoryNote: string;
+}
+
+export function getEffectiveSizeChartData(
+  product: Pick<Product, 'garmentType' | 'category' | 'customSizeChart'>,
+  globalCharts: StoreSizeCharts,
+): EffectiveSizeChartData {
+  const mode = resolveChartModeForProduct(product);
+  const topRows =
+    product.customSizeChart?.tops?.length
+      ? product.customSizeChart.tops
+      : mode === 'tees'
+        ? globalCharts.tees
+        : globalCharts.tops;
+  const bottomRows =
+    product.customSizeChart?.bottoms?.length
+      ? product.customSizeChart.bottoms
+      : globalCharts.bottoms;
+
+  return {
+    mode,
+    topRows,
+    bottomRows,
+    accessorySizeLabel:
+      product.customSizeChart?.accessorySizeLabel || globalCharts.accessorySizeLabel,
+    accessoryRange:
+      product.customSizeChart?.accessoryRange || globalCharts.accessoryRange,
+    accessoryNote:
+      product.customSizeChart?.accessoryNote || globalCharts.accessoryNote,
+  };
+}
+
 export function calculateRecommendedSize(
   heightCm: number,
   weightKg: number,

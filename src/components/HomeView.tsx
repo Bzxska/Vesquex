@@ -1,12 +1,11 @@
-import React, { useMemo, useState } from 'react';
-import { ArrowRight, LayoutGrid, Ruler, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import React, { useMemo } from 'react';
+import { ArrowRight, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { formatMnt, getSizeStock, isProductLive } from '../utils/commerce';
 import { tx } from '../utils/i18n';
 import { AtelierWhiteBackdrop } from './AtelierWhiteBackdrop';
 import { ConstellationShowcase } from './ConstellationShowcase';
 import { OrbitalDropCountdown } from './OrbitalDropCountdown';
-import { ProductCard } from './ProductCard';
 import { SpaceBackdrop } from './SpaceBackdrop';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -20,7 +19,6 @@ export function HomeView() {
     navigate,
     setSelectedProduct,
     openCollectionCategory,
-    setFilterDrawerOpen,
     collectionCategory,
     priceFilter,
     addedFilter,
@@ -36,8 +34,6 @@ export function HomeView() {
     content.dropBannerEnabled === 'true' &&
     Boolean(targetIso) &&
     Number.isFinite(Date.parse(targetIso));
-
-  const [archiveMode, setArchiveMode] = useState<'constellation' | 'grid'>('constellation');
 
   const activeProducts = useMemo(
     () => products.filter((p) => isProductLive(p, nowMs)),
@@ -91,13 +87,9 @@ export function HomeView() {
     });
 
     return pool
+      .filter((p) => Boolean(p.featured))
       .slice()
-      .sort((a, b) => {
-        if (Boolean(a.featured) !== Boolean(b.featured)) {
-          return a.featured ? -1 : 1;
-        }
-        return (a.displayOrder ?? 999) - (b.displayOrder ?? 999);
-      })
+      .sort((a, b) => (a.displayOrder ?? 999) - (b.displayOrder ?? 999))
       .slice(0, 9);
   }, [
     activeProducts,
@@ -176,18 +168,114 @@ export function HomeView() {
           </div>
 
           <p className="text-xs font-mono tracking-[0.22em] uppercase text-[#C9CBD6] mb-5">
-            {content.heroEyebrow || tx(lang, 'Улаанбаатар Студи · Өвлийн Капсул', 'Ulaanbaatar Studio · Winter Capsule')}
+            {content.heroEyebrow || tx(lang, 'Олон улсын захиалга · Өвлийн Капсул', 'Curated Import · Winter Capsule')}
           </p>
 
-          <h1
-            className="font-display font-black vsq-hero-headline leading-[1.01] tracking-[-0.035em] max-w-5xl"
-            style={{
-              fontSize: 'clamp(2.55rem, 6vw, 5.15rem)',
-              textWrap: 'balance',
-            }}
-          >
-            {content.heroHeadline || tx(lang, 'Тал нутагт зориулсан зузаан хийц.', 'Architectural weight built for the steppe.')}
-          </h1>
+          <div className="relative inline-flex items-center justify-center max-w-full px-6 sm:px-14 md:px-20 py-5 sm:py-7 my-1">
+            {/* Ambient Crimson-Chrome Glow behind Outer Frame */}
+            <div
+              className="pointer-events-none select-none absolute -inset-4 vsq-hero-frame-aura"
+              aria-hidden="true"
+            />
+
+            {/* Outer Chamfered Architectural Frame + Sweeping Orbital Arc */}
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 820 200"
+              preserveAspectRatio="none"
+              fill="none"
+              className="pointer-events-none select-none absolute inset-0 w-full h-full overflow-visible"
+            >
+              <defs>
+                <linearGradient id="vsq-frame-rim" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="rgba(255,255,255,0.72)" />
+                  <stop offset="48%" stopColor="rgba(255,77,90,0.52)" />
+                  <stop offset="100%" stopColor="rgba(255,255,255,0.72)" />
+                </linearGradient>
+                <linearGradient id="vsq-orbit-wing" x1="0%" y1="50%" x2="100%" y2="50%">
+                  <stop offset="0%" stopColor="rgba(255,77,90,0)" />
+                  <stop offset="20%" stopColor="rgba(255,77,90,0.78)" />
+                  <stop offset="50%" stopColor="rgba(255,255,255,0.48)" />
+                  <stop offset="80%" stopColor="rgba(255,77,90,0.78)" />
+                  <stop offset="100%" stopColor="rgba(255,77,90,0)" />
+                </linearGradient>
+              </defs>
+
+              {/* Outer chamfered perimeter frame */}
+              <polygon
+                points="26,8 794,8 812,26 812,174 794,192 26,192 8,174 8,26"
+                stroke="url(#vsq-frame-rim)"
+                strokeWidth="1.2"
+                strokeOpacity="0.72"
+                fill="rgba(7, 4, 8, 0.44)"
+              />
+
+              {/* Inner fine architectural trace */}
+              <polygon
+                points="34,16 786,16 804,34 804,166 786,184 34,184 16,166 16,34"
+                stroke="rgba(255,255,255,0.14)"
+                strokeWidth="0.9"
+              />
+
+              {/* Sweeping diagonal outer orbit ring slicing around the lockup */}
+              <ellipse
+                cx="410"
+                cy="100"
+                rx="438"
+                ry="54"
+                transform="rotate(-4 410 100)"
+                stroke="url(#vsq-orbit-wing)"
+                strokeWidth="1.25"
+              />
+
+              {/* Sculpted Chrome & Crimson Corner Brackets */}
+              <path d="M 4 50 V 4 H 52" stroke="#FFFFFF" strokeWidth="2.4" />
+              <path d="M 768 4 H 816 V 50" stroke="#FF4D5A" strokeWidth="2.4" />
+              <path d="M 4 150 V 196 H 52" stroke="#FF4D5A" strokeWidth="2.4" />
+              <path d="M 768 196 H 816 V 150" stroke="#FFFFFF" strokeWidth="2.4" />
+            </svg>
+
+            {/* Unstretched Left & Right Outer Wing Blades + Starburst Sigils */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none select-none hidden sm:flex items-center absolute -left-14 md:-left-18 top-1/2 -translate-y-1/2"
+            >
+              <svg viewBox="0 0 24 24" className="w-5 h-5 text-[#FF4D5A] drop-shadow-[0_0_10px_rgba(255,77,90,0.6)]">
+                <path d="M12 1L14.3 9.7L23 12L14.3 14.3L12 23L9.7 14.3L1 12L9.7 9.7L12 1Z" fill="currentColor" />
+              </svg>
+              <span className="h-[1.5px] w-9 md:w-12 bg-gradient-to-r from-[#FF4D5A] to-white/75" />
+            </div>
+
+            <div
+              aria-hidden="true"
+              className="pointer-events-none select-none hidden sm:flex items-center absolute -right-14 md:-right-18 top-1/2 -translate-y-1/2"
+            >
+              <span className="h-[1.5px] w-9 md:w-12 bg-gradient-to-l from-[#FF4D5A] to-white/75" />
+              <svg viewBox="0 0 24 24" className="w-5 h-5 text-white drop-shadow-[0_0_10px_rgba(255,255,255,0.5)]">
+                <path d="M12 1L14.3 9.7L23 12L14.3 14.3L12 23L9.7 14.3L1 12L9.7 9.7L12 1Z" fill="currentColor" />
+              </svg>
+            </div>
+
+            {/* Unstretched Top & Bottom Center Diamond Reticles */}
+            <span
+              aria-hidden="true"
+              className="pointer-events-none select-none absolute -top-1 left-1/2 -translate-x-1/2 w-2.5 h-2.5 rotate-45 bg-[#070408] border border-[#FF4D5A]"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none select-none absolute -bottom-1 left-1/2 -translate-x-1/2 w-2.5 h-2.5 rotate-45 bg-[#070408] border border-white/85"
+            />
+
+            <h1
+              className="relative z-10 font-display font-black vsq-hero-headline leading-[1.02] tracking-[-0.035em] px-2"
+              style={{
+                fontSize: 'clamp(2.15rem, 6.2vw, 5.2rem)',
+                textWrap: 'balance',
+              }}
+            >
+              {content.heroHeadline || 'Vesquex Mongolia'}
+            </h1>
+          </div>
 
           <div className="mt-5 flex items-center justify-center gap-3" aria-hidden="true">
             <span className="h-[1px] w-12 sm:w-20 bg-gradient-to-r from-transparent to-[#FF4D5A]" />
@@ -199,139 +287,75 @@ export function HomeView() {
             {content.heroSubcopy ||
               tx(
                 lang,
-                'Хүнд жингийн хөвөн цамц, 3 давхар салхи борооны хүрэм, чөлөөтэй эсгүүрийн карго өмд — цөөн тоогоор бүтээв.',
-                'Direct-to-consumer heavyweight fleece, 3-layer storm shells, and articulated cargos engineered in small numbered runs.',
+                '“Хувцас бол зүгээр нэг өмсгөл биш — таны хэн болохыг чимээгүйгээр өгүүлэх хэв маяг.”',
+                '“Clothing is more than what you wear — it is the quiet language of who you are.”',
               )}
           </p>
 
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5">
+          <div className="mt-8 flex items-center justify-center">
             <button
               type="button"
               onClick={() => openCollectionCategory('ALL')}
               className="y2k-chamfer y2k-chrome-btn inline-flex items-center gap-2 px-7 py-3.5 text-sm font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span>
-                {tx(lang, `Бүх загвар үзэх (${activeProducts.length})`, `Shop Collection (${activeProducts.length})`)}
+                {`${content.heroPrimaryCta || tx(lang, 'Бүх загвар үзэх', 'Shop Collection')} (${activeProducts.length})`}
               </span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate('/sizing')}
-              className="inline-flex items-center gap-2 px-5 py-3.5 border border-white/25 bg-white/[0.04] text-[#FFFFFF] text-sm font-medium hover:border-[#FF4D5A] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Ruler className="w-4 h-4" aria-hidden="true" />
-              <span>{tx(lang, 'Хэмжээ тооцоолуур', 'Size Calculator')}</span>
-            </button>
-          </div>
-
-          {/* Compact Categories & Filters Icon Trigger */}
-          <div className="mt-10 pt-6 border-t border-white/12 flex flex-wrap items-center justify-center gap-4">
-            <button
-              type="button"
-              onClick={() => setFilterDrawerOpen(true)}
-              aria-label={tx(lang, 'Ангилал ба шүүлтүүр нээх', 'Open categories and filters')}
-              className="y2k-space-panel inline-flex items-center gap-2.5 min-h-[44px] px-4 py-2 border border-white/20 hover:border-[#FF4D5A] text-xs font-medium text-[#F5F6FA] transition-colors cursor-pointer"
-            >
-              <SlidersHorizontal className="w-4 h-4 text-[#FF4D5A]" aria-hidden="true" />
-              <span>{tx(lang, 'Ангилал ба шүүлтүүр', 'Categories & Filters')}</span>
-              {activeFilterCount > 0 && (
-                <span className="font-mono text-[11px] text-[#FF6B74] tabular-nums">
-                  ({activeFilterCount})
-                </span>
-              )}
-            </button>
-            <span aria-hidden="true" className="text-white/25">·</span>
-            <button
-              type="button"
-              onClick={() => openCollectionCategory('ALL')}
-              className="text-xs font-mono text-[#D0D2DC] hover:text-[#FF6B74] transition-colors cursor-pointer"
-            >
-              {tx(lang, 'Бүх загвар →', 'All Pieces →')}
             </button>
           </div>
         </div>
       </section>
 
-      {/* Atmospheric Transition Gradient: Crimson-Black Space -> Crisp White */}
-      <div className="h-14 sm:h-20 w-full y2k-black-to-white" aria-hidden="true" />
+      {/* Atmospheric Transition Gradient: Crimson-Black Space -> Crisp White & Blush */}
+      <div className="h-16 sm:h-24 w-full y2k-black-to-white" aria-hidden="true" />
 
-      {/* BAND 2 (WHITE HEADER + FULL-HORIZONTAL STARFIELD CONSTELLATION) */}
+      {/* BAND 2 (CLEAN WHITE & ROSE-SILK HEADER + FULL-HORIZONTAL STARFIELD CONSTELLATION) */}
       <section className="relative overflow-hidden w-full y2k-white-band">
         <AtelierWhiteBackdrop />
 
-        {/* Centered Section Header & Controls */}
-        <div className="relative z-10 max-w-[1440px] w-full mx-auto px-4 sm:px-6 pt-12 sm:pt-14 pb-6 flex flex-col items-center text-center">
-          <p className="text-xs font-mono text-[#5C5E6B] font-semibold mb-1.5 uppercase tracking-[0.16em]">
-            {tx(
-              lang,
-              `Студийн шууд худалдаа · ${visibleArchive.length} од`,
-              `Direct Studio Dispatch · ${visibleArchive.length} stars`,
-            )}
+        {/* Streamlined Centered Header + 4–10 Day Orbital Transit Twist */}
+        <div className="relative z-10 max-w-4xl w-full mx-auto px-4 sm:px-6 pt-12 sm:pt-14 pb-8 flex flex-col items-center text-center">
+          <p className="text-[11px] font-mono text-[#6B6D7A] font-semibold mb-2 uppercase tracking-[0.18em]">
+            {content.featuredEyebrow || tx(lang, 'Студийн шууд худалдаа', 'Direct Studio Dispatch')}
           </p>
           <h2 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#050507]">
-            {tx(lang, 'Онцлох Оддын Сүлжээ', 'Featured Constellation')}
+            {content.featuredHeading || tx(lang, 'Онцлох Оддын Сүлжээ', 'Featured Constellation')}
           </h2>
 
-          <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
-            <div
-              className="inline-flex items-center border border-[#D4D6E0] bg-white p-0.5"
-              role="group"
-              aria-label={tx(lang, 'Загвар харах хэлбэр', 'Showcase display mode')}
-            >
-              <button
-                type="button"
-                onClick={() => setArchiveMode('constellation')}
-                aria-pressed={archiveMode === 'constellation'}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono transition-colors cursor-pointer ${
-                  archiveMode === 'constellation'
-                    ? 'y2k-obsidian-btn font-bold'
-                    : 'text-[#525461] hover:text-[#050507]'
-                }`}
-              >
-                <Sparkles
-                  className={`w-3.5 h-3.5 ${archiveMode === 'constellation' ? 'text-[#FF4D5A]' : ''}`}
-                  aria-hidden="true"
-                />
-                <span>{tx(lang, 'Оддын сүлжээ', 'Constellation')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setArchiveMode('grid')}
-                aria-pressed={archiveMode === 'grid'}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono transition-colors cursor-pointer ${
-                  archiveMode === 'grid'
-                    ? 'y2k-obsidian-btn font-bold'
-                    : 'text-[#525461] hover:text-[#050507]'
-                }`}
-              >
-                <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{tx(lang, 'Хүснэгт', 'Grid')}</span>
-              </button>
+          {/* Signature Twist: Chamfered Architectural 4–10 Day Shipping Trajectory */}
+          <div className="relative mt-6 w-full max-w-lg border border-[#E11D48]/25 bg-gradient-to-r from-white/95 via-[#FFF4F7]/95 to-white/95 backdrop-blur-sm px-5 sm:px-6 py-3.5 shadow-[0_14px_34px_-22px_rgba(225,29,72,0.4)] flex flex-col sm:flex-row items-center justify-between gap-3">
+            {/* Corner Brackets matching Vesquex architectural frame */}
+            <span className="pointer-events-none absolute -top-[1px] -left-[1px] w-2.5 h-2.5 border-t-2 border-l-2 border-[#050507]" aria-hidden="true" />
+            <span className="pointer-events-none absolute -top-[1px] -right-[1px] w-2.5 h-2.5 border-t-2 border-r-2 border-[#E11D48]" aria-hidden="true" />
+            <span className="pointer-events-none absolute -bottom-[1px] -left-[1px] w-2.5 h-2.5 border-b-2 border-l-2 border-[#E11D48]" aria-hidden="true" />
+            <span className="pointer-events-none absolute -bottom-[1px] -right-[1px] w-2.5 h-2.5 border-b-2 border-r-2 border-[#050507]" aria-hidden="true" />
+
+            <div className="flex items-center gap-3">
+              <span className="w-2.5 h-2.5 rotate-45 border border-[#E11D48] bg-[#FFF0F4] shrink-0" aria-hidden="true" />
+              <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-[#050507]">
+                <span className="font-mono uppercase tracking-wider text-[11px] text-[#6B6D7A]">
+                  {tx(lang, 'Хүргэлт', 'Shipping')}
+                </span>
+                <span className="text-[#D4D6E0]" aria-hidden="true">·</span>
+                <span className="font-display font-bold text-[#050507] tabular-nums">
+                  {content.featuredShippingText || tx(lang, '4–10 хоногт хүргэнэ', '4–10 days delivery')}
+                </span>
+              </div>
+            </div>
+
+            <div className="hidden sm:flex items-center gap-1.5 text-[#E11D48]" aria-hidden="true">
+              <span className="w-1.5 h-1.5 rotate-45 bg-[#050507]" />
+              <span className="w-10 h-[1px] bg-gradient-to-r from-[#050507] via-[#E11D48] to-transparent" />
             </div>
 
             <button
               type="button"
-              onClick={() => setFilterDrawerOpen(true)}
-              aria-label={tx(lang, 'Ангилал ба шүүлтүүр нээх', 'Open categories and filters')}
-              className="inline-flex items-center gap-2 px-3.5 py-2 border border-[#D4D6E0] bg-white hover:border-[#050507] text-xs font-medium text-[#050507] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-[#D91E36]" aria-hidden="true" />
-              <span>{tx(lang, 'Шүүлтүүр', 'Filters')}</span>
-              {activeFilterCount > 0 && (
-                <span className="font-mono text-[11px] font-semibold text-[#D91E36] tabular-nums">
-                  ({activeFilterCount})
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
               onClick={() => navigate('/collection')}
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#050507] hover:text-[#D91E36] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="y2k-chamfer y2k-obsidian-btn inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <span>{tx(lang, 'Бүх загварыг үзэх', 'Explore full catalog')}</span>
-              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              <span>{content.featuredExploreLink || tx(lang, 'Бүх загварыг үзэх', 'Explore full catalog')}</span>
+              <ArrowRight className="w-3.5 h-3.5 text-[#FF4D5A]" aria-hidden="true" />
             </button>
           </div>
 
@@ -353,136 +377,219 @@ export function HomeView() {
           )}
         </div>
 
-        {/* Full-Horizontal Scattered Constellation OR Centered Grid */}
+        {/* Full-Horizontal Scattered Constellation */}
         {visibleArchive.length === 0 ? (
           <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 pb-14">
             <div className="py-12 text-center border border-[#DEDFE7] bg-white text-sm text-[#5C5E6B]">
-              {tx(lang, 'Энэ ангилалд одоогоор бүтээгдэхүүн алга байна.', 'No active products in this category yet.')}
+              {tx(
+                lang,
+                'Оддын сүлжээнд харуулах загвар сонгоогүй байна. Удирдлагын хэсгээс загвараа сонгоно уу.',
+                'No garments selected for the stars preview yet. Pick featured items in Admin Catalog.',
+              )}
             </div>
           </div>
-        ) : archiveMode === 'constellation' ? (
+        ) : (
           <div className="relative z-10 w-full">
-            <div className="h-14 sm:h-20 w-full y2k-white-to-black" aria-hidden="true" />
+            <div className="h-16 sm:h-24 w-full y2k-white-to-black" aria-hidden="true" />
             <ConstellationShowcase
               products={visibleArchive}
               onSelect={setSelectedProduct}
             />
           </div>
-        ) : (
-          <div className="relative z-10 max-w-[1440px] mx-auto px-4 sm:px-6 pt-2 pb-14 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-10">
-            {visibleArchive.map((product) => (
-              <ProductCard
-                key={product.id}
-                product={product}
-                onSelect={setSelectedProduct}
-                surface="light"
-              />
-            ))}
-          </div>
         )}
       </section>
 
       {/* Atmospheric Transition Gradient into Band 3 */}
-      {archiveMode === 'constellation' && visibleArchive.length > 0 ? (
-        <div className="h-14 sm:h-20 w-full y2k-crimson-horizon" aria-hidden="true" />
+      {visibleArchive.length > 0 ? (
+        <div className="h-16 sm:h-24 w-full y2k-crimson-horizon" aria-hidden="true" />
       ) : (
-        <div className="h-14 sm:h-20 w-full y2k-white-to-black" aria-hidden="true" />
+        <div className="h-16 sm:h-24 w-full y2k-white-to-black" aria-hidden="true" />
       )}
 
       {/* BAND 3 (BLACK + CRIMSON NEBULA): Orbital Drop Chronometer & Tailored Studio Specifications */}
       <section className="relative overflow-hidden y2k-space-bg">
         <SpaceBackdrop variant="dark" className="opacity-70" />
 
-        <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 py-14 sm:py-20 flex flex-col items-center text-center gap-16 sm:gap-20">
+        <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 py-10 sm:py-14 flex flex-col items-center text-center gap-10 sm:gap-12">
           {showCountdown && <OrbitalDropCountdown />}
 
           <div
-            className={`max-w-2xl flex flex-col items-center w-full ${
-              showCountdown ? 'pt-4 border-t border-white/10' : ''
+            className={`relative w-full max-w-[540px] mx-auto ${
+              showCountdown ? 'pt-6 border-t border-white/10' : ''
             }`}
           >
-            <p
-              className={`text-xs font-mono text-[#9D9FAA] uppercase tracking-[0.16em] mb-2 ${
-                showCountdown ? 'mt-10' : ''
-              }`}
+            {/* Orbital Circle + Inscribed 3-Star Triangle Constellation */}
+            <div
+              className="pointer-events-none absolute inset-0 flex items-center justify-center z-0"
+              aria-hidden="true"
             >
-              {tx(lang, 'Улаанбаатар D2C · Нарийн эсгүүр', 'Ulaanbaatar D2C · Precision Sizing')}
-            </p>
-            <h2
-              className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#FFFFFF]"
-              style={{ textWrap: 'balance' }}
-            >
-              {tx(lang, 'Өндөр, жинд тааруулсан эсгүүр.', 'Tailored proportions from height & weight.')}
-            </h2>
-            <p className="mt-3 text-sm sm:text-[15px] text-[#A2A4B2] leading-relaxed">
-              {tx(
-                lang,
-                'Vesquex-ийн загвар бүрийг унжсан мөртэй чөлөөтэй суулт болон өргөн эсгүүрийн өмдний харьцаанд тулгуурлан бүтээсэн. Захиалга хийхийн өмнө хэмжээний тооцоолуурт өндөр, жингээ оруулж яг таарах хэмжээгээ шууд тодорхойлоорой.',
-                'Every Vesquex silhouette is cut around boxy drop-shoulder drape and articulated wide-leg proportions. Enter your height and weight to lock in your exact studio size before ordering.',
-              )}
-            </p>
-            <div className="mt-6">
-              <button
-                type="button"
-                onClick={() => navigate('/sizing')}
-                className="y2k-chamfer y2k-chrome-btn inline-flex items-center gap-2 px-6 py-3 text-sm font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer"
+              <svg
+                className="w-[340px] h-[340px] sm:w-[430px] sm:h-[430px] overflow-visible"
+                viewBox="0 0 400 400"
+                fill="none"
               >
-                <span>{tx(lang, 'Хэмжээ тооцоолуур нээх', 'Open Sizing Calculator')}</span>
-                <ArrowRight className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
+                <defs>
+                  <linearGradient id="vsq-tri-orbit" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="rgba(255,255,255,0.45)" />
+                    <stop offset="48%" stopColor="rgba(255,77,90,0.62)" />
+                    <stop offset="100%" stopColor="rgba(255,255,255,0.38)" />
+                  </linearGradient>
+                  <radialGradient id="vsq-tri-aura" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stopColor="rgba(225,29,72,0.22)" />
+                    <stop offset="60%" stopColor="rgba(225,29,72,0.06)" />
+                    <stop offset="100%" stopColor="rgba(225,29,72,0)" />
+                  </radialGradient>
+                </defs>
 
-          <div className="w-full grid grid-cols-1 sm:grid-cols-3 gap-5">
-            <div className="y2k-space-panel border border-white/12 hover:border-[#FF4D5A]/55 transition-colors p-5 flex flex-col items-center text-center">
-              <p className="text-xs font-mono text-[#9D9FAA] mb-1.5">
-                {tx(lang, '01. Материалын стандарт', '01. Material Standard')}
-              </p>
-              <p className="text-base font-semibold text-[#FFFFFF]">
-                {tx(lang, '310–520 Г/М² Зузаан даавуу', '310–520 GSM Heavyweight')}
-              </p>
-              <p className="mt-1.5 text-sm text-[#9D9FAA] leading-relaxed">
-                {tx(
-                  lang,
-                  'Самнасан зузаан хөвөн, 3 давхар наалттай оёдолтой хүрэм, Монгол мерино ноосон сүлжмэл.',
-                  'Combed heavy cotton fleece, seam-taped 3L technical shells, and Mongolian merino rib knits.',
-                )}
-              </p>
+                {/* Central crimson aura */}
+                <circle cx="200" cy="204" r="158" fill="url(#vsq-tri-aura)" />
+
+                {/* Main Orbital Circle */}
+                <circle
+                  cx="200"
+                  cy="204"
+                  r="146"
+                  stroke="url(#vsq-tri-orbit)"
+                  strokeWidth="1.2"
+                />
+
+                {/* Slow Rotating Inner Astrolabe Dashed Ring */}
+                <circle
+                  cx="200"
+                  cy="204"
+                  r="114"
+                  stroke="rgba(255,255,255,0.16)"
+                  strokeWidth="0.9"
+                  strokeDasharray="4 7"
+                  className="vsq-astrolabe-slow"
+                />
+
+                {/* Inscribed 3-Star Triangle Constellation Chords */}
+                <polygon
+                  points="200,58 74,277 326,277"
+                  stroke="rgba(255,107,116,0.42)"
+                  strokeWidth="1"
+                  strokeDasharray="3 4"
+                />
+
+                {/* Spokes from center to the 3 stars */}
+                <line x1="200" y1="204" x2="200" y2="58" stroke="rgba(255,255,255,0.14)" strokeWidth="0.8" />
+                <line x1="200" y1="204" x2="74" y2="277" stroke="rgba(255,255,255,0.14)" strokeWidth="0.8" />
+                <line x1="200" y1="204" x2="326" y2="277" stroke="rgba(255,255,255,0.14)" strokeWidth="0.8" />
+
+                {/* 3 Glowing 4-Point Stars on the Circle Perimeter */}
+                {/* Top Star (12 o'clock) */}
+                <path
+                  d="M200 44L203.2 54.8L214 58L203.2 61.2L200 72L196.8 61.2L186 58L196.8 54.8L200 44Z"
+                  fill="#FFFFFF"
+                />
+                {/* Bottom-Left Star (8 o'clock) */}
+                <path
+                  d="M74 265L76.6 274.4L86 277L76.6 279.6L74 289L71.4 279.6L62 277L71.4 274.4L74 265Z"
+                  fill="#FFD5DA"
+                />
+                {/* Bottom-Right Star (4 o'clock) */}
+                <path
+                  d="M326 265L328.6 274.4L338 277L328.6 279.6L326 289L323.4 279.6L314 277L323.4 274.4L326 265Z"
+                  fill="#FFD5DA"
+                />
+
+                {/* Center core diamond */}
+                <path
+                  d="M200 194L202.4 201.6L210 204L202.4 206.4L200 214L197.6 206.4L190 204L197.6 201.6L200 194Z"
+                  fill="#FF4D5A"
+                />
+              </svg>
             </div>
-            <div className="y2k-space-panel border border-white/12 hover:border-[#FF4D5A]/55 transition-colors p-5 flex flex-col items-center text-center">
-              <p className="text-xs font-mono text-[#9D9FAA] mb-1.5">
-                {tx(lang, '02. Орон даяар хүргэлт', '02. Nationwide Dispatch')}
-              </p>
-              <p className="text-base font-semibold text-[#FFFFFF]">
-                {tx(
-                  lang,
-                  `${formatMnt(storeConfig.freeShippingThreshold)}-с дээш үнэгүй`,
-                  `Free above ${formatMnt(storeConfig.freeShippingThreshold)}`,
-                )}
-              </p>
-              <p className="mt-1.5 text-sm text-[#9D9FAA] leading-relaxed">
-                {tx(
-                  lang,
-                  `Улаанбаатарын 9 дүүрэг болон 21 аймаг руу тогтмол ${formatMnt(storeConfig.flatShippingFee)}-р хүргэнэ.`,
-                  `Flat ${formatMnt(storeConfig.flatShippingFee)} courier dispatch across all 9 UB districts & 21 aimags.`,
-                )}
-              </p>
-            </div>
-            <div className="y2k-space-panel border border-white/12 hover:border-[#FF4D5A]/55 transition-colors p-5 flex flex-col items-center text-center">
-              <p className="text-xs font-mono text-[#9D9FAA] mb-1.5">
-                {tx(lang, '03. Буцаалтын нөхцөл', '03. Exchange Policy')}
-              </p>
-              <p className="text-base font-semibold text-[#FFFFFF]">
-                {content.returnPolicyTitle || tx(lang, '72 цагт хэмжээ солих', '72-Hour Size Exchange')}
-              </p>
-              <p className="mt-1.5 text-sm text-[#9D9FAA] leading-relaxed">
-                {content.returnPolicyBody ||
-                  tx(
-                    lang,
-                    'Шошго бүрэн, өмсөөгүй нөхцөлд 72 цагийн дотор хэмжээ солих боломжтой.',
-                    'Size exchanges are accepted within 72 hours of delivery with tags attached and unworn.',
-                  )}
-              </p>
+
+            {/* 3 Unboxed Condensed Star Nodes Positioned Around the Circle */}
+            <div className="relative z-10 flex flex-col items-center gap-12 sm:gap-16 py-6 sm:py-8">
+              {/* Star 1 (Top Vertex): Sizing Calculator */}
+              <div className="relative max-w-[300px] sm:max-w-[340px] w-full flex flex-col items-center text-center">
+                <svg
+                  className="w-6 h-6 mb-2 text-white drop-shadow-[0_0_12px_rgba(255,77,90,0.95)]"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <path d="M12 1L14.3 9.7L23 12L14.3 14.3L12 23L9.7 14.3L1 12L9.7 9.7L12 1Z" />
+                </svg>
+                <p className="text-[10px] font-mono text-[#FF8C96] uppercase tracking-[0.22em]">
+                  {content.sizingSectionEyebrow || tx(lang, 'ХЭМЖЭЭ', 'Sizing')}
+                </p>
+                <h2 className="mt-1 font-display text-lg sm:text-2xl font-bold tracking-tight text-[#FFFFFF]">
+                  {content.sizingSectionHeading || tx(lang, 'Таарах хэмжээгээ ол.', 'Find your exact fit.')}
+                </h2>
+                <p className="mt-1 text-xs text-[#B6B8C6]">
+                  {content.sizingSectionBody || tx(lang, 'Өндөр, жингээр шууд тооцно.', 'Matched by height & weight.')}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => navigate('/sizing')}
+                  className="mt-3.5 y2k-chamfer y2k-chrome-btn inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <span>{content.sizingSectionCta || tx(lang, 'Тооцоолуур', 'Calculator')}</span>
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              </div>
+
+              {/* Stars 2 & 3 (Lower Vertices on the Circle — open, no boxes) */}
+              <div className="w-full grid grid-cols-2 gap-6 sm:gap-16 items-start">
+                {/* Star 2 (Bottom-Left): Shipping */}
+                <div className="relative flex flex-col items-center text-center">
+                  <svg
+                    className="w-5 h-5 mb-2 text-[#FFD5DA] drop-shadow-[0_0_10px_rgba(255,77,90,0.9)]"
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 1L14.2 9.8L23 12L14.2 14.2L12 23L9.8 14.2L1 12L9.8 9.8L12 1Z" />
+                  </svg>
+                  <p className="text-[10px] font-mono text-[#9D9FAA] uppercase tracking-[0.16em]">
+                    {content.card02Eyebrow || tx(lang, '01. Хүргэлт', '01. Shipping')}
+                  </p>
+                  <p className="mt-1 text-sm sm:text-base font-bold text-[#FFFFFF] leading-snug">
+                    {content.card02Title ||
+                      tx(
+                        lang,
+                        `${formatMnt(storeConfig.freeShippingThreshold)}+ үнэгүй`,
+                        `Free ${formatMnt(storeConfig.freeShippingThreshold)}+`,
+                      )}
+                  </p>
+                  <p className="mt-1 text-[11px] sm:text-xs font-mono text-[#B6B8C6]">
+                    {content.card02Body ||
+                      tx(
+                        lang,
+                        `${formatMnt(storeConfig.flatShippingFee)} · 4–10 хоног`,
+                        `${formatMnt(storeConfig.flatShippingFee)} · 4–10 days`,
+                      )}
+                  </p>
+                </div>
+
+                {/* Star 3 (Bottom-Right): No Refund */}
+                <div className="relative flex flex-col items-center text-center">
+                  <svg
+                    className="w-5 h-5 mb-2 text-[#FFD5DA] drop-shadow-[0_0_10px_rgba(255,77,90,0.9)]"
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 1L14.2 9.8L23 12L14.2 14.2L12 23L9.8 14.2L1 12L9.8 9.8L12 1Z" />
+                  </svg>
+                  <p className="text-[10px] font-mono text-[#9D9FAA] uppercase tracking-[0.16em]">
+                    {content.card03Eyebrow || tx(lang, '02. Буцаалт', '02. Returns')}
+                  </p>
+                  <p className="mt-1 text-sm sm:text-base font-bold text-[#FFFFFF] leading-snug">
+                    {content.returnPolicyTitle === 'Буцаалт болон солих боломжгүй (No Refund Policy)' ||
+                    !content.returnPolicyTitle
+                      ? tx(lang, 'Буцаалтгүй', 'No Refunds')
+                      : content.returnPolicyTitle}
+                  </p>
+                  <p className="mt-1 text-[11px] sm:text-xs font-mono text-[#B6B8C6]">
+                    {tx(lang, `Солихгүй · ${content.instagramHandle || '@Vesquex'}`, `Final sale · ${content.instagramHandle || '@Vesquex'}`)}
+                  </p>
+                </div>
+              </div>
             </div>
           </div>
         </div>

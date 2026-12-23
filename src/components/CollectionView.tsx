@@ -460,14 +460,10 @@ export function CollectionView() {
         <div className="relative z-10 max-w-[1600px] mx-auto px-4 sm:px-6 pt-9 pb-7 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
           <div>
             <p className="text-xs font-mono text-[#9D9FAA] uppercase tracking-wider mb-1.5 tabular-nums">
-              {tx(
-                lang,
-                `Vesquex Архив · ${filteredProducts.length} загвар`,
-                `Vesquex Archive · ${filteredProducts.length} styles`,
-              )}
+              {`${storeConfig.siteContent.collectionEyebrow || tx(lang, 'Vesquex Архив', 'Vesquex Archive')} · ${filteredProducts.length} ${tx(lang, 'загвар', 'styles')}`}
             </p>
             <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-[#FFFFFF]">
-              {tx(lang, 'Бүх загвар', 'Collection')}
+              {storeConfig.siteContent.collectionHeading || tx(lang, 'Бүх загвар', 'Collection')}
             </h1>
           </div>
 
@@ -482,7 +478,10 @@ export function CollectionView() {
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={tx(lang, 'Нэр, код, материалаар хайх...', 'Search name, SKU, fabric...')}
+                placeholder={
+                  storeConfig.siteContent.collectionSearchPlaceholder ||
+                  tx(lang, 'Нэр, код, материалаар хайх...', 'Search name, SKU, fabric...')
+                }
                 aria-label={tx(lang, 'Загвар хайх', 'Search products')}
                 className="w-full pl-9 pr-8 py-2 bg-white/[0.06] border border-white/15 text-sm text-[#FFFFFF] placeholder:text-[#8F91A0] focus:outline-none focus:border-[#FFFFFF]"
               />
@@ -561,14 +560,14 @@ export function CollectionView() {
       </section>
 
       {/* Atmospheric Transition Gradient: Space Black -> Pure White */}
-      <div className="h-8 sm:h-12 w-full y2k-black-to-white" aria-hidden="true" />
+      <div className="h-12 sm:h-20 w-full y2k-black-to-white" aria-hidden="true" />
 
       {/* BAND 2 (WHITE + ATELIER DRAFTING BACKDROP): Crisp White Filter Toolbar & Garment Showcase */}
       <section className="relative overflow-x-clip w-full y2k-white-band">
         <AtelierWhiteBackdrop />
         <div className="relative z-10 max-w-[1600px] mx-auto px-3 sm:px-6 pt-2 pb-16">
           {/* Compact Icon Trigger Bar (Opens Left Slide-Over Filter Drawer) */}
-          <div className="py-3.5 lg:sticky lg:top-[56px] lg:z-30 lg:bg-white/94 lg:backdrop-blur-md flex flex-wrap items-center justify-between gap-3 border-b border-[#DEDFE7]">
+          <div className="py-3.5 lg:sticky lg:top-[56px] lg:z-30 lg:bg-white/85 lg:backdrop-blur-md flex flex-wrap items-center justify-between gap-3 border-b border-[#EFE3E8]">
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
@@ -577,7 +576,10 @@ export function CollectionView() {
                 className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 bg-white border border-[#D8DAE3] hover:border-[#050507] text-xs font-semibold text-[#050507] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <SlidersHorizontal className="w-4 h-4 text-[#D91E36]" aria-hidden="true" />
-                <span>{tx(lang, 'Шүүлтүүр ба Ангилал', 'Filters & Categories')}</span>
+                <span>
+                  {storeConfig.siteContent.collectionFilterBtnLabel ||
+                    tx(lang, 'Шүүлтүүр ба Ангилал', 'Filters & Categories')}
+                </span>
                 {activeFilterCount > 0 && (
                   <span className="font-mono text-[11px] font-bold text-[#D91E36] tabular-nums">
                     ({activeFilterCount})
@@ -627,18 +629,20 @@ export function CollectionView() {
           {filteredProducts.length === 0 ? (
             <div className="mt-8 py-16 text-center border border-[#DEDFE7] bg-white">
               <p className="text-base font-semibold text-[#050507]">
-                {tx(
-                  lang,
-                  'Сонгосон шүүлтүүрт тохирох загвар олдсонгүй.',
-                  'No garments match the active filters.',
-                )}
+                {storeConfig.siteContent.collectionEmptyTitle ||
+                  tx(
+                    lang,
+                    'Сонгосон шүүлтүүрт тохирох загвар олдсонгүй.',
+                    'No garments match the active filters.',
+                  )}
               </p>
               <p className="mt-1 text-sm text-[#5C5E6B]">
-                {tx(
-                  lang,
-                  'Хайлтын үг, хэмжээ эсвэл ангиллын шүүлтүүрээ цэвэрлээд дахин үзнэ үү.',
-                  'Try clearing your search, size, or category filter.',
-                )}
+                {storeConfig.siteContent.collectionEmptyBody ||
+                  tx(
+                    lang,
+                    'Хайлтын үг, хэмжээ эсвэл ангиллын шүүлтүүрээ цэвэрлээд дахин үзнэ үү.',
+                    'Try clearing your search, size, or category filter.',
+                  )}
               </p>
               <button
                 type="button"
@@ -987,7 +991,7 @@ export function CollectionView() {
       </section>
 
       {/* Atmospheric Transition Gradient: Pure White -> Space Black */}
-      <div className="h-12 sm:h-16 w-full y2k-white-to-black" aria-hidden="true" />
+      <div className="h-14 sm:h-20 w-full y2k-white-to-black" aria-hidden="true" />
     </div>
   );
 }

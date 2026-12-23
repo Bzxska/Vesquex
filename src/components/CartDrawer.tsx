@@ -1,7 +1,7 @@
 import React from 'react';
 import { AlertTriangle, ArrowRight, Minus, Plus, Trash2, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { calculateCheckoutTotals, formatMnt, getSizeStock } from '../utils/commerce';
+import { calculateCheckoutTotals, formatMnt, getCartItemKey, getSizeStock } from '../utils/commerce';
 import { localizeSeedText, tx } from '../utils/i18n';
 import { GarmentVisual } from './GarmentVisual';
 
@@ -151,12 +151,13 @@ export function CartDrawer() {
               const liveProduct = products.find((p) => p.id === item.productId);
               const maxStock = liveProduct ? getSizeStock(liveProduct, item.size) : item.quantity;
               const itemName = localizeSeedText(item.name, lang);
-              const key = `${item.productId}::${item.size}`;
+              const key = getCartItemKey(item.productId, item.size, item.color);
               const isBlocked = blockedCartKeys.includes(key);
+              const itemSpec = item.color ? `${item.color} / ${item.size}` : item.size;
 
               return (
                 <div
-                  key={`${item.productId}-${item.size}`}
+                  key={key}
                   className={`py-4 flex items-start gap-4 ${isBlocked ? 'opacity-75' : ''}`}
                 >
                   <div className="w-20 aspect-[4/3] bg-white border border-white/25 overflow-hidden shrink-0">
@@ -175,8 +176,8 @@ export function CartDrawer() {
                       <p className="text-sm font-semibold text-[#F2F3F7] truncate">{itemName}</p>
                       <button
                         type="button"
-                        onClick={() => removeFromCart(item.productId, item.size)}
-                        aria-label={tx(lang, `${itemName} (${item.size}) хасах`, `Remove ${itemName} (${item.size})`)}
+                        onClick={() => removeFromCart(item.productId, item.size, item.color)}
+                        aria-label={tx(lang, `${itemName} (${itemSpec}) хасах`, `Remove ${itemName} (${itemSpec})`)}
                         className="text-[#6B6C7A] hover:text-[#FF4D5E] p-1 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -184,6 +185,7 @@ export function CartDrawer() {
                     </div>
 
                     <p className="text-xs text-[#9899A6] font-mono mt-0.5">
+                      {item.color ? `${item.color} · ` : ''}
                       {tx(lang, 'Хэмжээ', 'Size')} {item.size} · {item.sku}
                     </p>
 
@@ -194,7 +196,7 @@ export function CartDrawer() {
                         </span>
                         <button
                           type="button"
-                          onClick={() => removeFromCart(item.productId, item.size)}
+                          onClick={() => removeFromCart(item.productId, item.size, item.color)}
                           className="text-[11px] underline text-[#FF8590] hover:text-white cursor-pointer"
                         >
                           {tx(lang, 'Хасах', 'Remove')}
@@ -207,11 +209,11 @@ export function CartDrawer() {
                             type="button"
                             aria-label={tx(
                               lang,
-                              `${itemName} (${item.size}) тоо хасах`,
-                              `Decrease ${itemName} (${item.size}) quantity`,
+                              `${itemName} (${itemSpec}) тоо хасах`,
+                              `Decrease ${itemName} (${itemSpec}) quantity`,
                             )}
                             onClick={() =>
-                              updateCartQuantity(item.productId, item.size, item.quantity - 1)
+                              updateCartQuantity(item.productId, item.size, item.quantity - 1, item.color)
                             }
                             className="p-1.5 text-[#F2F3F7] hover:bg-[#161620] cursor-pointer"
                           >
@@ -224,12 +226,12 @@ export function CartDrawer() {
                             type="button"
                             aria-label={tx(
                               lang,
-                              `${itemName} (${item.size}) тоо нэмэх`,
-                              `Increase ${itemName} (${item.size}) quantity`,
+                              `${itemName} (${itemSpec}) тоо нэмэх`,
+                              `Increase ${itemName} (${itemSpec}) quantity`,
                             )}
                             disabled={item.quantity >= maxStock}
                             onClick={() =>
-                              updateCartQuantity(item.productId, item.size, item.quantity + 1)
+                              updateCartQuantity(item.productId, item.size, item.quantity + 1, item.color)
                             }
                             className="p-1.5 text-[#F2F3F7] hover:bg-[#161620] disabled:opacity-40 cursor-pointer"
                           >

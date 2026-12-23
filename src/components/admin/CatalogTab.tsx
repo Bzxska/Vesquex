@@ -3,17 +3,22 @@ import { ArrowDown, ArrowUp, Calendar, Database, Plus, Trash2, Upload, X } from 
 import { useStore } from '../../context/StoreContext';
 import {
   deleteProductAdmin,
+  deleteProductCostAdmin,
   saveProductAdmin,
+  saveProductCostAdmin,
   saveStoreConfigAdmin,
   seedDefaultCatalogAdmin,
 } from '../../lib/firestoreService';
 import { deleteProductImageByUrl, uploadProductImageToStorage } from '../../lib/storageService';
 import type {
   AppLanguage,
+  BottomSizeRow,
   CustomSizeChart,
   GarmentType,
   MotifType,
   Product,
+  ProductColorVariant,
+  TopSizeRow,
 } from '../../types/vesquex';
 import { formatMnt, sanitizeDocId } from '../../utils/commerce';
 import { formatLocalizedDateTime, tx } from '../../utils/i18n';
@@ -46,6 +51,7 @@ function createBlankProduct(
     motifType: 'spike',
     garmentType: 'hoodie',
     sizes: ['S', 'M', 'L', 'XL'],
+    colors: [],
     sizeStock: { S: 5, M: 5, L: 5, XL: 5 },
     stock: 20,
     active: true,
@@ -58,8 +64,9 @@ function createBlankProduct(
 }
 
 export function CatalogTab() {
-  const { lang, nowMs, products, usingSeedFallback, storeConfig } = useStore();
+  const { lang, nowMs, products, productCosts, usingSeedFallback, storeConfig } = useStore();
   const [editing, setEditing] = useState<Product | null>(null);
+  const [costPriceDraft, setCostPriceDraft] = useState('');
   const [sizesInput, setSizesInput] = useState('S, M, L, XL');
   const [removeBg, setRemoveBg] = useState(false);
   const [galleryUrlDraft, setGalleryUrlDraft] = useState('');
@@ -98,9 +105,16 @@ export function CatalogTab() {
     const target = p
       ? {
           ...p,
+          colors: p.colors ? p.colors.map((c) => ({ ...c })) : [],
           sizeStock: p.sizeStock ? { ...p.sizeStock } : undefined,
           galleryUrls: p.galleryUrls ? [...p.galleryUrls] : [],
-          customSizeChart: p.customSizeChart ? { ...p.customSizeChart } : undefined,
+          customSizeChart: p.customSizeChart
+            ? {
+                ...p.customSizeChart,
+                tops: p.customSizeChart.tops?.map((r) => ({ ...r })),
+                bottoms: p.customSizeChart.bottoms?.map((r) => ({ ...r })),
+              }
+            : undefined,
         }
       : createBlankProduct(
           products.length + 1,
@@ -108,6 +122,11 @@ export function CatalogTab() {
           lang,
         );
     setEditing(target);
+    setCostPriceDraft(
+      target.id && Object.prototype.hasOwnProperty.call(productCosts, target.id)
+        ? String(productCosts[target.id])
+        : '',
+    );
     setSizesInput(target.sizes.join(', '));
     setUseCustomChart(Boolean(target.customSizeChart));
     setPrimaryUploadPct(null);
@@ -227,7 +246,14 @@ export function CatalogTab() {
         id: editing.id || sanitizeDocId(`${editing.sku}-${editing.name}`),
         customSizeChart: useCustomChart ? editing.customSizeChart : undefined,
       };
-      await saveProductAdmin(payload, usingSeedFallback);
+      const savedId = await saveProductAdmin(payload, usingSeedFallback);
+      const trimmedCost = costPriceDraft.trim();
+      if (trimmedCost !== '') {
+        const parsedCost = Number(trimmedCost);
+        if (Number.isFinite(parsedCost) && parsedCost >= 0) {
+          await saveProductCostAdmin(savedId, Math.round(parsedCost));
+        }
+      }
       if (pendingDeleteUrls.length > 0) {
         const toDelete = pendingDeleteUrls.filter(
           (u) => u !== payload.imageUrl && !(payload.galleryUrls ?? []).includes(u),
@@ -236,6 +262,7 @@ export function CatalogTab() {
       }
       setPendingDeleteUrls([]);
       setEditing(null);
+      setCostPriceDraft('');
       setFeedback(
         tx(lang, `"${payload.name}" бүтээгдэхүүн хадгалагдлаа.`, `Saved product "${payload.name}".`),
       );
@@ -285,6 +312,7 @@ export function CatalogTab() {
   const handleDeleteProduct = async (product: Product) => {
     try {
       await deleteProductAdmin(product.id, usingSeedFallback);
+      await deleteProductCostAdmin(product.id);
       const urlsToRemove = [product.imageUrl, ...(product.galleryUrls ?? [])].filter(Boolean);
       await Promise.all(urlsToRemove.map((u) => deleteProductImageByUrl(u)));
       setFeedback(tx(lang, `"${product.name}" устгагдлаа.`, `Removed "${product.name}".`));
@@ -422,7 +450,7 @@ export function CatalogTab() {
               <th className="py-2.5 px-3">{tx(lang, 'Дараалал', 'Order')}</th>
               <th className="py-2.5 px-3">{tx(lang, 'Бүтээгдэхүүн', 'Product')}</th>
               <th className="py-2.5 px-3">{tx(lang, 'Ангилал', 'Category')}</th>
-              <th className="py-2.5 px-3 text-right">{tx(lang, 'Үнэ', 'Price')}</th>
+              <th className="py-2.5 px-3 text-right">{tx(lang, 'Үнэ / Ашиг', 'Price / Profit')}</th>
               <th className="py-2.5 px-3 text-right">{tx(lang, 'Үлдэгдэл', 'Stock')}</th>
               <th className="py-2.5 px-3">{tx(lang, 'Төлөв', 'Flags')}</th>
               <th className="py-2.5 px-4 text-right">{tx(lang, 'Үйлдэл', 'Actions')}</th>
@@ -466,13 +494,46 @@ export function CatalogTab() {
                     </div>
                     <div>
                       <div className="font-semibold text-[#F2F3F7]">{p.name}</div>
-                      <div className="font-mono text-[11px] text-[#6B6C7A]">{p.sku}</div>
+                      <div className="font-mono text-[11px] text-[#6B6C7A] flex items-center gap-2">
+                        <span>{p.sku}</span>
+                        {p.colors && p.colors.length > 0 && (
+                          <span className="inline-flex items-center gap-1" title={p.colors.map((c) => c.name).join(', ')}>
+                            {p.colors.slice(0, 5).map((c) => (
+                              <span
+                                key={c.name}
+                                className="w-2.5 h-2.5 rounded-full border border-white/30"
+                                style={{ backgroundColor: c.hex }}
+                              />
+                            ))}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </td>
                 <td className="py-2.5 px-3 text-[#9899A6]">{getCategoryLabel(p.category)}</td>
-                <td className="py-2.5 px-3 font-mono text-right text-[#F2F3F7] tabular-nums">
-                  {formatMnt(p.price)}
+                <td className="py-2.5 px-3 font-mono text-right tabular-nums">
+                  <div className="text-[#F2F3F7]">{formatMnt(p.price)}</div>
+                  {Object.prototype.hasOwnProperty.call(productCosts, p.id) ? (() => {
+                    const cost = productCosts[p.id];
+                    const profit = Math.round(p.price) - cost;
+                    const margin = p.price > 0 ? Math.round((profit / p.price) * 1000) / 10 : 0;
+                    return (
+                      <div className="text-[10px] mt-0.5 flex flex-col items-end gap-0.5">
+                        <span className="text-[#7D7F8E]">
+                          {tx(lang, 'Өртөг', 'Cost')}: {formatMnt(cost)}
+                        </span>
+                        <span className={profit >= 0 ? 'text-[#34D399]' : 'text-[#FF4D5E]'}>
+                          {profit >= 0 ? '+' : ''}
+                          {formatMnt(profit)} ({margin}%)
+                        </span>
+                      </div>
+                    );
+                  })() : (
+                    <div className="text-[10px] mt-0.5 text-[#FBBF24]/80">
+                      {tx(lang, 'Өртөггүй', 'No cost set')}
+                    </div>
+                  )}
                 </td>
                 <td className="py-2.5 px-3 font-mono text-right text-[#F2F3F7] tabular-nums">
                   {p.stock}
@@ -493,13 +554,16 @@ export function CatalogTab() {
                     <button
                       type="button"
                       onClick={() => void handleQuickToggle(p, 'featured')}
+                      title={tx(lang, 'Нүүр хуудасны оддын сүлжээнд харуулах', 'Show in home stars preview')}
                       className={`px-2 py-0.5 text-[11px] font-mono border cursor-pointer ${
                         p.featured
                           ? 'y2k-chrome-btn border-[#FF4D5A] font-semibold'
                           : 'border-white/15 text-[#7D7F8E]'
                       }`}
                     >
-                      {tx(lang, 'Онцлох', 'Featured')}
+                      {p.featured
+                        ? tx(lang, '★ Оддын сүлжээ', '★ Stars')
+                        : tx(lang, '☆ Оддын сүлжээ', '☆ Stars')}
                     </button>
                     {p.active && p.publishAtMs && p.publishAtMs > nowMs && (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-mono border border-[#FBBF24]/45 bg-[#20190B] text-[#FBBF24]">
@@ -661,7 +725,9 @@ export function CatalogTab() {
                 </select>
               </label>
               <label className="flex flex-col gap-1">
-                <span className="font-semibold text-[#9899A6]">{tx(lang, 'Үнэ (₮) *', 'Price (MNT) *')}</span>
+                <span className="font-semibold text-[#9899A6]">
+                  {tx(lang, 'Зарах үнэ (₮) *', 'Selling Price (MNT) *')}
+                </span>
                 <input
                   type="number"
                   min={0}
@@ -672,6 +738,72 @@ export function CatalogTab() {
                   className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#FFFFFF]"
                 />
               </label>
+              <label className="flex flex-col gap-1">
+                <span className="font-semibold text-[#9899A6] flex items-center justify-between gap-2">
+                  <span>{tx(lang, 'Өртөг үнэ (₮) — Зөвхөн админ', 'Cost Price (MNT) — Admin only')}</span>
+                </span>
+                <input
+                  type="number"
+                  min={0}
+                  max={50000000}
+                  placeholder={tx(lang, 'Жишээ нь: 120000', 'e.g. 120000')}
+                  value={costPriceDraft}
+                  onChange={(e) => setCostPriceDraft(e.target.value)}
+                  className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#34D399]"
+                />
+              </label>
+              <div className="sm:col-span-2 px-3 py-2.5 bg-[#070709] border border-white/10 flex flex-wrap items-center justify-between gap-2">
+                {(() => {
+                  const hasCost = costPriceDraft.trim() !== '' && Number.isFinite(Number(costPriceDraft));
+                  if (!hasCost) {
+                    return (
+                      <span className="text-[11px] text-[#FBBF24]">
+                        {tx(
+                          lang,
+                          'Өртөг үнэ оруулснаар нэгжийн ашиг болон маржин автоматаар бодогдоно. Энэ дүн хэрэглэгчдэд харагдахгүй.',
+                          'Enter a cost price to automatically calculate unit profit and margin. Strictly hidden from customers.',
+                        )}
+                      </span>
+                    );
+                  }
+                  const costNum = Math.max(0, Math.round(Number(costPriceDraft)));
+                  const sellNum = Math.max(0, Math.round(editing.price || 0));
+                  const unitProfit = sellNum - costNum;
+                  const marginPct = sellNum > 0 ? Math.round((unitProfit / sellNum) * 1000) / 10 : 0;
+                  return (
+                    <>
+                      <div className="flex flex-wrap items-center gap-4 text-[11px] font-mono tabular-nums">
+                        <span className="text-[#9899A6]">
+                          {tx(lang, 'Зарах', 'Sell')}:{' '}
+                          <strong className="text-[#F2F3F7]">{formatMnt(sellNum)}</strong>
+                        </span>
+                        <span className="text-[#9899A6]">−</span>
+                        <span className="text-[#9899A6]">
+                          {tx(lang, 'Өртөг', 'Cost')}:{' '}
+                          <strong className="text-[#F2F3F7]">{formatMnt(costNum)}</strong>
+                        </span>
+                        <span className="text-[#9899A6]">=</span>
+                        <span className={unitProfit >= 0 ? 'text-[#34D399]' : 'text-[#FF4D5E]'}>
+                          {tx(lang, 'Ашиг / ш', 'Profit / unit')}:{' '}
+                          <strong>
+                            {unitProfit >= 0 ? '+' : ''}
+                            {formatMnt(unitProfit)}
+                          </strong>
+                        </span>
+                      </div>
+                      <span
+                        className={`text-[11px] font-mono font-semibold tabular-nums px-2 py-0.5 border ${
+                          unitProfit >= 0
+                            ? 'border-[#1F4A33] bg-[#0E1A14] text-[#34D399]'
+                            : 'border-[#52222A] bg-[#1D0E12] text-[#FF4D5E]'
+                        }`}
+                      >
+                        {tx(lang, 'Маржин', 'Margin')}: {marginPct}%
+                      </span>
+                    </>
+                  );
+                })()}
+              </div>
               <label className="flex flex-col gap-1">
                 <span className="font-semibold text-[#9899A6]">
                   {tx(lang, 'Загварын төрөл', 'Garment Silhouette')}
@@ -847,6 +979,116 @@ export function CatalogTab() {
               </div>
             </div>
 
+            {/* Color Variants */}
+            <div className="p-4 bg-[#09090D] border border-[#232330] flex flex-col gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="font-semibold text-[#F2F3F7]">
+                    {tx(lang, 'Өнгөний сонголтууд', 'Color Variants')} ({editing.colors?.length ?? 0}/12)
+                  </span>
+                  <p className="text-[11px] text-[#7D7F8E]">
+                    {tx(
+                      lang,
+                      'Нэг загварт олон өнгө болон тухайн өнгөний зураг (сонголттой) нэмэх боломжтой.',
+                      'Add multiple colors and optional colorway photo URLs for this design.',
+                    )}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={(editing.colors?.length ?? 0) >= 12}
+                  onClick={() => {
+                    const next: ProductColorVariant[] = [
+                      ...(editing.colors ?? []),
+                      { name: '', hex: '#0E0E12' },
+                    ];
+                    setEditing({ ...editing, colors: next });
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 border border-white/20 bg-white/[0.04] text-[11px] text-[#FFFFFF] hover:border-[#FF4D5A] disabled:opacity-40 cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>{tx(lang, 'Өнгө нэмэх', 'Add Color')}</span>
+                </button>
+              </div>
+
+              {(editing.colors?.length ?? 0) > 0 && (
+                <div className="flex flex-col gap-2">
+                  {editing.colors!.map((variant, idx) => (
+                    <div
+                      key={idx}
+                      className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center border-t border-white/10 pt-2"
+                    >
+                      <div className="sm:col-span-4 flex items-center gap-2">
+                        <input
+                          type="color"
+                          aria-label={tx(lang, 'Өнгө сонгогч', 'Color picker')}
+                          value={/^#[0-9a-fA-F]{6}$/.test(variant.hex) ? variant.hex : '#0E0E12'}
+                          onChange={(e) => {
+                            const next = editing.colors!.map((c, i) =>
+                              i === idx ? { ...c, hex: e.target.value } : c,
+                            );
+                            setEditing({ ...editing, colors: next });
+                          }}
+                          className="w-8 h-8 bg-transparent border border-white/20 cursor-pointer shrink-0 p-0"
+                        />
+                        <input
+                          type="text"
+                          maxLength={32}
+                          value={variant.name}
+                          onChange={(e) => {
+                            const next = editing.colors!.map((c, i) =>
+                              i === idx ? { ...c, name: e.target.value } : c,
+                            );
+                            setEditing({ ...editing, colors: next });
+                          }}
+                          placeholder={tx(lang, 'Өнгөний нэр (жишээ: Хар)', 'Color name (e.g. Black)')}
+                          className="flex-1 min-w-0 px-2.5 py-1.5 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
+                        />
+                      </div>
+                      <input
+                        type="text"
+                        maxLength={9}
+                        value={variant.hex}
+                        onChange={(e) => {
+                          const next = editing.colors!.map((c, i) =>
+                            i === idx ? { ...c, hex: e.target.value } : c,
+                          );
+                          setEditing({ ...editing, colors: next });
+                        }}
+                        placeholder="#0E0E12"
+                        className="sm:col-span-2 px-2.5 py-1.5 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#FFFFFF]"
+                      />
+                      <input
+                        type="text"
+                        value={variant.imageUrl || ''}
+                        onChange={(e) => {
+                          const next = editing.colors!.map((c, i) =>
+                            i === idx ? { ...c, imageUrl: e.target.value || undefined } : c,
+                          );
+                          setEditing({ ...editing, colors: next });
+                        }}
+                        placeholder={tx(lang, 'Зургийн URL (сонголттой)', 'Variant image URL (optional)')}
+                        className="sm:col-span-5 px-2.5 py-1.5 bg-[#070709] border border-[#232330] text-[#F2F3F7] placeholder:text-[#5B5C6B] focus:outline-none focus:border-[#FFFFFF]"
+                      />
+                      <div className="sm:col-span-1 flex justify-end">
+                        <button
+                          type="button"
+                          aria-label={tx(lang, 'Өнгө устгах', 'Remove color')}
+                          onClick={() => {
+                            const next = editing.colors!.filter((_, i) => i !== idx);
+                            setEditing({ ...editing, colors: next });
+                          }}
+                          className="p-1.5 text-[#FF6B78] hover:bg-[#1D0E12] cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
             {/* Image Upload (Compression + Flood-Fill BG Removal) + Gallery */}
             <div className="p-4 bg-[#09090D] border border-[#232330] flex flex-col gap-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -986,8 +1228,11 @@ export function CatalogTab() {
                             : editing.garmentType === 'cap' || editing.garmentType === 'beanie'
                               ? 'accessories'
                               : 'tops',
-                        tops: [...storeConfig.sizeCharts.tops],
-                        bottoms: [...storeConfig.sizeCharts.bottoms],
+                        tops: (editing.garmentType === 'tee'
+                          ? storeConfig.sizeCharts.tees
+                          : storeConfig.sizeCharts.tops
+                        ).map((r) => ({ ...r })),
+                        bottoms: storeConfig.sizeCharts.bottoms.map((r) => ({ ...r })),
                         accessorySizeLabel: storeConfig.sizeCharts.accessorySizeLabel,
                         accessoryRange: storeConfig.sizeCharts.accessoryRange,
                         accessoryNote: storeConfig.sizeCharts.accessoryNote,
@@ -1007,69 +1252,262 @@ export function CatalogTab() {
               </label>
 
               {useCustomChart && editing.customSizeChart && (
-                <div className="flex flex-col gap-2">
-                  <select
-                    value={editing.customSizeChart.mode}
-                    onChange={(e) =>
-                      setEditing({
-                        ...editing,
-                        customSizeChart: {
-                          ...editing.customSizeChart!,
-                          mode: e.target.value as CustomSizeChart['mode'],
-                        },
-                      })
-                    }
-                    className="w-52 px-2.5 py-1.5 bg-[#040407] border border-white/15 text-[#FFFFFF]"
-                  >
-                    <option value="tops">{tx(lang, 'Дээд хувцас', 'Tops')}</option>
-                    <option value="bottoms">{tx(lang, 'Өмд', 'Bottoms')}</option>
-                    <option value="accessories">{tx(lang, 'Малгай & Хэрэгсэл', 'Accessories')}</option>
-                  </select>
+                <div className="flex flex-col gap-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <select
+                      value={editing.customSizeChart.mode}
+                      onChange={(e) =>
+                        setEditing({
+                          ...editing,
+                          customSizeChart: {
+                            ...editing.customSizeChart!,
+                            mode: e.target.value as CustomSizeChart['mode'],
+                          },
+                        })
+                      }
+                      className="w-52 px-2.5 py-1.5 bg-[#040407] border border-white/15 text-[#FFFFFF]"
+                    >
+                      <option value="tops">{tx(lang, 'Дээд хувцас', 'Tops')}</option>
+                      <option value="bottoms">{tx(lang, 'Өмд', 'Bottoms')}</option>
+                      <option value="accessories">{tx(lang, 'Малгай & Хэрэгсэл', 'Accessories')}</option>
+                    </select>
+
+                    {editing.customSizeChart.mode === 'bottoms' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const newRow: BottomSizeRow = {
+                            size: '',
+                            heightRange: '165-175',
+                            weightRange: '55-68',
+                            waistCm: '78',
+                            lengthCm: '102',
+                            thighCm: '64',
+                          };
+                          setEditing({
+                            ...editing,
+                            customSizeChart: {
+                              ...editing.customSizeChart!,
+                              bottoms: [...(editing.customSizeChart!.bottoms ?? []), newRow],
+                            },
+                          });
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 border border-white/20 bg-white/[0.04] text-[11px] text-[#FFFFFF] hover:border-[#FF4D5A] cursor-pointer"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>{tx(lang, 'Мөр нэмэх', 'Add Row')}</span>
+                      </button>
+                    )}
+
+                    {editing.customSizeChart.mode === 'tops' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const newRow: TopSizeRow = {
+                            size: '',
+                            heightRange: '165-175',
+                            weightRange: '55-68',
+                            chestCm: '118',
+                            shoulderCm: '55',
+                            lengthCm: '70',
+                            sleeveCm: '60',
+                          };
+                          setEditing({
+                            ...editing,
+                            customSizeChart: {
+                              ...editing.customSizeChart!,
+                              tops: [...(editing.customSizeChart!.tops ?? []), newRow],
+                            },
+                          });
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 border border-white/20 bg-white/[0.04] text-[11px] text-[#FFFFFF] hover:border-[#FF4D5A] cursor-pointer"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>{tx(lang, 'Мөр нэмэх', 'Add Row')}</span>
+                      </button>
+                    )}
+                  </div>
+
                   {editing.customSizeChart.mode === 'accessories' ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className="flex flex-col gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          value={editing.customSizeChart.accessorySizeLabel || ''}
+                          onChange={(e) =>
+                            setEditing({
+                              ...editing,
+                              customSizeChart: {
+                                ...editing.customSizeChart!,
+                                accessorySizeLabel: e.target.value,
+                              },
+                            })
+                          }
+                          placeholder={tx(lang, 'Хэмжээний тэмдэг (≤60)', 'Size label (≤60)')}
+                          className="px-2.5 py-1.5 bg-[#040407] border border-white/15 text-[#FFFFFF]"
+                        />
+                        <input
+                          type="text"
+                          value={editing.customSizeChart.accessoryRange || ''}
+                          onChange={(e) =>
+                            setEditing({
+                              ...editing,
+                              customSizeChart: {
+                                ...editing.customSizeChart!,
+                                accessoryRange: e.target.value,
+                              },
+                            })
+                          }
+                          placeholder={tx(lang, 'Хүрээ (≤60)', 'Range (≤60)')}
+                          className="px-2.5 py-1.5 bg-[#040407] border border-white/15 text-[#FFFFFF]"
+                        />
+                      </div>
                       <input
                         type="text"
-                        value={editing.customSizeChart.accessorySizeLabel || ''}
+                        value={editing.customSizeChart.accessoryNote || ''}
                         onChange={(e) =>
                           setEditing({
                             ...editing,
                             customSizeChart: {
                               ...editing.customSizeChart!,
-                              accessorySizeLabel: e.target.value,
+                              accessoryNote: e.target.value,
                             },
                           })
                         }
-                        placeholder={tx(lang, 'Хэмжээний тэмдэг (≤60)', 'Size label (≤60)')}
-                        className="px-2.5 py-1.5 bg-[#040407] border border-white/15 text-[#FFFFFF]"
-                      />
-                      <input
-                        type="text"
-                        value={editing.customSizeChart.accessoryRange || ''}
-                        onChange={(e) =>
-                          setEditing({
-                            ...editing,
-                            customSizeChart: {
-                              ...editing.customSizeChart!,
-                              accessoryRange: e.target.value,
-                            },
-                          })
-                        }
-                        placeholder={tx(lang, 'Хүрээ (≤60)', 'Range (≤60)')}
+                        placeholder={tx(lang, 'Нэмэлт тайлбар', 'Sizing note')}
                         className="px-2.5 py-1.5 bg-[#040407] border border-white/15 text-[#FFFFFF]"
                       />
                     </div>
+                  ) : editing.customSizeChart.mode === 'bottoms' ? (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-[11px] font-mono">
+                        <thead>
+                          <tr className="border-b border-white/15 text-[#9D9FAA] font-sans">
+                            <th className="py-1 pr-1">{tx(lang, 'Хэмжээ', 'Size')}</th>
+                            <th className="py-1 pr-1">{tx(lang, 'Өндөр', 'Height')}</th>
+                            <th className="py-1 pr-1">{tx(lang, 'Жин', 'Weight')}</th>
+                            <th className="py-1 pr-1">{tx(lang, 'Бэлхүүс', 'Waist')}</th>
+                            <th className="py-1 pr-1">{tx(lang, 'Урт', 'Length')}</th>
+                            <th className="py-1 pr-1">{tx(lang, 'Гуя', 'Thigh')}</th>
+                            <th className="py-1" />
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-white/10">
+                          {(editing.customSizeChart.bottoms ?? []).map((row, idx) => {
+                            const updateRow = (field: keyof BottomSizeRow, val: string) => {
+                              const next = (editing.customSizeChart!.bottoms ?? []).map((r, i) =>
+                                i === idx ? { ...r, [field]: val } : r,
+                              );
+                              setEditing({
+                                ...editing,
+                                customSizeChart: { ...editing.customSizeChart!, bottoms: next },
+                              });
+                            };
+                            return (
+                              <tr key={idx}>
+                                <td className="py-1 pr-1"><input value={row.size} onChange={(e) => updateRow('size', e.target.value)} className="w-12 px-1.5 py-1 bg-[#040407] border border-white/15 text-[#FFFFFF]" /></td>
+                                <td className="py-1 pr-1"><input value={row.heightRange} onChange={(e) => updateRow('heightRange', e.target.value)} className="w-20 px-1.5 py-1 bg-[#040407] border border-white/15 text-[#FFFFFF]" /></td>
+                                <td className="py-1 pr-1"><input value={row.weightRange} onChange={(e) => updateRow('weightRange', e.target.value)} className="w-16 px-1.5 py-1 bg-[#040407] border border-white/15 text-[#FFFFFF]" /></td>
+                                <td className="py-1 pr-1"><input value={row.waistCm} onChange={(e) => updateRow('waistCm', e.target.value)} className="w-16 px-1.5 py-1 bg-[#040407] border border-white/15 text-[#FFFFFF]" /></td>
+                                <td className="py-1 pr-1"><input value={row.lengthCm} onChange={(e) => updateRow('lengthCm', e.target.value)} className="w-14 px-1.5 py-1 bg-[#040407] border border-white/15 text-[#FFFFFF]" /></td>
+                                <td className="py-1 pr-1"><input value={row.thighCm} onChange={(e) => updateRow('thighCm', e.target.value)} className="w-14 px-1.5 py-1 bg-[#040407] border border-white/15 text-[#FFFFFF]" /></td>
+                                <td className="py-1 text-right">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const next = (editing.customSizeChart!.bottoms ?? []).filter((_, i) => i !== idx);
+                                      setEditing({
+                                        ...editing,
+                                        customSizeChart: { ...editing.customSizeChart!, bottoms: next },
+                                      });
+                                    }}
+                                    className="p-1 text-[#FF6B78] hover:bg-[#1D0E12] cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
                   ) : (
-                    <p className="text-[11px] text-[#9D9FAA]">
-                      {tx(
-                        lang,
-                        'Ерөнхий загвараас хуулж авлаа. Хадгалах үед энэ бүтээгдэхүүний тусгай хүснэгтэд хадгалагдана.',
-                        'Cloned from global chart defaults. Saves attached to this product record.',
-                      )}
-                    </p>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-[11px] font-mono">
+                        <thead>
+                          <tr className="border-b border-white/15 text-[#9D9FAA] font-sans">
+                            <th className="py-1 pr-1">{tx(lang, 'Хэмжээ', 'Size')}</th>
+                            <th className="py-1 pr-1">{tx(lang, 'Өндөр', 'Height')}</th>
+                            <th className="py-1 pr-1">{tx(lang, 'Жин', 'Weight')}</th>
+                            <th className="py-1 pr-1">{tx(lang, 'Цээж', 'Chest')}</th>
+                            <th className="py-1 pr-1">{tx(lang, 'Мөр', 'Shoulder')}</th>
+                            <th className="py-1 pr-1">{tx(lang, 'Урт', 'Length')}</th>
+                            <th className="py-1 pr-1">{tx(lang, 'Ханцуй', 'Sleeve')}</th>
+                            <th className="py-1" />
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-white/10">
+                          {(editing.customSizeChart.tops ?? []).map((row, idx) => {
+                            const updateRow = (field: keyof TopSizeRow, val: string) => {
+                              const next = (editing.customSizeChart!.tops ?? []).map((r, i) =>
+                                i === idx ? { ...r, [field]: val } : r,
+                              );
+                              setEditing({
+                                ...editing,
+                                customSizeChart: { ...editing.customSizeChart!, tops: next },
+                              });
+                            };
+                            return (
+                              <tr key={idx}>
+                                <td className="py-1 pr-1"><input value={row.size} onChange={(e) => updateRow('size', e.target.value)} className="w-11 px-1.5 py-1 bg-[#040407] border border-white/15 text-[#FFFFFF]" /></td>
+                                <td className="py-1 pr-1"><input value={row.heightRange} onChange={(e) => updateRow('heightRange', e.target.value)} className="w-20 px-1.5 py-1 bg-[#040407] border border-white/15 text-[#FFFFFF]" /></td>
+                                <td className="py-1 pr-1"><input value={row.weightRange} onChange={(e) => updateRow('weightRange', e.target.value)} className="w-16 px-1.5 py-1 bg-[#040407] border border-white/15 text-[#FFFFFF]" /></td>
+                                <td className="py-1 pr-1"><input value={row.chestCm} onChange={(e) => updateRow('chestCm', e.target.value)} className="w-14 px-1.5 py-1 bg-[#040407] border border-white/15 text-[#FFFFFF]" /></td>
+                                <td className="py-1 pr-1"><input value={row.shoulderCm} onChange={(e) => updateRow('shoulderCm', e.target.value)} className="w-14 px-1.5 py-1 bg-[#040407] border border-white/15 text-[#FFFFFF]" /></td>
+                                <td className="py-1 pr-1"><input value={row.lengthCm} onChange={(e) => updateRow('lengthCm', e.target.value)} className="w-14 px-1.5 py-1 bg-[#040407] border border-white/15 text-[#FFFFFF]" /></td>
+                                <td className="py-1 pr-1"><input value={row.sleeveCm} onChange={(e) => updateRow('sleeveCm', e.target.value)} className="w-14 px-1.5 py-1 bg-[#040407] border border-white/15 text-[#FFFFFF]" /></td>
+                                <td className="py-1 text-right">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const next = (editing.customSizeChart!.tops ?? []).filter((_, i) => i !== idx);
+                                      setEditing({
+                                        ...editing,
+                                        customSizeChart: { ...editing.customSizeChart!, tops: next },
+                                      });
+                                    }}
+                                    className="p-1 text-[#FF6B78] hover:bg-[#1D0E12] cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
                   )}
                 </div>
               )}
             </div>
+
+            <label className="flex items-center gap-2 text-xs text-[#F2F3F7] cursor-pointer pt-1">
+              <input
+                type="checkbox"
+                checked={Boolean(editing.featured)}
+                onChange={(e) => setEditing({ ...editing, featured: e.target.checked })}
+                className="accent-[#FF4D5A]"
+              />
+              <span>
+                {tx(
+                  lang,
+                  '★ Нүүр хуудасны оддын сүлжээнд (Stars Preview) харуулах',
+                  '★ Show on Home Stars Preview constellation',
+                )}
+              </span>
+            </label>
 
             <div className="flex items-center justify-end gap-2 pt-2">
               <button

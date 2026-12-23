@@ -24,33 +24,48 @@ export function AtelierWhiteBackdrop({ className = '' }: AtelierWhiteBackdropPro
       aria-hidden="true"
       className={`pointer-events-none select-none absolute inset-0 overflow-hidden ${className}`}
     >
-      {/* Luminous Rose-Pink Diagonal Atmospheric Prism & Blush Blooms */}
+      {/* Luminous Rose-Pink Silk Atmospheric Prism & Wide Feathered Blush Blooms */}
       <div
-        className="absolute -inset-y-16 -inset-x-1/4"
+        className="absolute inset-0"
         style={{
           backgroundImage:
-            'linear-gradient(124deg, transparent 30%, rgba(255,214,226,0.34) 44%, rgba(255,158,186,0.22) 50%, rgba(225,29,72,0.09) 55%, transparent 69%)',
+            'linear-gradient(128deg, transparent 14%, rgba(255, 224, 234, 0.34) 36%, rgba(255, 184, 208, 0.24) 50%, rgba(255, 212, 226, 0.28) 64%, transparent 86%)',
         }}
       />
       <div
-        className="absolute -top-24 -right-20 w-[340px] h-[340px] sm:w-[520px] sm:h-[520px] rounded-full opacity-75"
+        className="absolute -top-32 -right-32 w-[460px] h-[460px] sm:w-[760px] sm:h-[760px] rounded-full"
         style={{
           background:
-            'radial-gradient(circle, rgba(255, 164, 190, 0.38) 0%, rgba(255, 206, 222, 0.18) 46%, transparent 72%)',
+            'radial-gradient(circle, rgba(255, 178, 204, 0.32) 0%, rgba(255, 214, 228, 0.16) 42%, rgba(255, 238, 244, 0.05) 64%, transparent 82%)',
         }}
       />
       <div
-        className="absolute top-[36%] -left-28 w-[320px] h-[320px] sm:w-[480px] sm:h-[480px] rounded-full opacity-75"
+        className="absolute top-[24%] -left-40 w-[440px] h-[440px] sm:w-[720px] sm:h-[720px] rounded-full"
         style={{
           background:
-            'radial-gradient(circle, rgba(255, 152, 184, 0.32) 0%, rgba(255, 208, 222, 0.14) 50%, transparent 74%)',
+            'radial-gradient(circle, rgba(255, 170, 198, 0.28) 0%, rgba(255, 214, 228, 0.14) 44%, rgba(255, 240, 245, 0.04) 66%, transparent 84%)',
         }}
       />
       <div
-        className="absolute -bottom-24 right-[10%] w-[300px] h-[300px] sm:w-[460px] sm:h-[460px] rounded-full opacity-70"
+        className="absolute -bottom-36 right-[6%] w-[420px] h-[420px] sm:w-[680px] sm:h-[680px] rounded-full"
         style={{
           background:
-            'radial-gradient(circle, rgba(225, 29, 72, 0.18) 0%, rgba(255, 182, 204, 0.22) 48%, transparent 74%)',
+            'radial-gradient(circle, rgba(244, 144, 176, 0.22) 0%, rgba(255, 204, 220, 0.14) 46%, transparent 80%)',
+        }}
+      />
+      {/* Top & bottom porcelain white feathering so pink clouds dissolve seamlessly into section transitions */}
+      <div
+        className="absolute inset-x-0 top-0 h-24 sm:h-32"
+        style={{
+          background:
+            'linear-gradient(180deg, rgba(255,255,255,0.92) 0%, rgba(255,255,255,0.45) 45%, transparent 100%)',
+        }}
+      />
+      <div
+        className="absolute inset-x-0 bottom-0 h-24 sm:h-32"
+        style={{
+          background:
+            'linear-gradient(0deg, rgba(255,255,255,0.92) 0%, rgba(255,255,255,0.45) 45%, transparent 100%)',
         }}
       />
 
@@ -80,7 +95,7 @@ export function AtelierWhiteBackdrop({ className = '' }: AtelierWhiteBackdropPro
       <svg
         viewBox="0 0 160 120"
         fill="none"
-        className="absolute top-12 sm:top-16 left-2 sm:left-8 w-28 sm:w-40 h-auto opacity-85"
+        className="absolute top-3 sm:top-12 left-1 sm:left-8 w-24 sm:w-40 h-auto opacity-85"
       >
         <g transform="translate(64 52) rotate(12)">
           <rect x="-42" y="-7" width="18" height="14" stroke="rgba(5,5,7,0.2)" strokeWidth="1.1" />
@@ -111,7 +126,7 @@ export function AtelierWhiteBackdrop({ className = '' }: AtelierWhiteBackdropPro
       <svg
         viewBox="0 0 180 150"
         fill="none"
-        className="absolute top-10 sm:top-14 right-1 sm:right-10 w-32 sm:w-44 h-auto opacity-90"
+        className="absolute top-2 sm:top-10 right-0 sm:right-10 w-28 sm:w-44 h-auto opacity-90"
       >
         <defs>
           <radialGradient id={orbGradId} cx="36%" cy="32%" r="68%">

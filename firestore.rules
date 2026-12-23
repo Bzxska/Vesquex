@@ -64,7 +64,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'name', 'sku', 'category', 'price', 'description', 'fabricSpec',
-          'motifType', 'garmentType', 'sizes', 'stock', 'active', 'createdAt', 'updatedAt',
+          'motifType', 'garmentType', 'sizes', 'colors', 'stock', 'active', 'createdAt', 'updatedAt',
           'sizeStock', 'featured', 'displayOrder', 'dropTag', 'imageUrl', 'galleryUrls',
           'customSizeChart', 'publishAt', 'lastReservationOrderId'
         ]) &&
@@ -78,6 +78,18 @@ service cloud.firestore {
         data.garmentType in ['hoodie', 'tee', 'jacket', 'cargo', 'cap', 'beanie'] &&
         data.sizes is list && data.sizes.size() >= 1 && data.sizes.size() <= 10 &&
         data.sizes[0] is string && data.sizes[0].size() <= 16 &&
+        (!('colors' in data) || (
+          data.colors is list && data.colors.size() <= 12 &&
+          (data.colors.size() == 0 || (
+            data.colors[0] is map &&
+            data.colors[0].keys().hasAll(['name', 'hex']) &&
+            data.colors[0].keys().hasOnly(['name', 'hex', 'imageUrl']) &&
+            isNonEmptyString(data.colors[0].name, 1, 32) &&
+            isNonEmptyString(data.colors[0].hex, 4, 9) &&
+            data.colors[0].hex.matches('^#[0-9a-fA-F]{3,8}$') &&
+            (!('imageUrl' in data.colors[0]) || (data.colors[0].imageUrl is string && data.colors[0].imageUrl.size() <= 450000))
+          ))
+        )) &&
         isValidNumberRange(data.stock, 0, 100000) &&
         data.active is bool &&
         data.createdAt is timestamp &&
@@ -141,6 +153,7 @@ service cloud.firestore {
         data.items[0].productId is string && isValidId(data.items[0].productId) &&
         data.items[0].quantity is int && data.items[0].quantity >= 1 && data.items[0].quantity <= 100 &&
         isValidNumberRange(data.items[0].unitPrice, 0, 50000000) &&
+        (!('color' in data.items[0]) || (data.items[0].color is string && data.items[0].color.size() <= 40)) &&
         isValidNumberRange(data.itemsCount, 1, 100) &&
         isValidNumberRange(data.subtotal, 1, 500000000) &&
         isValidNumberRange(data.shippingFee, 0, 5000000) &&
@@ -196,6 +209,41 @@ service cloud.firestore {
         (!('expiresAt' in data) || data.expiresAt is timestamp) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
+    }
+
+    // 3b. Zero-PII Phone-Indexed Order Summary Blueprint
+    function isValidPhoneOrders(data) {
+      return data.keys().hasAll(['lastOrderId', 'orders', 'updatedAt']) &&
+        data.keys().hasOnly(['lastOrderId', 'orders', 'updatedAt']) &&
+        isValidId(data.lastOrderId) &&
+        data.orders is list && data.orders.size() >= 1 && data.orders.size() <= 20 &&
+        data.orders[0] is map &&
+        data.orders[0].keys().hasAll([
+          'orderId', 'orderNumber', 'status', 'itemsCount', 'itemsSummary', 'total', 'createdAtMs', 'updatedAtMs'
+        ]) &&
+        data.orders[0].keys().hasOnly([
+          'orderId', 'orderNumber', 'status', 'itemsCount', 'itemsSummary', 'total', 'expiresAtMs', 'createdAtMs', 'updatedAtMs'
+        ]) &&
+        isValidId(data.orders[0].orderId) &&
+        isNonEmptyString(data.orders[0].orderNumber, 4, 32) && data.orders[0].orderNumber.matches('^[A-Z0-9\\-]+$') &&
+        data.orders[0].status in ['pending_verification', 'verified', 'shipped', 'cancelled'] &&
+        isValidNumberRange(data.orders[0].itemsCount, 1, 100) &&
+        data.orders[0].itemsSummary is list && data.orders[0].itemsSummary.size() >= 1 && data.orders[0].itemsSummary.size() <= 10 &&
+        data.orders[0].itemsSummary[0] is string && data.orders[0].itemsSummary[0].size() <= 140 &&
+        isValidNumberRange(data.orders[0].total, 0, 505000000) &&
+        (!('expiresAtMs' in data.orders[0]) || isValidIntRange(data.orders[0].expiresAtMs, 0, 9999999999999)) &&
+        isValidIntRange(data.orders[0].createdAtMs, 0, 9999999999999) &&
+        isValidIntRange(data.orders[0].updatedAtMs, 0, 9999999999999) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isCustomerPhoneOrdersSync() {
+      let latestOrder = getAfter(/databases/$(database)/documents/orders/$(incoming().lastOrderId)).data;
+      return incoming().orders[0].orderId == incoming().lastOrderId &&
+        incoming().orders[0].status == 'pending_verification' &&
+        latestOrder.createdAt == request.time &&
+        latestOrder.orderNumber == incoming().orders[0].orderNumber &&
+        latestOrder.total == incoming().orders[0].total;
     }
 
     // 4. Order Number Lock Validation Blueprint
@@ -257,6 +305,14 @@ service cloud.firestore {
         isNonEmptyString(data.email, 5, 150) &&
         data.role in ['admin', 'owner'] &&
         data.addedAt is timestamp;
+    }
+
+    // 8. Admin-Only Product Cost Validation Blueprint
+    function isValidProductCost(data) {
+      return data.keys().hasAll(['costPrice', 'updatedAt']) &&
+        data.keys().hasOnly(['costPrice', 'updatedAt']) &&
+        isValidNumberRange(data.costPrice, 0, 50000000) &&
+        data.updatedAt is timestamp;
     }
 
     // Collection 1: /products/{productId}
@@ -346,6 +402,29 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         isAdmin();
       allow delete: if isValidId(lookupId) && isAdmin();
+    }
+
+    // Collection 3b: /phoneOrders/{phoneHash} (Zero-PII Phone-Only Lookup Index)
+    match /phoneOrders/{phoneHash} {
+      allow get: if isValidId(phoneHash);
+      allow list: if false;
+      allow create: if isValidId(phoneHash) &&
+        isValidPhoneOrders(incoming()) &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            incoming().orders.size() == 1 &&
+            isCustomerPhoneOrdersSync()
+          )
+        );
+      allow update: if isValidId(phoneHash) &&
+        isValidPhoneOrders(incoming()) &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['lastOrderId', 'orders', 'updatedAt']) &&
+            isCustomerPhoneOrdersSync()
+          )
+        );
+      allow delete: if isValidId(phoneHash) && isAdmin();
     }
 
     // Collection 4: /orderNumbers/{orderNumber} (Collision Lock)
@@ -444,6 +523,21 @@ service cloud.firestore {
         incoming().addedAt == existing().addedAt &&
         isAdmin();
       allow delete: if isValidId(adminId) && isAdmin();
+    }
+
+    // Collection 8: /productCosts/{productId} (Admin-only private cost price)
+    match /productCosts/{productId} {
+      allow get: if isValidId(productId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(productId) &&
+        isValidProductCost(incoming()) &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isValidId(productId) &&
+        isValidProductCost(incoming()) &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow delete: if isValidId(productId) && isAdmin();
     }
   }
 }

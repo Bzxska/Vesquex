@@ -16,138 +16,124 @@ export function Footer() {
     signOutUser,
   } = useStore();
   const content = storeConfig.siteContent;
+  const igHandle = content.instagramHandle || '@Vesquex';
+  const igUrl = content.instagramUrl || 'https://instagram.com/Vesquex';
 
   return (
-    <footer className="relative overflow-hidden border-t border-white/12 y2k-space-bg text-[#A2A4B0]">
-      <SpaceBackdrop variant="dark" className="opacity-45" />
-      <div className="relative max-w-[1440px] mx-auto px-4 sm:px-6 py-12 grid grid-cols-1 md:grid-cols-12 gap-8">
-        <div className="md:col-span-5">
-          <div className="h-20 w-20 overflow-hidden flex items-center justify-center -ml-2 -mt-2">
+    <footer className="relative overflow-hidden border-t border-white/10 y2k-space-bg text-[#A2A4B0]">
+      <SpaceBackdrop variant="dark" className="opacity-35" />
+
+      <div className="relative z-10 max-w-[1440px] mx-auto px-5 sm:px-8 pt-10 pb-24 md:pb-10 flex flex-col gap-6">
+        {/* Brand emblem, coordinates & copyright */}
+        <div className="flex flex-col items-start">
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            aria-label="Vesquex Mongolia"
+            className="h-16 w-16 overflow-hidden flex items-center justify-center -ml-2 -mt-2 cursor-pointer"
+          >
             <img
               src="/assets/aistudio/Vesquex_1a023727.jpg"
               alt="Vesquex"
               referrerPolicy="no-referrer"
-              className="w-full h-full object-contain y2k-logo-blend scale-[1.28]"
+              className="w-full h-full object-contain y2k-logo-blend scale-[1.3]"
             />
-          </div>
-          <p className="mt-2.5 text-xs text-[#9D9FAA] leading-relaxed max-w-sm">
-            {tx(
-              lang,
-              'Монгол Улсын Улаанбаатар хотод бүтээгдсэн зузаан хийцийн гудамжны хувцас. Цөөн тоогоор үйлдвэрлэгдэх чанартай загварууд, улс орон даяар хүргэлттэй.',
-              'Heavyweight architectural streetwear designed in Ulaanbaatar, Mongolia. Small-batch numbered runs with nationwide delivery.',
-            )}
+          </button>
+
+          <p className="mt-1.5 text-xs font-mono text-[#9FA4B8] tracking-tight tabular-nums">
+            N47°55&apos;06.680&quot; E106°54&apos;14.693&quot;
           </p>
-          {content.instagramHandle && (
-            <p className="mt-3 text-xs">
-              {tx(lang, 'Инстаграм', 'Instagram')}:{' '}
-              <a
-                href={content.instagramUrl || 'https://instagram.com'}
-                target="_blank"
-                rel="noreferrer"
-                className="font-mono text-[#FF6B74] hover:text-[#FFFFFF] underline underline-offset-4 transition-colors"
-              >
-                {content.instagramHandle}
-              </a>
-            </p>
-          )}
+          <p className="mt-1 text-xs text-[#9FA4B8]">
+            {new Date().getFullYear()}{' '}
+            {content.footerCopyright || tx(lang, '@Vesquex Mongolia.', '@Vesquex Mongolia.')}
+          </p>
         </div>
 
-        <div className="md:col-span-3 flex flex-col gap-2.5 text-xs">
-          <p className="font-semibold text-[#FFFFFF] mb-1">{tx(lang, 'Цэс', 'Navigation')}</p>
-          <button
-            type="button"
-            onClick={() => navigate('/')}
-            className="text-left hover:text-[#FF6B74] transition-colors cursor-pointer"
-          >
-            {tx(lang, 'Нүүр', 'Home')}
-          </button>
+        {/* Minimal horizontal navigation row */}
+        <nav
+          aria-label={content.footerNavTitle || tx(lang, 'Цэс', 'Footer navigation')}
+          className="flex flex-wrap items-center gap-x-7 gap-y-2 text-[13px] text-[#B8BCD0]"
+        >
           <button
             type="button"
             onClick={() => navigate('/collection')}
-            className="text-left hover:text-[#FF6B74] transition-colors cursor-pointer"
+            className="hover:text-[#FFFFFF] transition-colors cursor-pointer"
           >
-            {tx(lang, 'Бүх загвар', 'Collection')}
+            {tx(lang, 'Цуглуулга', 'Collection')}
           </button>
           <button
             type="button"
             onClick={() => navigate('/sizing')}
-            className="text-left hover:text-[#FF6B74] transition-colors cursor-pointer"
+            className="hover:text-[#FFFFFF] transition-colors cursor-pointer"
           >
-            {tx(lang, 'Хэмжээний тооцоолуур', 'Sizing Calculator')}
+            {content.navSizingLabel || tx(lang, 'Хэмжээ', 'Sizing')}
           </button>
           <button
             type="button"
             onClick={() => setTrackerOpen(true)}
-            className="text-left hover:text-[#FF6B74] transition-colors cursor-pointer"
+            className="hover:text-[#FFFFFF] transition-colors cursor-pointer"
           >
-            {tx(lang, 'Захиалга шалгах', 'Track Order')}
+            {tx(lang, 'Захиалга', 'Orders')}
           </button>
-        </div>
+        </nav>
 
-        <div className="md:col-span-4 flex flex-col gap-2.5 text-xs">
-          <p className="font-semibold text-[#FFFFFF]">
-            {tx(lang, 'Бүртгэл ба Захиалга', 'Account & Orders')}
-          </p>
-          {user ? (
-            <div className="flex flex-col gap-2.5">
-              <p className="text-[#9D9FAA]">
-                {tx(lang, 'Нэвтэрсэн хаяг', 'Signed in as')}:{' '}
-                <span className="font-mono text-[#FFFFFF]">{user.email}</span>
-              </p>
-              <div className="flex items-center gap-3">
+        {/* Instagram pill CTA + discreet account/admin action */}
+        <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
+          <a
+            href={igUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-white/18 bg-[#0C0B16]/80 text-xs font-semibold text-[#F5F6FA] hover:border-[#FF4D5A]/70 hover:text-white transition-colors"
+          >
+            <svg
+              className="w-4 h-4 text-[#B9BFE0]"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
+              <circle cx="12" cy="12" r="4.2" />
+              <circle cx="17.5" cy="6.5" r="0.8" fill="currentColor" stroke="none" />
+            </svg>
+            <span>{igHandle}</span>
+          </a>
+
+          <div className="flex items-center gap-3 text-[11px] text-[#7D8196]">
+            {user ? (
+              <>
                 {isAdmin && (
                   <button
                     type="button"
                     onClick={() => navigate('/admin')}
-                    className="px-3.5 py-1.5 y2k-chrome-btn font-bold cursor-pointer"
+                    className="font-mono text-[#EAEBF2] hover:text-[#FF6B74] transition-colors cursor-pointer"
                   >
-                    {tx(lang, 'Студийн удирдлага', 'Studio Control')}
+                    {tx(lang, 'Удирдлага', 'Admin')}
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => void signOutUser()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-white/20 bg-white/[0.04] text-[#F5F6FA] hover:border-[#FF4D5A] transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 hover:text-[#FFFFFF] transition-colors cursor-pointer"
                 >
-                  <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                  <LogOut className="w-3 h-3" aria-hidden="true" />
                   <span>{tx(lang, 'Гарах', 'Sign Out')}</span>
                 </button>
-              </div>
-            </div>
-          ) : (
-            <div className="flex flex-col items-start gap-2.5">
-              <p className="text-[#9D9FAA]">
-                {tx(
-                  lang,
-                  'Захиалгын түүхээ шалгах эсвэл студийн удирдлага руу орох бол Google хаягаар нэвтэрнэ үү.',
-                  'Sign in with Google to view order history or access studio management.',
-                )}
-              </p>
+              </>
+            ) : (
               <button
                 type="button"
                 onClick={() => void signInWithGoogle()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-white/20 bg-white/[0.04] text-[#F5F6FA] font-medium hover:border-[#FF4D5A] hover:text-[#FF6B74] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 hover:text-[#FFFFFF] transition-colors cursor-pointer"
               >
-                <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{tx(lang, 'Google-ээр нэвтрэх', 'Sign in with Google')}</span>
+                <LogIn className="w-3 h-3" aria-hidden="true" />
+                <span>{tx(lang, 'Нэвтрэх', 'Sign In')}</span>
               </button>
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className="border-t border-white/10">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 pt-4 pb-18 md:pb-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-[#7D7F8E]">
-          <span>
-            {tx(
-              lang,
-              `© ${new Date().getFullYear()} Vesquex Студио, Улаанбаатар. Бүх эрх хуулиар хамгаалагдсан.`,
-              `© ${new Date().getFullYear()} Vesquex Studio, Ulaanbaatar. All rights reserved.`,
             )}
-          </span>
-          <span className="font-mono">
-            {tx(lang, 'Шууд үйлдвэрлэлээс · Төгрөг (₮)', 'Direct-to-consumer · MNT (₮)')}
-          </span>
+          </div>
         </div>
       </div>
     </footer>

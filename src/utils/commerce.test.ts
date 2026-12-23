@@ -2,9 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildOrderLookupId,
+  buildPhoneLookupId,
   buildPromoCustomerKey,
   calculateCheckoutTotals,
   computeAdminAnalytics,
+  computeAdminProfitSummary,
   deriveProductStock,
   exportOrdersToCsv,
   formatShippingAddress,
@@ -33,6 +35,14 @@ test('buildOrderLookupId produces deterministic trk_ SHA-256 hash and normalizes
   assert.match(id1, /^trk_[a-f0-9]{32}$/);
   await assert.rejects(() => buildOrderLookupId('AB', '99112233'));
   await assert.rejects(() => buildOrderLookupId('ZYV-261214-AB12', '12345'));
+});
+
+test('buildPhoneLookupId produces deterministic phn_ SHA-256 hash from 8-digit phone', async () => {
+  const p1 = await buildPhoneLookupId('+976 9911-2233');
+  const p2 = await buildPhoneLookupId('99112233');
+  assert.equal(p1, p2);
+  assert.match(p1, /^phn_[a-f0-9]{32}$/);
+  await assert.rejects(() => buildPhoneLookupId('12345'));
 });
 
 test('buildPromoCustomerKey hashes normalized Mongolian phone cleanly', async () => {
@@ -278,4 +288,129 @@ test('computeAdminAnalytics excludes cancelled orders from revenue and identifie
   assert.equal(analytics.cancellationRate, 50);
   assert.ok(analytics.lowStockAlerts.every((row) => row.stock <= 3));
   assert.ok(analytics.lowStockAlerts.length > 0);
+});
+
+test('computeAdminProfitSummary deducts cost & discounts, excludes cancelled, and tracks missing costs', () => {
+  const now = Date.UTC(2026, 11, 14, 12, 0, 0);
+  const prodA = SEED_PRODUCTS[0];
+  const prodB = SEED_PRODUCTS[1];
+  const orders: Order[] = [
+    {
+      id: 'ord_p1',
+      orderNumber: 'ZYV-261214-P001',
+      userId: 'u1',
+      customerName: 'A',
+      customerEmail: 'a@test.mn',
+      customerPhone: '99110001',
+      shippingAddress: 'UB',
+      city: 'Улаанбаатар',
+      postalCode: '00000',
+      items: [
+        {
+          productId: prodA.id,
+          sku: prodA.sku,
+          name: prodA.name,
+          category: prodA.category,
+          size: 'L',
+          unitPrice: 200000,
+          quantity: 2,
+        },
+      ],
+      itemsCount: 2,
+      subtotal: 400000,
+      discountAmount: 40000,
+      promoCode: 'ZYV10',
+      shippingFee: 10000,
+      total: 370000,
+      paymentMethod: 'bank_transfer',
+      bankTransferRef: 'A 99110001',
+      senderBankName: 'Khan',
+      senderAccountName: 'A',
+      status: 'verified',
+      createdAtMs: now - 3600000,
+      updatedAtMs: now - 1800000,
+    },
+    {
+      id: 'ord_p2',
+      orderNumber: 'ZYV-261214-P002',
+      userId: 'u2',
+      customerName: 'B',
+      customerEmail: 'b@test.mn',
+      customerPhone: '99110002',
+      shippingAddress: 'UB',
+      city: 'Улаанбаатар',
+      postalCode: '00000',
+      items: [
+        {
+          productId: prodB.id,
+          sku: prodB.sku,
+          name: prodB.name,
+          category: prodB.category,
+          size: 'M',
+          unitPrice: 300000,
+          quantity: 1,
+        },
+      ],
+      itemsCount: 1,
+      subtotal: 300000,
+      shippingFee: 10000,
+      total: 310000,
+      paymentMethod: 'bank_transfer',
+      bankTransferRef: 'B 99110002',
+      senderBankName: 'Golomt',
+      senderAccountName: 'B',
+      status: 'pending_verification',
+      createdAtMs: now - 1800000,
+      updatedAtMs: now - 1800000,
+    },
+    {
+      id: 'ord_p3',
+      orderNumber: 'ZYV-261214-P003',
+      userId: 'u3',
+      customerName: 'C',
+      customerEmail: 'c@test.mn',
+      customerPhone: '99110003',
+      shippingAddress: 'UB',
+      city: 'Улаанбаатар',
+      postalCode: '00000',
+      items: [
+        {
+          productId: prodA.id,
+          sku: prodA.sku,
+          name: prodA.name,
+          category: prodA.category,
+          size: 'M',
+          unitPrice: 200000,
+          quantity: 1,
+        },
+      ],
+      itemsCount: 1,
+      subtotal: 200000,
+      shippingFee: 10000,
+      total: 210000,
+      paymentMethod: 'bank_transfer',
+      bankTransferRef: 'C 99110003',
+      senderBankName: 'TDB',
+      senderAccountName: 'C',
+      status: 'cancelled',
+      createdAtMs: now - 900000,
+      updatedAtMs: now - 900000,
+    },
+  ];
+
+  // Set cost ONLY on prodA so prodB is flagged as missing cost
+  const productCosts = { [prodA.id]: 110000 };
+  const summary = computeAdminProfitSummary(orders, [prodA, prodB], productCosts, '7d', now);
+
+  assert.equal(summary.merchandiseRevenue, 700000);
+  assert.equal(summary.totalDiscounts, 40000);
+  assert.equal(summary.netRevenue, 660000);
+  assert.equal(summary.totalCost, 220000); // 2 * 110000 + 0 (prodB missing cost)
+  assert.equal(summary.netProfit, 440000);
+  assert.equal(summary.verifiedProfit, 140000); // (400000 - 40000) - 220000
+  assert.equal(summary.pendingProfit, 300000); // 300000 - 0
+  assert.equal(summary.missingCostOrderItemCount, 1);
+  assert.deepEqual(summary.missingCostProductIds, [prodB.id]);
+  assert.equal(summary.nonCancelledOrdersCount, 2);
+  assert.equal(summary.orderRows.length, 2);
 });

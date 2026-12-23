@@ -32,6 +32,12 @@ export interface CustomSizeChart {
   accessoryNote?: string;
 }
 
+export interface ProductColorVariant {
+  name: string;
+  hex: string;
+  imageUrl?: string;
+}
+
 export interface Product {
   id: string;
   name: string;
@@ -46,6 +52,7 @@ export interface Product {
   motifType: MotifType;
   garmentType: GarmentType;
   sizes: string[];
+  colors?: ProductColorVariant[];
   stock: number;
   active: boolean;
   sizeStock?: Record<string, number>;
@@ -62,12 +69,19 @@ export interface Product {
   updatedAtMs?: number;
 }
 
+export interface ProductCostRecord {
+  productId: string;
+  costPrice: number;
+  updatedAtMs?: number;
+}
+
 export interface OrderItem {
   productId: string;
   sku: string;
   name: string;
   category: string;
   size: string;
+  color?: string;
   unitPrice: number;
   quantity: number;
 }
@@ -180,6 +194,7 @@ export interface CartItem {
   name: string;
   category: string;
   size: string;
+  color?: string;
   unitPrice: number;
   quantity: number;
   imageUrl?: string;

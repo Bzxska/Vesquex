@@ -81,6 +81,28 @@ export async function buildOrderLookupId(
   return `trk_${hex.slice(0, 32)}`;
 }
 
+export async function buildPhoneLookupId(
+  customerPhone: string,
+  lang: AppLanguage = 'mn',
+): Promise<string> {
+  const cleanPhone = normalizePhone(customerPhone);
+  if (cleanPhone.length < 8) {
+    throw new Error(
+      lang === 'en'
+        ? 'Please enter a valid 8-digit phone number (e.g. 99112233).'
+        : '8 оронтой утасны дугаараа зөв оруулна уу (Жишээ: 99112233).',
+    );
+  }
+
+  const input = `phone-lookup::${cleanPhone}`;
+  const encoded = new TextEncoder().encode(input);
+  const hashBuffer = await globalThis.crypto.subtle.digest('SHA-256', encoded);
+  const hex = Array.from(new Uint8Array(hashBuffer))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+  return `phn_${hex.slice(0, 32)}`;
+}
+
 export async function buildPromoCustomerKey(
   customerPhone: string,
   customerEmail = '',
@@ -265,6 +287,23 @@ export interface CartReconciliationResult {
   blockedItemKeys: string[];
 }
 
+export function getCartItemKey(productId: string, size: string, color?: string): string {
+  const cleanColor = color?.trim();
+  return cleanColor ? `${productId}::${size}::${cleanColor}` : `${productId}::${size}`;
+}
+
+export function resolveProductColorImage(
+  product: Pick<Product, 'imageUrl' | 'colors'>,
+  color?: string,
+): string | undefined {
+  const cleanColor = color?.trim();
+  if (cleanColor && Array.isArray(product.colors)) {
+    const matched = product.colors.find((c) => c.name === cleanColor);
+    if (matched?.imageUrl) return matched.imageUrl;
+  }
+  return product.imageUrl;
+}
+
 export function reconcileCartWithProducts(
   cart: CartItem[],
   products: Product[],
@@ -281,39 +320,43 @@ export function reconcileCartWithProducts(
   const nextItems: CartItem[] = [];
 
   for (const item of cart) {
-    const key = `${item.productId}::${item.size}`;
+    const cleanColor = item.color?.trim() || undefined;
+    const key = getCartItemKey(item.productId, item.size, cleanColor);
+    const labelSuffix = cleanColor ? `${cleanColor} / ${item.size}` : item.size;
     const live = products.find((p) => p.id === item.productId);
 
     if (!live || !isProductLive(live, nowMs)) {
       blockedItemKeys.push(key);
       notices.push(
         lang === 'en'
-          ? `"${item.name}" (${item.size}) is currently unavailable — please remove it.`
-          : `"${item.name}" (${item.size}) одоогоор захиалах боломжгүй байна — сагснаас хасна уу.`,
+          ? `"${item.name}" (${labelSuffix}) is currently unavailable — please remove it.`
+          : `"${item.name}" (${labelSuffix}) одоогоор захиалах боломжгүй байна — сагснаас хасна уу.`,
       );
       nextItems.push(item);
       continue;
     }
 
+    const resolvedImg = resolveProductColorImage(live, cleanColor);
     const available = getSizeStock(live, item.size);
     if (available <= 0) {
       blockedItemKeys.push(key);
       notices.push(
         lang === 'en'
-          ? `"${live.name}" (${item.size}) just sold out — please remove it.`
-          : `"${live.name}" (${item.size}) хэмжээ дууссан байна — сагснаас хасна уу.`,
+          ? `"${live.name}" (${labelSuffix}) just sold out — please remove it.`
+          : `"${live.name}" (${labelSuffix}) хэмжээ дууссан байна — сагснаас хасна уу.`,
       );
       nextItems.push({
         ...item,
         name: live.name,
         sku: live.sku,
         category: live.category,
+        color: cleanColor,
         unitPrice: live.price,
-        imageUrl: live.imageUrl,
+        imageUrl: resolvedImg,
         garmentType: live.garmentType,
         motifType: live.motifType,
       });
-      if (item.unitPrice !== live.price || item.name !== live.name || item.imageUrl !== live.imageUrl) {
+      if (item.unitPrice !== live.price || item.name !== live.name || item.imageUrl !== resolvedImg) {
         changed = true;
       }
       continue;
@@ -325,8 +368,8 @@ export function reconcileCartWithProducts(
       changed = true;
       notices.push(
         lang === 'en'
-          ? `Adjusted "${live.name}" (${item.size}) quantity from ${item.quantity} to ${available} remaining in stock.`
-          : `"${live.name}" (${item.size}) тоо ширхэгийг үлдэгдэл ${available} ширхэгээр шинэчиллээ.`,
+          ? `Adjusted "${live.name}" (${labelSuffix}) quantity from ${item.quantity} to ${available} remaining in stock.`
+          : `"${live.name}" (${labelSuffix}) тоо ширхэгийг үлдэгдэл ${available} ширхэгээр шинэчиллээ.`,
       );
     }
 
@@ -343,9 +386,10 @@ export function reconcileCartWithProducts(
       item.name !== live.name ||
       item.sku !== live.sku ||
       item.category !== live.category ||
-      item.imageUrl !== live.imageUrl ||
+      item.imageUrl !== resolvedImg ||
       item.garmentType !== live.garmentType ||
-      item.motifType !== live.motifType
+      item.motifType !== live.motifType ||
+      item.color !== cleanColor
     ) {
       changed = true;
     }
@@ -356,9 +400,10 @@ export function reconcileCartWithProducts(
       name: live.name,
       category: live.category,
       size: item.size,
+      color: cleanColor,
       unitPrice: live.price,
       quantity: nextQty,
-      imageUrl: live.imageUrl,
+      imageUrl: resolvedImg,
       garmentType: live.garmentType,
       motifType: live.motifType,
     });
@@ -428,7 +473,9 @@ export function formatShippingAddress(parts: MongolianAddressParts): string {
 
 export function buildItemsSummary(items: OrderItem[]): string[] {
   return items.slice(0, 15).map((item) => {
-    const line = `${item.quantity}x ${item.name} (${item.size})`;
+    const cleanColor = item.color?.trim();
+    const spec = cleanColor ? `${cleanColor} / ${item.size}` : item.size;
+    const line = `${item.quantity}x ${item.name} (${spec})`;
     return line.slice(0, 140);
   });
 }
@@ -812,3 +859,291 @@ export function computeAdminAnalytics(
     lowStockAlerts,
   };
 }
+
+export interface ProductProfitRow {
+  productId: string;
+  name: string;
+  sku: string;
+  category: string;
+  unitsSold: number;
+  sellingPrice: number;
+  costPrice: number;
+  hasCost: boolean;
+  unitProfit: number;
+  revenue: number;
+  cost: number;
+  profit: number;
+  marginPercent: number;
+  currentStock: number;
+  inventoryValue: number;
+  inventoryCost: number;
+  inventoryProfit: number;
+  active: boolean;
+}
+
+export interface OrderProfitRow {
+  orderId: string;
+  orderNumber: string;
+  status: OrderStatus;
+  createdAtMs: number;
+  itemsCount: number;
+  subtotal: number;
+  discount: number;
+  netRevenue: number;
+  cost: number;
+  profit: number;
+  marginPercent: number;
+  hasMissingCost: boolean;
+}
+
+export interface AdminProfitSummary {
+  merchandiseRevenue: number;
+  totalDiscounts: number;
+  netRevenue: number;
+  totalCost: number;
+  netProfit: number;
+  verifiedProfit: number;
+  pendingProfit: number;
+  marginPercent: number;
+  totalUnitsSold: number;
+  nonCancelledOrdersCount: number;
+  missingCostProductIds: string[];
+  missingCostOrderItemCount: number;
+  inventoryValue: number;
+  inventoryCost: number;
+  projectedInventoryProfit: number;
+  productRows: ProductProfitRow[];
+  orderRows: OrderProfitRow[];
+}
+
+export function computeAdminProfitSummary(
+  orders: Order[],
+  products: Product[],
+  productCosts: Record<string, number>,
+  range: AnalyticsDateRange,
+  nowMs = Date.now(),
+): AdminProfitSummary {
+  const bounds = getRangeBounds(range, nowMs);
+  const activeOrders = orders.filter(
+    (o) => o.status !== 'cancelled' && o.createdAtMs >= bounds.startMs && o.createdAtMs < bounds.endMs,
+  );
+
+  const hasCostFor = (pid: string) =>
+    Object.prototype.hasOwnProperty.call(productCosts, pid) &&
+    Number.isFinite(productCosts[pid]) &&
+    productCosts[pid] >= 0;
+
+  const getCostFor = (pid: string) => (hasCostFor(pid) ? Math.round(productCosts[pid]) : 0);
+
+  // Track sold metrics per productId
+  const soldByProduct = new Map<
+    string,
+    {
+      productId: string;
+      name: string;
+      sku: string;
+      category: string;
+      unitsSold: number;
+      revenue: number;
+      cost: number;
+      lastUnitPrice: number;
+    }
+  >();
+
+  let merchandiseRevenue = 0;
+  let totalDiscounts = 0;
+  let totalCost = 0;
+  let verifiedProfit = 0;
+  let pendingProfit = 0;
+  let totalUnitsSold = 0;
+  let missingCostOrderItemCount = 0;
+  const missingCostIds = new Set<string>();
+  const orderRows: OrderProfitRow[] = [];
+
+  for (const order of activeOrders) {
+    const discount = Math.max(0, Math.round(order.discountAmount ?? 0));
+    const orderNetRevenue = Math.max(0, Math.round(order.subtotal - discount));
+    let orderCost = 0;
+    let orderHasMissingCost = false;
+
+    for (const item of order.items) {
+      const hasCost = hasCostFor(item.productId);
+      const unitCost = getCostFor(item.productId);
+      const lineRev = Math.round(item.unitPrice * item.quantity);
+      const lineCost = Math.round(unitCost * item.quantity);
+
+      orderCost += lineCost;
+      totalUnitsSold += item.quantity;
+
+      if (!hasCost) {
+        orderHasMissingCost = true;
+        missingCostOrderItemCount += 1;
+        missingCostIds.add(item.productId);
+      }
+
+      const prev = soldByProduct.get(item.productId);
+      if (prev) {
+        prev.unitsSold += item.quantity;
+        prev.revenue += lineRev;
+        prev.cost += lineCost;
+        prev.lastUnitPrice = item.unitPrice;
+      } else {
+        soldByProduct.set(item.productId, {
+          productId: item.productId,
+          name: item.name,
+          sku: item.sku,
+          category: item.category,
+          unitsSold: item.quantity,
+          revenue: lineRev,
+          cost: lineCost,
+          lastUnitPrice: item.unitPrice,
+        });
+      }
+    }
+
+    const orderProfit = orderNetRevenue - orderCost;
+    const orderMargin =
+      orderNetRevenue > 0 ? Math.round((orderProfit / orderNetRevenue) * 1000) / 10 : 0;
+
+    merchandiseRevenue += Math.round(order.subtotal);
+    totalDiscounts += discount;
+    totalCost += orderCost;
+
+    if (order.status === 'verified' || order.status === 'shipped') {
+      verifiedProfit += orderProfit;
+    } else if (order.status === 'pending_verification') {
+      pendingProfit += orderProfit;
+    }
+
+    orderRows.push({
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      status: order.status,
+      createdAtMs: order.createdAtMs,
+      itemsCount: order.itemsCount,
+      subtotal: Math.round(order.subtotal),
+      discount,
+      netRevenue: orderNetRevenue,
+      cost: orderCost,
+      profit: orderProfit,
+      marginPercent: orderMargin,
+      hasMissingCost: orderHasMissingCost,
+    });
+  }
+
+  orderRows.sort((a, b) => b.createdAtMs - a.createdAtMs);
+
+  const netRevenue = Math.max(0, merchandiseRevenue - totalDiscounts);
+  const netProfit = netRevenue - totalCost;
+  const marginPercent = netRevenue > 0 ? Math.round((netProfit / netRevenue) * 1000) / 10 : 0;
+
+  let inventoryValue = 0;
+  let inventoryCost = 0;
+  const productRows: ProductProfitRow[] = [];
+  const seenProductIds = new Set<string>();
+
+  for (const p of products) {
+    seenProductIds.add(p.id);
+    const hasCost = hasCostFor(p.id);
+    const costPrice = getCostFor(p.id);
+    const sold = soldByProduct.get(p.id);
+    const currentStock = p.active ? Math.max(0, p.stock) : 0;
+
+    if (p.active && !hasCost) {
+      missingCostIds.add(p.id);
+    }
+
+    const invVal = Math.round(p.price * currentStock);
+    const invCost = Math.round(costPrice * currentStock);
+    const invProfit = invVal - invCost;
+
+    if (p.active) {
+      inventoryValue += invVal;
+      inventoryCost += invCost;
+    }
+
+    const soldRev = sold?.revenue ?? 0;
+    const soldCost = sold?.cost ?? 0;
+    const soldProfit = soldRev - soldCost;
+    const unitProfit = Math.round(p.price) - costPrice;
+    const prodMargin =
+      soldRev > 0
+        ? Math.round((soldProfit / soldRev) * 1000) / 10
+        : p.price > 0
+          ? Math.round((unitProfit / p.price) * 1000) / 10
+          : 0;
+
+    productRows.push({
+      productId: p.id,
+      name: p.name,
+      sku: p.sku,
+      category: p.category,
+      unitsSold: sold?.unitsSold ?? 0,
+      sellingPrice: Math.round(p.price),
+      costPrice,
+      hasCost,
+      unitProfit,
+      revenue: soldRev,
+      cost: soldCost,
+      profit: soldProfit,
+      marginPercent: prodMargin,
+      currentStock,
+      inventoryValue: invVal,
+      inventoryCost: invCost,
+      inventoryProfit: invProfit,
+      active: p.active,
+    });
+  }
+
+  // Include any sold items whose products were later deleted from catalog
+  for (const sold of soldByProduct.values()) {
+    if (seenProductIds.has(sold.productId)) continue;
+    const hasCost = hasCostFor(sold.productId);
+    const costPrice = getCostFor(sold.productId);
+    const profit = sold.revenue - sold.cost;
+    const margin = sold.revenue > 0 ? Math.round((profit / sold.revenue) * 1000) / 10 : 0;
+    productRows.push({
+      productId: sold.productId,
+      name: sold.name,
+      sku: sold.sku,
+      category: sold.category,
+      unitsSold: sold.unitsSold,
+      sellingPrice: Math.round(sold.lastUnitPrice),
+      costPrice,
+      hasCost,
+      unitProfit: Math.round(sold.lastUnitPrice) - costPrice,
+      revenue: sold.revenue,
+      cost: sold.cost,
+      profit,
+      marginPercent: margin,
+      currentStock: 0,
+      inventoryValue: 0,
+      inventoryCost: 0,
+      inventoryProfit: 0,
+      active: false,
+    });
+  }
+
+  productRows.sort((a, b) => b.profit - a.profit || b.inventoryProfit - a.inventoryProfit);
+
+  return {
+    merchandiseRevenue,
+    totalDiscounts,
+    netRevenue,
+    totalCost,
+    netProfit,
+    verifiedProfit,
+    pendingProfit,
+    marginPercent,
+    totalUnitsSold,
+    nonCancelledOrdersCount: activeOrders.length,
+    missingCostProductIds: Array.from(missingCostIds),
+    missingCostOrderItemCount,
+    inventoryValue,
+    inventoryCost,
+    projectedInventoryProfit: inventoryValue - inventoryCost,
+    productRows,
+    orderRows,
+  };
+}
+

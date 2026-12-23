@@ -3,7 +3,7 @@ import { Minus, Plus, Ruler, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { formatMnt, getSizeStock, isProductLive } from '../utils/commerce';
 import { formatLocalizedDateTime, tx } from '../utils/i18n';
-import { resolveChartModeForProduct } from '../utils/sizing';
+import { getEffectiveSizeChartData } from '../utils/sizing';
 import { GarmentVisual, MotifGlyph } from './GarmentVisual';
 
 export function ProductDetailModal() {
@@ -19,10 +19,11 @@ export function ProductDetailModal() {
   } = useStore();
 
   const [selectedSize, setSelectedSize] = useState<string>('');
+  const [selectedColor, setSelectedColor] = useState<string>('');
   const [quantity, setQuantity] = useState<number>(1);
   const [activeImageIdx, setActiveImageIdx] = useState<number>(0);
   const [feedback, setFeedback] = useState<string | null>(null);
-  const [showChart, setShowChart] = useState<boolean>(false);
+  const [showChart, setShowChart] = useState<boolean>(true);
 
   const gallery = useMemo(() => {
     if (!selectedProduct) return [];
@@ -31,6 +32,11 @@ export function ProductDetailModal() {
     if (selectedProduct.galleryUrls) {
       for (const u of selectedProduct.galleryUrls) {
         if (u && !list.includes(u)) list.push(u);
+      }
+    }
+    if (selectedProduct.colors) {
+      for (const c of selectedProduct.colors) {
+        if (c.imageUrl && !list.includes(c.imageUrl)) list.push(c.imageUrl);
       }
     }
     return list;
@@ -43,10 +49,11 @@ export function ProductDetailModal() {
       selectedProduct.sizes[0] ||
       'OS';
     setSelectedSize(firstInStock);
+    setSelectedColor(selectedProduct.colors?.[0]?.name || '');
     setQuantity(1);
     setActiveImageIdx(0);
     setFeedback(null);
-    setShowChart(false);
+    setShowChart(true);
   }, [selectedProduct]);
 
   useEffect(() => {
@@ -62,21 +69,21 @@ export function ProductDetailModal() {
 
   const isLive = isProductLive(selectedProduct, nowMs);
   const sizeStock = getSizeStock(selectedProduct, selectedSize);
-  const alreadyInCart =
-    cart.find((c) => c.productId === selectedProduct.id && c.size === selectedSize)?.quantity ?? 0;
+  const alreadyInCart = cart
+    .filter((c) => c.productId === selectedProduct.id && c.size === selectedSize)
+    .reduce((sum, c) => sum + c.quantity, 0);
   const remainingAddable = Math.max(0, sizeStock - alreadyInCart);
 
-  const chartMode = resolveChartModeForProduct(selectedProduct);
-  const topRows =
-    selectedProduct.customSizeChart?.tops?.length
-      ? selectedProduct.customSizeChart.tops
-      : chartMode === 'tees'
-        ? storeConfig.sizeCharts.tees
-        : storeConfig.sizeCharts.tops;
-  const bottomRows =
-    selectedProduct.customSizeChart?.bottoms?.length
-      ? selectedProduct.customSizeChart.bottoms
-      : storeConfig.sizeCharts.bottoms;
+  const chartData = getEffectiveSizeChartData(selectedProduct, storeConfig.sizeCharts);
+
+  const handleSelectColor = (colorName: string, variantImg?: string) => {
+    setSelectedColor(colorName);
+    setFeedback(null);
+    if (variantImg) {
+      const idx = gallery.indexOf(variantImg);
+      if (idx >= 0) setActiveImageIdx(idx);
+    }
+  };
 
   const handleAdd = () => {
     if (!isLive) {
@@ -104,7 +111,12 @@ export function ProductDetailModal() {
       return;
     }
     const clampedQty = Math.min(remainingAddable, Math.max(1, quantity));
-    const res = addToCart(selectedProduct, selectedSize, clampedQty);
+    const res = addToCart(
+      selectedProduct,
+      selectedSize,
+      clampedQty,
+      selectedColor || undefined,
+    );
     if (!res.ok) {
       setFeedback(res.message || tx(lang, 'Сагсанд нэмж чадсангүй.', 'Could not add item to bag.'));
       return;
@@ -154,7 +166,7 @@ export function ProductDetailModal() {
 
         <div className="grid grid-cols-1 lg:grid-cols-12">
           {/* Left: Gallery */}
-          <div className="lg:col-span-7 bg-[#06060A] border-b lg:border-b-0 lg:border-r border-white/10 p-4 sm:p-6 flex flex-col gap-4">
+          <div className="lg:col-span-6 bg-[#06060A] border-b lg:border-b-0 lg:border-r border-white/10 p-4 sm:p-6 flex flex-col gap-4">
             <div className="aspect-[4/3] w-full overflow-hidden bg-white border border-white/25">
               <GarmentVisual
                 imageUrl={gallery[activeImageIdx]}
@@ -195,7 +207,7 @@ export function ProductDetailModal() {
           </div>
 
           {/* Right: Contiguous Purchase Module */}
-          <div className="lg:col-span-5 p-6 sm:p-8 flex flex-col gap-5">
+          <div className="lg:col-span-6 p-6 sm:p-8 flex flex-col gap-5">
             <div>
               <div className="flex items-center gap-2 text-xs text-[#9D9FAA]">
                 <span>{categoryLabel}</span>
@@ -244,6 +256,47 @@ export function ProductDetailModal() {
                 </span>
               </div>
             </div>
+
+            {/* Color Swatch Selector */}
+            {selectedProduct.colors && selectedProduct.colors.length > 0 && (
+              <div>
+                <p className="text-xs font-semibold text-[#FFFFFF] mb-2">
+                  {tx(lang, 'Өнгө сонгох', 'Select Color')}:{' '}
+                  <span className="font-normal text-[#9D9FAA]">
+                    {selectedColor || selectedProduct.colors[0].name}
+                  </span>
+                </p>
+                <div className="flex flex-wrap items-center gap-3">
+                  {selectedProduct.colors.map((color) => {
+                    const active = selectedColor === color.name;
+                    return (
+                      <button
+                        key={color.name}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => handleSelectColor(color.name, color.imageUrl)}
+                        className={`inline-flex items-center gap-2 pb-1 text-xs border-b-2 transition-colors cursor-pointer ${
+                          active
+                            ? 'border-[#FF4D5A] text-[#FFFFFF] font-semibold'
+                            : 'border-transparent text-[#9D9FAA] hover:text-[#FFFFFF]'
+                        }`}
+                      >
+                        <span
+                          className={`w-4 h-4 rounded-full border shrink-0 ${
+                            active
+                              ? 'border-white ring-1 ring-[#FF4D5A] ring-offset-1 ring-offset-[#07070B]'
+                              : 'border-white/30'
+                          }`}
+                          style={{ backgroundColor: color.hex }}
+                          aria-hidden="true"
+                        />
+                        <span>{color.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Size Selector */}
             <div>
@@ -360,7 +413,7 @@ export function ProductDetailModal() {
               </p>
             )}
 
-            {/* Toggleable Measurement Spec Table */}
+            {/* Per-Garment Measurement Spec Table (visible by default) */}
             <div className="pt-2 border-t border-white/10">
               <button
                 type="button"
@@ -369,7 +422,7 @@ export function ProductDetailModal() {
                 className="w-full flex items-center justify-between text-xs font-medium text-[#9D9FAA] hover:text-[#FFFFFF] cursor-pointer py-1"
               >
                 <span>
-                  {tx(lang, 'Хувцасны хэмжээс', 'Garment Measurements')} ({chartLabelMap[chartMode] || chartMode})
+                  {tx(lang, 'Хэмжээний хүснэгт', 'Size Table')} ({chartLabelMap[chartData.mode] || chartData.mode})
                 </span>
                 <span className="font-mono text-[#FFFFFF]">
                   {showChart ? tx(lang, 'Нуух', 'Hide') : tx(lang, 'Харах', 'Show')}
@@ -378,37 +431,40 @@ export function ProductDetailModal() {
 
               {showChart && (
                 <div className="mt-2 overflow-x-auto">
-                  {chartMode === 'accessories' ? (
-                    <p className="text-xs text-[#9899A6] leading-relaxed">
-                      {selectedProduct.customSizeChart?.accessorySizeLabel ||
-                        storeConfig.sizeCharts.accessorySizeLabel}{' '}
-                      —{' '}
-                      {selectedProduct.customSizeChart?.accessoryRange ||
-                        storeConfig.sizeCharts.accessoryRange}
-                    </p>
-                  ) : chartMode === 'bottoms' ? (
+                  {chartData.mode === 'accessories' ? (
+                    <div className="flex flex-col gap-1 text-xs text-[#9899A6] leading-relaxed">
+                      <p>
+                        <strong className="text-[#FFFFFF]">{chartData.accessorySizeLabel}</strong> —{' '}
+                        {chartData.accessoryRange}
+                      </p>
+                      {chartData.accessoryNote && <p>{chartData.accessoryNote}</p>}
+                    </div>
+                  ) : chartData.mode === 'bottoms' ? (
                     <table className="w-full text-[11px] font-mono tabular-nums border-collapse text-[#C8C9D4]">
                       <thead>
                         <tr className="border-b border-[#232330] text-[#9899A6] text-left font-sans">
                           <th className="py-1.5 pr-2">{tx(lang, 'Хэмжээ', 'Size')}</th>
+                          <th className="py-1.5 pr-2">{tx(lang, 'Өндөр', 'Height')}</th>
+                          <th className="py-1.5 pr-2">{tx(lang, 'Жин', 'Weight')}</th>
                           <th className="py-1.5 pr-2">{tx(lang, 'Бэлхүүс', 'Waist')}</th>
                           <th className="py-1.5 pr-2">{tx(lang, 'Урт', 'Length')}</th>
                           <th className="py-1.5">{tx(lang, 'Гуя', 'Thigh')}</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {bottomRows.map((r) => (
-                          <tr key={r.size} className="border-b border-[#1A1A24]">
+                        {chartData.bottomRows.map((r) => (
+                          <tr
+                            key={r.size}
+                            className={`border-b border-[#1A1A24] ${
+                              selectedSize === r.size ? 'bg-white/[0.06] text-[#FFFFFF]' : ''
+                            }`}
+                          >
                             <td className="py-1.5 pr-2 font-semibold text-[#F2F3F7]">{r.size}</td>
-                            <td className="py-1.5 pr-2">
-                              {r.waistCm} {tx(lang, 'см', 'cm')}
-                            </td>
-                            <td className="py-1.5 pr-2">
-                              {r.lengthCm} {tx(lang, 'см', 'cm')}
-                            </td>
-                            <td className="py-1.5">
-                              {r.thighCm} {tx(lang, 'см', 'cm')}
-                            </td>
+                            <td className="py-1.5 pr-2">{r.heightRange}</td>
+                            <td className="py-1.5 pr-2">{r.weightRange}</td>
+                            <td className="py-1.5 pr-2">{r.waistCm}</td>
+                            <td className="py-1.5 pr-2">{r.lengthCm}</td>
+                            <td className="py-1.5">{r.thighCm}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -418,6 +474,8 @@ export function ProductDetailModal() {
                       <thead>
                         <tr className="border-b border-[#232330] text-[#9899A6] text-left font-sans">
                           <th className="py-1.5 pr-2">{tx(lang, 'Хэмжээ', 'Size')}</th>
+                          <th className="py-1.5 pr-2">{tx(lang, 'Өндөр', 'Height')}</th>
+                          <th className="py-1.5 pr-2">{tx(lang, 'Жин', 'Weight')}</th>
                           <th className="py-1.5 pr-2">{tx(lang, 'Цээж', 'Chest')}</th>
                           <th className="py-1.5 pr-2">{tx(lang, 'Мөр', 'Shoulder')}</th>
                           <th className="py-1.5 pr-2">{tx(lang, 'Урт', 'Length')}</th>
@@ -425,9 +483,16 @@ export function ProductDetailModal() {
                         </tr>
                       </thead>
                       <tbody>
-                        {topRows.map((r) => (
-                          <tr key={r.size} className="border-b border-[#1A1A24]">
+                        {chartData.topRows.map((r) => (
+                          <tr
+                            key={r.size}
+                            className={`border-b border-[#1A1A24] ${
+                              selectedSize === r.size ? 'bg-white/[0.06] text-[#FFFFFF]' : ''
+                            }`}
+                          >
                             <td className="py-1.5 pr-2 font-semibold text-[#F2F3F7]">{r.size}</td>
+                            <td className="py-1.5 pr-2">{r.heightRange}</td>
+                            <td className="py-1.5 pr-2">{r.weightRange}</td>
                             <td className="py-1.5 pr-2">{r.chestCm}</td>
                             <td className="py-1.5 pr-2">{r.shoulderCm}</td>
                             <td className="py-1.5 pr-2">{r.lengthCm}</td>
@@ -446,3 +511,4 @@ export function ProductDetailModal() {
     </div>
   );
 }
+

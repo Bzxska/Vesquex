@@ -304,6 +304,7 @@ export function CheckoutModal() {
           name: c.name,
           category: c.category,
           size: c.size,
+          ...(c.color ? { color: c.color } : {}),
           unitPrice: c.unitPrice,
           quantity: c.quantity,
         })),
@@ -378,8 +379,8 @@ export function CheckoutModal() {
               {receiptOrder
                 ? tx(
                     lang,
-                    'Баталгаажилт болон хүргэлтийг аль ч төхөөрөмжөөс шалгахын тулд захиалгын дугаараа хадгалж аваарай.',
-                    'Save your order number to check verification and shipping progress from any device.',
+                    'Баталгаажилт болон хүргэлтийг аль ч төхөөрөмжөөс утасны дугаараараа шалгах боломжтой.',
+                    'Check verification and shipping progress from any device using your phone number.',
                   )
                 : tx(
                     lang,
@@ -452,16 +453,15 @@ export function CheckoutModal() {
               <p className="mt-2 text-xs text-[#9D9FAA] leading-relaxed">
                 {lang === 'mn' ? (
                   <>
-                    Та ямар ч төхөөрөмжөөс <strong className="text-[#FFFFFF]">Захиалга шалгах</strong> хэсэгт өөрийн{' '}
-                    <span className="font-mono text-[#FFFFFF]">{receiptOrder.orderNumber}</span> дугаар болон{' '}
-                    <span className="font-mono text-[#FFFFFF]">{receiptOrder.customerPhone}</span> утасны дугаарыг
-                    оруулж баталгаажилт болон хүргэлтийн явцыг шалгах боломжтой.
+                    Та ямар ч төхөөрөмжөөс <strong className="text-[#FFFFFF]">Захиалга шалгах</strong> хэсэгт зөвхөн{' '}
+                    <span className="font-mono text-[#FFFFFF]">{receiptOrder.customerPhone}</span> утасны дугаараа
+                    оруулж (захиалгын дугааргүй байсан ч) баталгаажилт болон хүргэлтийн явцаа шалгах боломжтой.
                   </>
                 ) : (
                   <>
-                    Enter <span className="font-mono text-[#FFFFFF]">{receiptOrder.orderNumber}</span> and phone{' '}
+                    Enter your phone number{' '}
                     <span className="font-mono text-[#FFFFFF]">{receiptOrder.customerPhone}</span> inside{' '}
-                    <strong className="text-[#FFFFFF]">Track Order</strong> on any device to follow payment verification and dispatch.
+                    <strong className="text-[#FFFFFF]">Track Order</strong> on any device (no order number required) to follow payment verification and dispatch.
                   </>
                 )}
               </p>
@@ -473,11 +473,12 @@ export function CheckoutModal() {
               </p>
               {receiptOrder.items.map((item) => (
                 <div
-                  key={`${item.productId}-${item.size}`}
+                  key={`${item.productId}-${item.size}-${item.color || ''}`}
                   className="flex items-center justify-between text-xs text-[#C8CAD6]"
                 >
                   <span>
-                    {item.quantity}x {localizeSeedText(item.name, lang)} ({item.size})
+                    {item.quantity}x {localizeSeedText(item.name, lang)} (
+                    {item.color ? `${item.color} / ${item.size}` : item.size})
                   </span>
                   <span className="font-mono tabular-nums text-[#FFFFFF]">
                     {formatMnt(item.unitPrice * item.quantity)}
@@ -953,7 +954,8 @@ export function CheckoutModal() {
                     className="flex items-center justify-between text-xs text-[#C8CAD6]"
                   >
                     <span className="truncate pr-2">
-                      {c.quantity}x {localizeSeedText(c.name, lang)} ({c.size})
+                      {c.quantity}x {localizeSeedText(c.name, lang)} (
+                      {c.color ? `${c.color} / ${c.size}` : c.size})
                     </span>
                     <span className="font-mono tabular-nums text-[#FFFFFF] shrink-0">
                       {formatMnt(c.unitPrice * c.quantity)}

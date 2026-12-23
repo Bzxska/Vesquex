@@ -15,20 +15,24 @@ test('firestore.rules enforces Eight Pillars and Dirty Dozen security invariants
   assert.ok(rulesText.includes('function isValidProduct(data)'));
   assert.ok(rulesText.includes('function isValidOrder(data)'));
   assert.ok(rulesText.includes('function isValidOrderStatus(data)'));
+  assert.ok(rulesText.includes('function isValidPhoneOrders(data)'));
   assert.ok(rulesText.includes('function isValidOrderNumberLock(data)'));
   assert.ok(rulesText.includes('function isValidPromoUsage(data)'));
   assert.ok(rulesText.includes('function isValidPromoRedemption(data)'));
+  assert.ok(rulesText.includes('function isValidProductCost(data)'));
 
-  // All 7 blueprint collections are explicitly matched
+  // All blueprint collections are explicitly matched
   for (const col of [
     'match /products/{productId}',
     'match /orders/{orderId}',
     'match /orderStatus/{lookupId}',
+    'match /phoneOrders/{phoneHash}',
     'match /orderNumbers/{orderNumber}',
     'match /promoUsage/{promoCode}',
     'match /redemptions/{customerKey}',
     'match /storeConfig/main',
     'match /admins/{adminId}',
+    'match /productCosts/{productId}',
   ]) {
     assert.ok(rulesText.includes(col), `Missing collection rule block: ${col}`);
   }
@@ -38,8 +42,9 @@ test('firestore.rules enforces Eight Pillars and Dirty Dozen security invariants
   assert.ok(rulesText.includes('data.total == data.subtotal - discount + data.shippingFee'));
   assert.ok(rulesText.includes('matchesStoreShippingAndFirstLine(orderId, incoming())'));
 
-  // #3: orderStatus non-admin create must tie atomically via getAfter to orders/{orderId}
+  // #3: orderStatus & phoneOrders non-admin create must tie atomically via getAfter to orders/{orderId}
   assert.ok(rulesText.includes('getAfter(/databases/$(database)/documents/orders/$(incoming().orderId))'));
+  assert.ok(rulesText.includes('function isCustomerPhoneOrdersSync()'));
 
   // #4, #5, #6: Product reservation requires stock decrease + publishAt <= request.time + getAfter order lock
   assert.ok(rulesText.includes("(!('publishAt' in existing()) || existing().publishAt <= request.time)"));
@@ -59,4 +64,13 @@ test('firestore.rules enforces Eight Pillars and Dirty Dozen security invariants
 
   // #12: Terminal status customer update lock
   assert.ok(rulesText.includes("existing().status == 'pending_verification'"));
+
+  // Product color variants & Order item color validation
+  assert.ok(rulesText.includes("'colors'"));
+  assert.ok(rulesText.includes('data.colors.size() <= 12'));
+  assert.ok(rulesText.includes("data.colors[0].hex.matches('^#[0-9a-fA-F]{3,8}$')"));
+  assert.ok(rulesText.includes("(!('color' in data.items[0])"));
+
+  // Admin-only private product cost price rules
+  assert.match(rulesText, /match \/productCosts\/\{productId\} \{\s*allow get: if isValidId\(productId\) && isAdmin\(\);\s*allow list: if isAdmin\(\);/);
 });

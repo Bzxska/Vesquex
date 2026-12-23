@@ -23,7 +23,13 @@ import type {
   Product,
   StoreConfig,
 } from '../types/vesquex';
-import { getSizeStock, isProductLive, reconcileCartWithProducts } from '../utils/commerce';
+import {
+  getCartItemKey,
+  getSizeStock,
+  isProductLive,
+  reconcileCartWithProducts,
+  resolveProductColorImage,
+} from '../utils/commerce';
 import { localizeProduct, localizeStoreConfig } from '../utils/i18n';
 
 const CART_STORAGE_KEY = 'vesquex_cart_v1';
@@ -52,15 +58,21 @@ interface StoreContextValue {
   addGuestSessionOrder: (order: Order) => void;
   adminOrders: Order[];
   adminRecords: AdminRecord[];
+  productCosts: Record<string, number>;
   cart: CartItem[];
   cartCount: number;
   cartSubtotal: number;
   cartNotices: string[];
   blockedCartKeys: string[];
   clearCartNotices: () => void;
-  addToCart: (product: Product, size: string, quantity: number) => { ok: boolean; message?: string };
-  updateCartQuantity: (productId: string, size: string, nextQty: number) => void;
-  removeFromCart: (productId: string, size: string) => void;
+  addToCart: (
+    product: Product,
+    size: string,
+    quantity: number,
+    color?: string,
+  ) => { ok: boolean; message?: string };
+  updateCartQuantity: (productId: string, size: string, nextQty: number, color?: string) => void;
+  removeFromCart: (productId: string, size: string, color?: string) => void;
   clearCart: () => void;
   isCartOpen: boolean;
   setCartOpen: (open: boolean) => void;
@@ -150,6 +162,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [guestSessionOrders, setGuestSessionOrders] = useState<Order[]>(loadGuestSessionOrders);
   const [adminOrders, setAdminOrders] = useState<Order[]>([]);
   const [adminRecords, setAdminRecords] = useState<AdminRecord[]>([]);
+  const [productCosts, setProductCosts] = useState<Record<string, number>>({});
 
   const [cart, setCart] = useState<CartItem[]>(loadSavedCart);
   const [adjustmentNotices, setAdjustmentNotices] = useState<string[]>([]);
@@ -372,11 +385,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return () => unsub();
   }, [authReady, user]);
 
-  // Admin orders & admins listeners (ONLY when authReady && user && isAdmin)
+  // Admin orders, admins & private product costs listeners (ONLY when authReady && user && isAdmin)
   useEffect(() => {
     if (!isFirebaseConfigured || !authReady || !user || !isAdmin) {
       setAdminOrders([]);
       setAdminRecords([]);
+      setProductCosts({});
       return;
     }
     const unsubOrders = onSnapshot(
@@ -405,9 +419,30 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setAdminRecords([]);
       },
     );
+    const unsubCosts = onSnapshot(
+      query(collection(db, 'productCosts'), limit(200)),
+      (snap) => {
+        const next: Record<string, number> = {};
+        for (const d of snap.docs) {
+          const raw = Number(d.data().costPrice);
+          if (Number.isFinite(raw) && raw >= 0) {
+            next[d.id] = Math.round(raw);
+          }
+        }
+        setProductCosts(next);
+      },
+      (err) => {
+        console.error(
+          'Firestore Error: ',
+          JSON.stringify(buildFirestoreErrorInfo(err, OperationType.LIST, 'productCosts')),
+        );
+        setProductCosts({});
+      },
+    );
     return () => {
       unsubOrders();
       unsubAdmins();
+      unsubCosts();
     };
   }, [authReady, user, isAdmin]);
 
@@ -512,7 +547,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const addToCart = useCallback(
-    (product: Product, size: string, quantity: number): { ok: boolean; message?: string } => {
+    (
+      product: Product,
+      size: string,
+      quantity: number,
+      color?: string,
+    ): { ok: boolean; message?: string } => {
       if (!isProductLive(product, nowMs)) {
         return {
           ok: false,
@@ -522,6 +562,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               : 'Энэ загварын нээлт хараахан эхлээгүй эсвэл идэвхгүй байна.',
         };
       }
+      const cleanColor = color?.trim() || product.colors?.[0]?.name || undefined;
+      const targetKey = getCartItemKey(product.id, size, cleanColor);
       const maxStock = getSizeStock(product, size);
       if (maxStock <= 0) {
         return {
@@ -530,10 +572,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         };
       }
       const qtyToAdd = Math.max(1, Math.floor(quantity));
+      const resolvedImg = resolveProductColorImage(product, cleanColor);
       let cappedMessage: string | undefined;
 
       setCart((prev) => {
-        const idx = prev.findIndex((i) => i.productId === product.id && i.size === size);
+        const idx = prev.findIndex(
+          (i) => getCartItemKey(i.productId, i.size, i.color) === targetKey,
+        );
         if (idx >= 0) {
           const currentQty = prev[idx].quantity;
           const nextQty = Math.min(maxStock, currentQty + qtyToAdd);
@@ -544,7 +589,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 : `Үлдэгдэл ${maxStock} ширхэгээр хязгаарлагдлаа.`;
           }
           const copy = [...prev];
-          copy[idx] = { ...copy[idx], quantity: nextQty, unitPrice: product.price };
+          copy[idx] = {
+            ...copy[idx],
+            quantity: nextQty,
+            unitPrice: product.price,
+            imageUrl: resolvedImg,
+          };
           return copy;
         }
         const initialQty = Math.min(maxStock, qtyToAdd);
@@ -562,9 +612,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             name: product.name,
             category: product.category,
             size,
+            color: cleanColor,
             unitPrice: product.price,
             quantity: initialQty,
-            imageUrl: product.imageUrl,
+            imageUrl: resolvedImg,
             garmentType: product.garmentType,
             motifType: product.motifType,
           },
@@ -578,29 +629,39 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const updateCartQuantity = useCallback(
-    (productId: string, size: string, nextQty: number) => {
+    (productId: string, size: string, nextQty: number, color?: string) => {
+      const targetKey = getCartItemKey(productId, size, color);
       if (nextQty <= 0) {
-        setCart((prev) => prev.filter((i) => !(i.productId === productId && i.size === size)));
+        setCart((prev) =>
+          prev.filter((i) => getCartItemKey(i.productId, i.size, i.color) !== targetKey),
+        );
         return;
       }
       const liveProd = products.find((p) => p.id === productId);
       const maxStock = liveProd ? getSizeStock(liveProd, size) : 99;
       const clamped = Math.min(maxStock, Math.floor(nextQty));
       if (clamped <= 0) {
-        setCart((prev) => prev.filter((i) => !(i.productId === productId && i.size === size)));
+        setCart((prev) =>
+          prev.filter((i) => getCartItemKey(i.productId, i.size, i.color) !== targetKey),
+        );
         return;
       }
       setCart((prev) =>
         prev.map((i) =>
-          i.productId === productId && i.size === size ? { ...i, quantity: clamped } : i,
+          getCartItemKey(i.productId, i.size, i.color) === targetKey
+            ? { ...i, quantity: clamped }
+            : i,
         ),
       );
     },
     [products],
   );
 
-  const removeFromCart = useCallback((productId: string, size: string) => {
-    setCart((prev) => prev.filter((i) => !(i.productId === productId && i.size === size)));
+  const removeFromCart = useCallback((productId: string, size: string, color?: string) => {
+    const targetKey = getCartItemKey(productId, size, color);
+    setCart((prev) =>
+      prev.filter((i) => getCartItemKey(i.productId, i.size, i.color) !== targetKey),
+    );
   }, []);
 
   const clearCart = useCallback(() => {
@@ -654,6 +715,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addGuestSessionOrder,
     adminOrders,
     adminRecords,
+    productCosts,
     cart,
     cartCount,
     cartSubtotal,

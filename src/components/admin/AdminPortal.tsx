@@ -7,18 +7,20 @@ import {
   Package,
   Settings,
   Shield,
+  Wallet,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { releaseExpiredReservationsAdmin } from '../../lib/firestoreService';
 import { tx } from '../../utils/i18n';
 import { SpaceBackdrop } from '../SpaceBackdrop';
 import { AnalyticsTab } from './AnalyticsTab';
+import { ProfitTab } from './ProfitTab';
 import { OrdersTab } from './OrdersTab';
 import { CatalogTab } from './CatalogTab';
 import { SettingsTab } from './SettingsTab';
 import { AdminsTab } from './AdminsTab';
 
-type AdminSection = 'analytics' | 'orders' | 'catalog' | 'settings' | 'admins';
+type AdminSection = 'analytics' | 'profit' | 'orders' | 'catalog' | 'settings' | 'admins';
 
 export function AdminPortal() {
   const {
@@ -177,6 +179,7 @@ export function AdminPortal() {
 
   const navItems: { id: AdminSection; label: string; icon: React.ReactNode; count?: number }[] = [
     { id: 'analytics', label: tx(lang, 'Шинжилгээ', 'Analytics'), icon: <BarChart3 className="w-4 h-4" /> },
+    { id: 'profit', label: tx(lang, 'Ашиг', 'Profit'), icon: <Wallet className="w-4 h-4" /> },
     {
       id: 'orders',
       label: tx(lang, 'Захиалгууд', 'Orders'),
@@ -255,6 +258,7 @@ export function AdminPortal() {
           {/* Main Workspace Content */}
           <div className="lg:col-span-9 xl:col-span-10 min-w-0">
             {section === 'analytics' && <AnalyticsTab />}
+            {section === 'profit' && <ProfitTab onOpenCatalog={() => setSection('catalog')} />}
             {section === 'orders' && <OrdersTab />}
             {section === 'catalog' && <CatalogTab />}
             {section === 'settings' && <SettingsTab />}

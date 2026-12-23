@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Save, Trash2 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
+import { DEFAULT_STORE_CONFIG } from '../../data/seedData';
 import { fetchPromoUsageMapAdmin, saveStoreConfigAdmin } from '../../lib/firestoreService';
 import type { BottomSizeRow, PromoCode, StoreConfig, TopSizeRow } from '../../types/vesquex';
 import { formatMnt } from '../../utils/commerce';
@@ -41,6 +42,8 @@ export function SettingsTab() {
 
   // Chart sub-tab
   const [chartTab, setChartTab] = useState<'tops' | 'tees' | 'bottoms' | 'accessories'>('tops');
+  // Page copy sub-tab
+  const [contentTab, setContentTab] = useState<'home' | 'collection' | 'sizing' | 'chrome' | 'status'>('home');
 
   useEffect(() => {
     setDraft(storeConfig);
@@ -179,6 +182,75 @@ export function SettingsTab() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const contentFieldGroups: Record<
+    'home' | 'collection' | 'sizing' | 'chrome' | 'status',
+    { key: string; label: string; textarea?: boolean; full?: boolean }[]
+  > = {
+    home: [
+      { key: 'heroEyebrow', label: tx(lang, 'Эхний дээд жижиг гарчиг (Eyebrow)', 'Hero Eyebrow'), full: true },
+      { key: 'heroHeadline', label: tx(lang, 'Нүүр хуудасны том үндсэн гарчиг', 'Hero Main Headline'), full: true },
+      { key: 'heroSubcopy', label: tx(lang, 'Том гарчгийн доорх тайлбар', 'Hero Subcopy'), textarea: true, full: true },
+      { key: 'heroPrimaryCta', label: tx(lang, 'Үндсэн товчны бичвэр (тоо автоматаар нэмэгдэнэ)', 'Hero Primary CTA') },
+      { key: 'featuredEyebrow', label: tx(lang, 'Онцлох хэсгийн дээд шошго', 'Featured Eyebrow') },
+      { key: 'featuredHeading', label: tx(lang, 'Онцлох хэсгийн гарчиг', 'Featured Heading') },
+      { key: 'featuredShippingText', label: tx(lang, 'Хүргэлтийн хугацааны бичвэр', 'Shipping Window Copy') },
+      { key: 'featuredExploreLink', label: tx(lang, 'Бүх загварыг үзэх линк', 'Featured Explore Link') },
+      { key: 'sizingSectionEyebrow', label: tx(lang, 'Эсгүүрийн хэсгийн дээд шошго', 'Sizing Section Eyebrow') },
+      { key: 'sizingSectionHeading', label: tx(lang, 'Эсгүүрийн хэсгийн гарчиг', 'Sizing Section Heading') },
+      { key: 'sizingSectionBody', label: tx(lang, 'Эсгүүрийн хэсгийн тайлбар', 'Sizing Section Body'), textarea: true, full: true },
+      { key: 'sizingSectionCta', label: tx(lang, 'Эсгүүрийн товчны бичвэр', 'Sizing Section CTA'), full: true },
+      { key: 'card02Eyebrow', label: tx(lang, 'Карт 01: Дээд шошго (Хүргэлт)', 'Card 01 Eyebrow (Shipping)') },
+      {
+        key: 'card02Title',
+        label: tx(lang, 'Карт 01: Гарчиг (хоосон = автомат дүн)', 'Card 01 Title (blank = auto threshold)'),
+      },
+      {
+        key: 'card02Body',
+        label: tx(lang, 'Карт 01: Тайлбар (хоосон = автомат хүргэлтийн үнэ)', 'Card 01 Body (blank = auto flat fee)'),
+        textarea: true,
+        full: true,
+      },
+      { key: 'card03Eyebrow', label: tx(lang, 'Карт 02: Дээд шошго (Буцаалтын нөхцөл)', 'Card 02 Eyebrow (Return Policy)'), full: true },
+    ],
+    collection: [
+      { key: 'collectionEyebrow', label: tx(lang, 'Хуудасны дээд шошго (Eyebrow)', 'Collection Eyebrow') },
+      { key: 'collectionHeading', label: tx(lang, 'Хуудасны үндсэн гарчиг', 'Collection Heading') },
+      { key: 'collectionSearchPlaceholder', label: tx(lang, 'Хайлтын талбарын бичвэр', 'Search Placeholder') },
+      { key: 'collectionFilterBtnLabel', label: tx(lang, 'Шүүлтүүр товчны бичвэр', 'Filter Button Label') },
+      { key: 'collectionEmptyTitle', label: tx(lang, 'Илэрц олдоогүй үеийн гарчиг', 'Empty State Title'), full: true },
+      { key: 'collectionEmptyBody', label: tx(lang, 'Илэрц олдоогүй үеийн тайлбар', 'Empty State Body'), textarea: true, full: true },
+    ],
+    sizing: [
+      { key: 'sizingPageEyebrow', label: tx(lang, 'Хуудасны дээд шошго (Eyebrow)', 'Sizing Page Eyebrow'), full: true },
+      { key: 'sizingPageHeading', label: tx(lang, 'Хуудасны үндсэн гарчиг', 'Sizing Page Heading'), full: true },
+      { key: 'sizingCardTitle', label: tx(lang, 'Тооцоолуурын картын гарчиг', 'Calculator Card Title'), full: true },
+      { key: 'sizingCardSubtitle', label: tx(lang, 'Тооцоолуурын картын тайлбар', 'Calculator Card Subtitle'), textarea: true, full: true },
+    ],
+    chrome: [
+      { key: 'navHomeLabel', label: tx(lang, 'Цэс: Нүүр', 'Nav: Home') },
+      { key: 'navCollectionLabel', label: tx(lang, 'Цэс: Бүх загвар', 'Nav: Collection') },
+      { key: 'navSizingLabel', label: tx(lang, 'Цэс: Хэмжээ', 'Nav: Sizing') },
+      { key: 'navTrackOrderLabel', label: tx(lang, 'Цэс: Захиалга шалгах', 'Nav: Track Order') },
+      { key: 'bagButtonLabel', label: tx(lang, 'Сагсны товчны нэр', 'Bag Button Label') },
+      { key: 'instagramHandle', label: tx(lang, 'Instagram хаяг', 'Instagram Handle') },
+      { key: 'instagramUrl', label: tx(lang, 'Instagram холбоос', 'Instagram URL'), full: true },
+      { key: 'footerDescription', label: tx(lang, 'Хөл хэсэг: Брэндийн тайлбар', 'Footer Brand Description'), textarea: true, full: true },
+      { key: 'footerNavTitle', label: tx(lang, 'Хөл хэсэг: Цэсийн гарчиг', 'Footer Navigation Title') },
+      { key: 'footerAccountTitle', label: tx(lang, 'Хөл хэсэг: Бүртгэлийн гарчиг', 'Footer Account Title') },
+      { key: 'footerAccountDesc', label: tx(lang, 'Хөл хэсэг: Нэвтрэх тайлбар', 'Footer Account Description'), textarea: true, full: true },
+      { key: 'footerCopyright', label: tx(lang, 'Хөл хэсэг: Зохиогчийн эрх', 'Footer Copyright') },
+      { key: 'footerTagline', label: tx(lang, 'Хөл хэсэг: Баруун доод бичвэр', 'Footer Right Tagline') },
+    ],
+    status: [
+      { key: 'statusPendingLabel', label: tx(lang, 'Төлөв: Хүлээгдэж буй шошго', 'Status Pending Label') },
+      { key: 'statusVerifiedLabel', label: tx(lang, 'Төлөв: Баталгаажсан шошго', 'Status Verified Label') },
+      { key: 'statusShippedLabel', label: tx(lang, 'Төлөв: Илгээгдсэн шошго', 'Status Shipped Label') },
+      { key: 'statusCancelledLabel', label: tx(lang, 'Төлөв: Цуцлагдсан шошго', 'Status Cancelled Label') },
+      { key: 'returnPolicyTitle', label: tx(lang, 'Буцаалтын нөхцөлийн гарчиг', 'Return Policy Title'), full: true },
+      { key: 'returnPolicyBody', label: tx(lang, 'Буцаалтын нөхцөлийн тайлбар (дээд тал нь 400 тэмдэгт)', 'Return Policy Body (max 400 chars)'), textarea: true, full: true },
+    ],
   };
 
   return (
@@ -409,7 +481,7 @@ export function SettingsTab() {
             />
           </label>
           <label className="flex flex-col gap-1 sm:col-span-2">
-            <span className="font-semibold text-[#9899A6]">{tx(lang, 'Дропын гарчиг', 'Drop Headline')}</span>
+            <span className="font-semibold text-[#9899A6]">{tx(lang, 'Хямдралын гарчиг', 'Sale Headline')}</span>
             <input
               type="text"
               value={draft.siteContent.dropBannerTitle || ''}
@@ -760,78 +832,94 @@ export function SettingsTab() {
         )}
       </section>
 
-      {/* 5. Site Content Copy Keys */}
-      <section className="bg-[#0E0E14] border border-[#232330] p-5 flex flex-col gap-3">
-        <h3 className="text-sm font-semibold text-[#F2F3F7]">
-          {tx(
-            lang,
-            'Дэлгүүрийн бичвэр, Төлөвийн шошго & Сошиал',
-            'Storefront Copy Keys, Status Labels & Social Links',
-          )}
-        </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {[
-            {
-              key: 'statusPendingLabel',
-              label: tx(lang, 'Төлөв: Хүлээгдэж буй шошго', 'Status Pending Label'),
-            },
-            {
-              key: 'statusVerifiedLabel',
-              label: tx(lang, 'Төлөв: Баталгаажсан шошго', 'Status Verified Label'),
-            },
-            {
-              key: 'statusShippedLabel',
-              label: tx(lang, 'Төлөв: Илгээгдсэн шошго', 'Status Shipped Label'),
-            },
-            {
-              key: 'statusCancelledLabel',
-              label: tx(lang, 'Төлөв: Цуцлагдсан шошго', 'Status Cancelled Label'),
-            },
-            {
-              key: 'instagramHandle',
-              label: tx(lang, 'Instagram хаяг', 'Instagram Handle'),
-            },
-            {
-              key: 'instagramUrl',
-              label: tx(lang, 'Instagram холбоос', 'Instagram URL'),
-            },
-            {
-              key: 'returnPolicyTitle',
-              label: tx(lang, 'Буцаалтын нөхцөлийн гарчиг', 'Return Policy Title'),
-            },
-            {
-              key: 'heroHeadline',
-              label: tx(lang, 'Нүүр хуудасны гарчиг', 'Hero Headline'),
-            },
-          ].map((item) => (
-            <label key={item.key} className="flex flex-col gap-1">
+      {/* 5. Page-by-Page Site Content Copy Editor */}
+      <section className="y2k-space-panel border border-white/15 p-5 flex flex-col gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-semibold text-[#FFFFFF]">
+              {tx(
+                lang,
+                'Хуудас бүрийн бичвэр засах',
+                'Page-by-Page Storefront Copy',
+              )}
+            </h3>
+            <p className="text-[11px] text-[#9D9FAA] mt-0.5">
+              {tx(
+                lang,
+                'Хуудас сонгон тухайн хэсгийн гарчиг, тайлбар, товчны үгийг өөрчилнө үү (нэг талбар дээд тал нь 400 тэмдэгт).',
+                'Select a page below to edit headings, descriptions, and buttons (max 400 chars per field).',
+              )}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-1 bg-[#06060A] p-1 border border-white/15">
+            {(
+              [
+                { id: 'home', label: tx(lang, 'Нүүр хуудас', 'Home') },
+                { id: 'collection', label: tx(lang, 'Бүх загвар', 'Collection') },
+                { id: 'sizing', label: tx(lang, 'Хэмжээ', 'Sizing') },
+                { id: 'chrome', label: tx(lang, 'Цэс & Хөл', 'Header & Footer') },
+                { id: 'status', label: tx(lang, 'Төлөв & Буцаалт', 'Status & Policy') },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setContentTab(tab.id)}
+                className={`px-2.5 py-1 cursor-pointer transition-colors ${
+                  contentTab === tab.id
+                    ? 'y2k-chrome-btn font-bold'
+                    : 'text-[#9D9FAA] hover:text-[#FFFFFF]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+          {contentFieldGroups[contentTab].map((item) => (
+            <label
+              key={item.key}
+              className={`flex flex-col gap-1 ${item.full ? 'sm:col-span-2' : ''}`}
+            >
               <span className="font-semibold text-[#9899A6]">{item.label}</span>
-              <input
-                type="text"
-                maxLength={400}
-                value={draft.siteContent[item.key] || ''}
-                onChange={(e) => setContentKey(item.key, e.target.value)}
-                className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
-              />
+              {item.textarea ? (
+                <textarea
+                  rows={2}
+                  maxLength={400}
+                  value={draft.siteContent[item.key] ?? ''}
+                  placeholder={DEFAULT_STORE_CONFIG.siteContent[item.key] || ''}
+                  onChange={(e) => setContentKey(item.key, e.target.value)}
+                  className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] placeholder:text-[#525464] focus:outline-none focus:border-[#FFFFFF]"
+                />
+              ) : (
+                <input
+                  type="text"
+                  maxLength={400}
+                  value={draft.siteContent[item.key] ?? ''}
+                  placeholder={DEFAULT_STORE_CONFIG.siteContent[item.key] || ''}
+                  onChange={(e) => setContentKey(item.key, e.target.value)}
+                  className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] placeholder:text-[#525464] focus:outline-none focus:border-[#FFFFFF]"
+                />
+              )}
             </label>
           ))}
         </div>
-        <label className="flex flex-col gap-1">
-          <span className="font-semibold text-[#9899A6]">
-            {tx(
-              lang,
-              'Буцаалтын нөхцөлийн тайлбар (дээд тал нь 400 тэмдэгт)',
-              'Return Policy Body (max 400 chars)',
-            )}
-          </span>
-          <textarea
-            rows={2}
-            maxLength={400}
-            value={draft.siteContent.returnPolicyBody || ''}
-            onChange={(e) => setContentKey('returnPolicyBody', e.target.value)}
-            className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
-          />
-        </label>
+
+        <div className="pt-2 flex justify-end border-t border-white/10">
+          <button
+            type="submit"
+            disabled={saving}
+            className="y2k-chamfer y2k-chrome-btn inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold transition-all cursor-pointer"
+          >
+            <Save className="w-3.5 h-3.5" />
+            <span>
+              {saving ? tx(lang, 'Хадгалж байна...', 'Saving...') : tx(lang, 'Өөрчлөлтийг хадгалах', 'Save Changes')}
+            </span>
+          </button>
+        </div>
       </section>
     </form>
   );

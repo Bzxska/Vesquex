@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { Clock, Download, Printer, Search, Trash2, X } from 'lucide-react';
+import { Clock, Download, Printer, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import {
+  backfillPhoneOrderLookupsAdmin,
   deleteOrderAdmin,
   releaseExpiredReservationsAdmin,
   updateOrderStatusAdmin,
@@ -190,6 +191,33 @@ export function OrdersTab() {
     }
   };
 
+  const handleSyncPhoneLookup = async () => {
+    if (adminOrders.length === 0) {
+      setFeedback(tx(lang, 'Синк хийх захиалга алга байна.', 'No orders available to sync.'));
+      return;
+    }
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const syncedPhones = await backfillPhoneOrderLookupsAdmin(adminOrders);
+      setFeedback(
+        tx(
+          lang,
+          `${syncedPhones} утасны дугаарын захиалгын хайлтыг шинэчиллээ.`,
+          `Synced phone lookup index for ${syncedPhones} phone number(s).`,
+        ),
+      );
+    } catch (err: unknown) {
+      setFeedback(
+        err instanceof Error
+          ? err.message
+          : tx(lang, 'Утасны хайлт шинэчлэхэд алдаа гарлаа.', 'Failed to sync phone lookup.'),
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleExportCsv = () => {
     const csv = exportOrdersToCsv(filteredOrders);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -218,6 +246,16 @@ export function OrdersTab() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            disabled={saving || adminOrders.length === 0}
+            onClick={() => void handleSyncPhoneLookup()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-white/20 bg-white/[0.04] text-xs font-medium text-[#FFFFFF] hover:border-[#FFFFFF] disabled:opacity-40 transition-colors cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>{tx(lang, 'Утасны хайлт синк', 'Sync Phone Lookup')}</span>
+          </button>
+
           <button
             type="button"
             disabled={saving}
@@ -459,6 +497,7 @@ export function OrdersTab() {
                   <div key={idx} className="flex justify-between py-1 border-b border-white/10">
                     <span className="text-[#F5F6FA]">
                       {item.quantity}x {localizeSeedText(item.name, lang)} ·{' '}
+                      {item.color ? `${item.color} · ` : ''}
                       {tx(lang, 'Хэмжээ', 'Size')} {item.size} ({item.sku})
                     </span>
                     <span className="font-mono tabular-nums text-[#FFFFFF]">

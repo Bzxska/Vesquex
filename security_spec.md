@@ -9,6 +9,7 @@
 6. **Promo Counter Integrity:** Non-admins cannot arbitrarily write `/promoUsage/{code}` or `/promoUsage/{code}/redemptions/{customerKey}`; counters can only initialize to `1` or increment by `+1` synchronously alongside an order created with `promoCode == code` at `request.time`.
 7. **Admin Privilege Boundaries:** Admin operations require a verified email (`request.auth.token.email_verified == true`) matching bootstrapped owner emails or `/admins/{uid}`. Unverified tokens cannot read/write PII or catalog records.
 8. **Strict Key & Size Bounds:** All strings, arrays, IDs, and numeric ranges are validated via `isValid*` blueprints before any relational read (`get()`/`exists()`).
+9. **Zero-PII Phone-Only Lookup Index:** `/phoneOrders/{phoneHash}` stores only zero-PII order summaries (up to 20) keyed by SHA-256 hash of the normalized 8-digit phone (`allow list: if false`), and non-admin writes must atomically couple to a newly created `/orders/{lastOrderId}` via `getAfter`.
 
 ## 2. Adversarial "Dirty Dozen" Payloads
 1. **Tampered Free Shipping:** Create `/orders/{id}` with `subtotal: 100000`, `shippingFee: 0`, `total: 100000` when threshold is `500000` -> `PERMISSION_DENIED`.
