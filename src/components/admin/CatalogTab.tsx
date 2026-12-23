@@ -73,6 +73,7 @@ export function CatalogTab() {
   const [useCustomChart, setUseCustomChart] = useState(false);
   const [primaryUploadPct, setPrimaryUploadPct] = useState<number | null>(null);
   const [galleryUploadPct, setGalleryUploadPct] = useState<number | null>(null);
+  const [variantUploadKey, setVariantUploadKey] = useState<string | null>(null);
   const [pendingDeleteUrls, setPendingDeleteUrls] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -222,6 +223,44 @@ export function CatalogTab() {
       );
     } finally {
       setGalleryUploadPct(null);
+    }
+  };
+
+  const handleVariantImageUpload = async (
+    variantIdx: number,
+    field: 'imageUrl' | 'hoverImageUrl',
+    file: File | undefined,
+  ) => {
+    if (!file || !editing) return;
+    const productIdHint = editing.id || sanitizeDocId(`${editing.sku}-${editing.name}`);
+    const uploadKey = `${variantIdx}:${field}`;
+    setVariantUploadKey(uploadKey);
+    setFeedback(null);
+    try {
+      const result = await uploadProductImageToStorage(file, productIdHint, {
+        removeBackground: removeBg,
+        lang,
+      });
+      setEditing((prev) => {
+        if (!prev || !prev.colors) return prev;
+        const next = prev.colors.map((c, i) =>
+          i === variantIdx ? { ...c, [field]: result.url } : c,
+        );
+        return { ...prev, colors: next };
+      });
+      setFeedback(
+        field === 'hoverImageUrl'
+          ? tx(lang, 'Өнгөний өмссөн / hover зураг байршлаа.', 'Variant worn/hover image uploaded.')
+          : tx(lang, 'Өнгөний үндсэн зураг байршлаа.', 'Variant main image uploaded.'),
+      );
+    } catch (err: unknown) {
+      setFeedback(
+        err instanceof Error
+          ? err.message
+          : tx(lang, 'Өнгөний зураг байршуулахад алдаа гарлаа.', 'Variant image upload failed.'),
+      );
+    } finally {
+      setVariantUploadKey(null);
     }
   };
 
@@ -989,8 +1028,8 @@ export function CatalogTab() {
                   <p className="text-[11px] text-[#7D7F8E]">
                     {tx(
                       lang,
-                      'Нэг загварт олон өнгө болон тухайн өнгөний зураг (сонголттой) нэмэх боломжтой.',
-                      'Add multiple colors and optional colorway photo URLs for this design.',
+                      'Өнгө бүрт үндсэн зураг болон хулгана аваачихад харагдах өмссөн / hover зураг нэмж болно.',
+                      'Add a main photo and an optional worn/hover photo for each color variant.',
                     )}
                   </p>
                 </div>
@@ -1012,76 +1051,146 @@ export function CatalogTab() {
               </div>
 
               {(editing.colors?.length ?? 0) > 0 && (
-                <div className="flex flex-col gap-2">
+                <div className="flex flex-col gap-3">
                   {editing.colors!.map((variant, idx) => (
                     <div
                       key={idx}
-                      className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center border-t border-white/10 pt-2"
+                      className="flex flex-col gap-2 border-t border-white/10 pt-3"
                     >
-                      <div className="sm:col-span-4 flex items-center gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                        <div className="sm:col-span-6 flex items-center gap-2">
+                          <input
+                            type="color"
+                            aria-label={tx(lang, 'Өнгө сонгогч', 'Color picker')}
+                            value={/^#[0-9a-fA-F]{6}$/.test(variant.hex) ? variant.hex : '#0E0E12'}
+                            onChange={(e) => {
+                              const next = editing.colors!.map((c, i) =>
+                                i === idx ? { ...c, hex: e.target.value } : c,
+                              );
+                              setEditing({ ...editing, colors: next });
+                            }}
+                            className="w-8 h-8 bg-transparent border border-white/20 cursor-pointer shrink-0 p-0"
+                          />
+                          <input
+                            type="text"
+                            maxLength={32}
+                            value={variant.name}
+                            onChange={(e) => {
+                              const next = editing.colors!.map((c, i) =>
+                                i === idx ? { ...c, name: e.target.value } : c,
+                              );
+                              setEditing({ ...editing, colors: next });
+                            }}
+                            placeholder={tx(lang, 'Өнгөний нэр (жишээ: Хар)', 'Color name (e.g. Black)')}
+                            className="flex-1 min-w-0 px-2.5 py-1.5 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
+                          />
+                        </div>
                         <input
-                          type="color"
-                          aria-label={tx(lang, 'Өнгө сонгогч', 'Color picker')}
-                          value={/^#[0-9a-fA-F]{6}$/.test(variant.hex) ? variant.hex : '#0E0E12'}
+                          type="text"
+                          maxLength={9}
+                          value={variant.hex}
                           onChange={(e) => {
                             const next = editing.colors!.map((c, i) =>
                               i === idx ? { ...c, hex: e.target.value } : c,
                             );
                             setEditing({ ...editing, colors: next });
                           }}
-                          className="w-8 h-8 bg-transparent border border-white/20 cursor-pointer shrink-0 p-0"
+                          placeholder="#0E0E12"
+                          className="sm:col-span-4 px-2.5 py-1.5 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#FFFFFF]"
                         />
-                        <input
-                          type="text"
-                          maxLength={32}
-                          value={variant.name}
-                          onChange={(e) => {
-                            const next = editing.colors!.map((c, i) =>
-                              i === idx ? { ...c, name: e.target.value } : c,
-                            );
-                            setEditing({ ...editing, colors: next });
-                          }}
-                          placeholder={tx(lang, 'Өнгөний нэр (жишээ: Хар)', 'Color name (e.g. Black)')}
-                          className="flex-1 min-w-0 px-2.5 py-1.5 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
-                        />
+                        <div className="sm:col-span-2 flex justify-end">
+                          <button
+                            type="button"
+                            aria-label={tx(lang, 'Өнгө устгах', 'Remove color')}
+                            onClick={() => {
+                              const next = editing.colors!.filter((_, i) => i !== idx);
+                              setEditing({ ...editing, colors: next });
+                            }}
+                            className="p-1.5 text-[#FF6B78] hover:bg-[#1D0E12] cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
-                      <input
-                        type="text"
-                        maxLength={9}
-                        value={variant.hex}
-                        onChange={(e) => {
-                          const next = editing.colors!.map((c, i) =>
-                            i === idx ? { ...c, hex: e.target.value } : c,
-                          );
-                          setEditing({ ...editing, colors: next });
-                        }}
-                        placeholder="#0E0E12"
-                        className="sm:col-span-2 px-2.5 py-1.5 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#FFFFFF]"
-                      />
-                      <input
-                        type="text"
-                        value={variant.imageUrl || ''}
-                        onChange={(e) => {
-                          const next = editing.colors!.map((c, i) =>
-                            i === idx ? { ...c, imageUrl: e.target.value || undefined } : c,
-                          );
-                          setEditing({ ...editing, colors: next });
-                        }}
-                        placeholder={tx(lang, 'Зургийн URL (сонголттой)', 'Variant image URL (optional)')}
-                        className="sm:col-span-5 px-2.5 py-1.5 bg-[#070709] border border-[#232330] text-[#F2F3F7] placeholder:text-[#5B5C6B] focus:outline-none focus:border-[#FFFFFF]"
-                      />
-                      <div className="sm:col-span-1 flex justify-end">
-                        <button
-                          type="button"
-                          aria-label={tx(lang, 'Өнгө устгах', 'Remove color')}
-                          onClick={() => {
-                            const next = editing.colors!.filter((_, i) => i !== idx);
-                            setEditing({ ...editing, colors: next });
-                          }}
-                          className="p-1.5 text-[#FF6B78] hover:bg-[#1D0E12] cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {/* Color Main Photo */}
+                        <div className="flex items-center gap-1.5">
+                          {variant.imageUrl && (
+                            <img
+                              src={variant.imageUrl}
+                              alt=""
+                              className="w-8 h-8 object-contain bg-white border border-white/20 shrink-0"
+                            />
+                          )}
+                          <input
+                            type="text"
+                            value={variant.imageUrl || ''}
+                            onChange={(e) => {
+                              const next = editing.colors!.map((c, i) =>
+                                i === idx ? { ...c, imageUrl: e.target.value || undefined } : c,
+                              );
+                              setEditing({ ...editing, colors: next });
+                            }}
+                            placeholder={tx(lang, 'Үндсэн зураг (URL)', 'Color main photo URL')}
+                            className="flex-1 min-w-0 px-2.5 py-1.5 bg-[#070709] border border-[#232330] text-[#F2F3F7] placeholder:text-[#5B5C6B] focus:outline-none focus:border-[#FFFFFF]"
+                          />
+                          <label
+                            title={tx(lang, 'Үндсэн зураг байршуулах', 'Upload color main photo')}
+                            className="inline-flex items-center justify-center px-2 py-1.5 border border-white/20 bg-white/[0.04] text-[#FFFFFF] hover:border-[#FF4D5A] cursor-pointer shrink-0"
+                          >
+                            <Upload className="w-3.5 h-3.5" />
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              disabled={variantUploadKey === `${idx}:imageUrl`}
+                              onChange={(e) => {
+                                void handleVariantImageUpload(idx, 'imageUrl', e.target.files?.[0]);
+                                e.target.value = '';
+                              }}
+                            />
+                          </label>
+                        </div>
+
+                        {/* Color Worn / Hover Photo */}
+                        <div className="flex items-center gap-1.5">
+                          {variant.hoverImageUrl && (
+                            <img
+                              src={variant.hoverImageUrl}
+                              alt=""
+                              className="w-8 h-8 object-contain bg-white border border-white/20 shrink-0"
+                            />
+                          )}
+                          <input
+                            type="text"
+                            value={variant.hoverImageUrl || ''}
+                            onChange={(e) => {
+                              const next = editing.colors!.map((c, i) =>
+                                i === idx ? { ...c, hoverImageUrl: e.target.value || undefined } : c,
+                              );
+                              setEditing({ ...editing, colors: next });
+                            }}
+                            placeholder={tx(lang, 'Өмссөн / Hover зураг (URL)', 'Worn / hover photo URL')}
+                            className="flex-1 min-w-0 px-2.5 py-1.5 bg-[#070709] border border-[#232330] text-[#F2F3F7] placeholder:text-[#5B5C6B] focus:outline-none focus:border-[#FFFFFF]"
+                          />
+                          <label
+                            title={tx(lang, 'Өмссөн / hover зураг байршуулах', 'Upload worn/hover photo')}
+                            className="inline-flex items-center justify-center px-2 py-1.5 border border-white/20 bg-white/[0.04] text-[#FFFFFF] hover:border-[#FF4D5A] cursor-pointer shrink-0"
+                          >
+                            <Upload className="w-3.5 h-3.5" />
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              disabled={variantUploadKey === `${idx}:hoverImageUrl`}
+                              onChange={(e) => {
+                                void handleVariantImageUpload(idx, 'hoverImageUrl', e.target.files?.[0]);
+                                e.target.value = '';
+                              }}
+                            />
+                          </label>
+                        </div>
                       </div>
                     </div>
                   ))}

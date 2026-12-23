@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { useStore } from '../context/StoreContext';
 import type { GarmentType, MotifType } from '../types/vesquex';
 import { tx } from '../utils/i18n';
@@ -179,6 +179,14 @@ export function GarmentVisual({
   const { lang } = useStore();
   const [imgFailed, setImgFailed] = useState(false);
   const [secondaryFailed, setSecondaryFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [imageUrl]);
+
+  useEffect(() => {
+    setSecondaryFailed(false);
+  }, [secondaryImageUrl]);
 
   const hasPrimary = Boolean(imageUrl && !imgFailed);
   const hasSecondary = Boolean(secondaryImageUrl && !secondaryFailed);

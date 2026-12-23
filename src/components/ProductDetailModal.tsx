@@ -11,6 +11,7 @@ export function ProductDetailModal() {
     lang,
     nowMs,
     selectedProduct,
+    selectedProductColor,
     setSelectedProduct,
     cart,
     addToCart,
@@ -37,6 +38,7 @@ export function ProductDetailModal() {
     if (selectedProduct.colors) {
       for (const c of selectedProduct.colors) {
         if (c.imageUrl && !list.includes(c.imageUrl)) list.push(c.imageUrl);
+        if (c.hoverImageUrl && !list.includes(c.hoverImageUrl)) list.push(c.hoverImageUrl);
       }
     }
     return list;
@@ -49,12 +51,19 @@ export function ProductDetailModal() {
       selectedProduct.sizes[0] ||
       'OS';
     setSelectedSize(firstInStock);
-    setSelectedColor(selectedProduct.colors?.[0]?.name || '');
+    const matchingColor = selectedProduct.colors?.find((c) => c.name === selectedProductColor);
+    const initialColor = matchingColor?.name || selectedProduct.colors?.[0]?.name || '';
+    setSelectedColor(initialColor);
     setQuantity(1);
-    setActiveImageIdx(0);
+    if (matchingColor?.imageUrl) {
+      const idx = gallery.indexOf(matchingColor.imageUrl);
+      setActiveImageIdx(idx >= 0 ? idx : 0);
+    } else {
+      setActiveImageIdx(0);
+    }
     setFeedback(null);
     setShowChart(true);
-  }, [selectedProduct]);
+  }, [selectedProduct, selectedProductColor, gallery]);
 
   useEffect(() => {
     if (!selectedProduct) return;
@@ -167,16 +176,28 @@ export function ProductDetailModal() {
         <div className="grid grid-cols-1 lg:grid-cols-12">
           {/* Left: Gallery */}
           <div className="lg:col-span-6 bg-[#06060A] border-b lg:border-b-0 lg:border-r border-white/10 p-4 sm:p-6 flex flex-col gap-4">
-            <div className="aspect-[4/3] w-full overflow-hidden bg-white border border-white/25">
-              <GarmentVisual
-                imageUrl={gallery[activeImageIdx]}
-                name={selectedProduct.name}
-                sku={selectedProduct.sku}
-                garmentType={selectedProduct.garmentType}
-                motifType={selectedProduct.motifType}
-                className="w-full h-full"
-              />
-            </div>
+            {(() => {
+              const activeVariant = selectedProduct.colors?.find((c) => c.name === selectedColor);
+              const currentUrl = gallery[activeImageIdx];
+              const hoverUrl =
+                activeVariant?.hoverImageUrl || selectedProduct.galleryUrls?.[0] || undefined;
+              const showHoverOnMain =
+                Boolean(hoverUrl && hoverUrl !== currentUrl) &&
+                (!activeVariant?.imageUrl || currentUrl === activeVariant.imageUrl);
+              return (
+                <div className="group aspect-[4/3] w-full overflow-hidden bg-white border border-white/25">
+                  <GarmentVisual
+                    imageUrl={currentUrl}
+                    secondaryImageUrl={showHoverOnMain ? hoverUrl : undefined}
+                    name={selectedColor ? `${selectedProduct.name} — ${selectedColor}` : selectedProduct.name}
+                    sku={selectedProduct.sku}
+                    garmentType={selectedProduct.garmentType}
+                    motifType={selectedProduct.motifType}
+                    className="w-full h-full"
+                  />
+                </div>
+              );
+            })()}
 
             {gallery.length > 1 && (
               <div className="flex items-center gap-2.5 overflow-x-auto">

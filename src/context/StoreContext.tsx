@@ -85,7 +85,8 @@ interface StoreContextValue {
   isFilterDrawerOpen: boolean;
   setFilterDrawerOpen: (open: boolean) => void;
   selectedProduct: Product | null;
-  setSelectedProduct: (product: Product | null) => void;
+  selectedProductColor: string | null;
+  setSelectedProduct: (product: Product | null, initialColor?: string) => void;
   sizingTargetProductId: string | null;
   openSizingForProduct: (productId: string) => void;
   collectionCategory: string;
@@ -174,6 +175,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [isAccountOpen, setAccountOpen] = useState(false);
   const [isFilterDrawerOpen, setFilterDrawerOpen] = useState(false);
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
+  const [selectedProductColor, setSelectedProductColor] = useState<string | null>(null);
   const [sizingTargetProductId, setSizingTargetProductId] = useState<string | null>(null);
   const [collectionCategory, setCollectionCategory] = useState<string>('ALL');
   const [priceFilter, setPriceFilter] = useState<PriceFilter>('all');
@@ -237,8 +239,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [products, selectedProductId],
   );
 
-  const setSelectedProduct = useCallback((product: Product | null) => {
+  const setSelectedProduct = useCallback((product: Product | null, initialColor?: string) => {
     setSelectedProductId(product ? product.id : null);
+    setSelectedProductColor(product && initialColor ? initialColor : null);
   }, []);
 
   // History API SPA navigation
@@ -737,6 +740,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     isFilterDrawerOpen,
     setFilterDrawerOpen,
     selectedProduct,
+    selectedProductColor,
     setSelectedProduct,
     sizingTargetProductId,
     openSizingForProduct,

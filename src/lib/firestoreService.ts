@@ -78,6 +78,11 @@ function sanitizeColorVariants(raw: unknown): ProductColorVariant[] | undefined 
     if (imageUrl) {
       variant.imageUrl = imageUrl;
     }
+    const hoverImageUrl =
+      typeof obj.hoverImageUrl === 'string' ? obj.hoverImageUrl.trim().slice(0, 450000) : '';
+    if (hoverImageUrl) {
+      variant.hoverImageUrl = hoverImageUrl;
+    }
     out.push(variant);
     if (out.length >= 12) break;
   }

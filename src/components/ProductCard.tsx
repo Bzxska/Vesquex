@@ -1,32 +1,52 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useStore } from '../context/StoreContext';
 import type { Product } from '../types/vesquex';
-import { formatMnt, getSizeStock } from '../utils/commerce';
+import {
+  formatMnt,
+  getSizeStock,
+  resolveProductColorHoverImage,
+  resolveProductColorImage,
+} from '../utils/commerce';
 import { tx } from '../utils/i18n';
 import { GarmentVisual } from './GarmentVisual';
 
 interface ProductCardProps {
   product: Product;
-  onSelect: (product: Product) => void;
+  onSelect: (product: Product, initialColor?: string) => void;
   surface?: 'light' | 'dark';
 }
 
 export function ProductCard({ product, onSelect, surface = 'dark' }: ProductCardProps) {
   const { storeConfig, lang } = useStore();
+  const colors = product.colors ?? [];
+  const defaultColor = colors[0]?.name || '';
+
+  const [selectedColor, setSelectedColor] = useState<string>(defaultColor);
+  const [hoveredColor, setHoveredColor] = useState<string | null>(null);
+
+  const activeColor =
+    hoveredColor ?? (colors.some((c) => c.name === selectedColor) ? selectedColor : defaultColor);
+
   const inStockSizes = product.sizes.filter((sz) => getSizeStock(product, sz) > 0);
   const soldOut = product.stock <= 0 || inStockSizes.length === 0;
-  const secondaryImage = product.galleryUrls?.[0];
+  const primaryImage = resolveProductColorImage(product, activeColor || undefined);
+  const secondaryImage = resolveProductColorHoverImage(product, activeColor || undefined);
   const isLight = surface === 'light';
   const categoryLabel =
     storeConfig.categories.find((c) => c.id === product.category)?.label ?? product.category;
 
+  const openProduct = () => {
+    const chosen = colors.some((c) => c.name === selectedColor) ? selectedColor : defaultColor;
+    onSelect(product, chosen || undefined);
+  };
+
   return (
-    <article className="group flex flex-col">
+    <article className="flex flex-col">
       <button
         type="button"
-        onClick={() => onSelect(product)}
+        onClick={openProduct}
         aria-label={tx(lang, `${product.name} үзэх`, `View ${product.name}`)}
-        className={`text-left flex flex-col w-full cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 ${
+        className={`group text-left flex flex-col w-full cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 ${
           isLight ? 'focus-visible:outline-[#D91E36]' : 'focus-visible:outline-[#FF4D5A]'
         }`}
       >
@@ -39,9 +59,9 @@ export function ProductCard({ product, onSelect, surface = 'dark' }: ProductCard
           }`}
         >
           <GarmentVisual
-            imageUrl={product.imageUrl}
-            secondaryImageUrl={secondaryImage}
-            name={product.name}
+            imageUrl={primaryImage}
+            secondaryImageUrl={secondaryImage && secondaryImage !== primaryImage ? secondaryImage : undefined}
+            name={activeColor ? `${product.name} — ${activeColor}` : product.name}
             sku={product.sku}
             garmentType={product.garmentType}
             motifType={product.motifType}
@@ -114,29 +134,62 @@ export function ProductCard({ product, onSelect, surface = 'dark' }: ProductCard
               </span>
             )}
           </div>
-
-          {product.colors && product.colors.length > 0 && (
-            <div className="flex items-center gap-1.5 pt-1" aria-label={tx(lang, 'Өнгөний сонголтууд', 'Available colors')}>
-              {product.colors.slice(0, 6).map((c) => (
-                <span
-                  key={c.name}
-                  title={c.name}
-                  className={`w-2.5 h-2.5 rounded-full border ${
-                    isLight ? 'border-[#050507]/25' : 'border-white/35'
-                  }`}
-                  style={{ backgroundColor: c.hex }}
-                  aria-hidden="true"
-                />
-              ))}
-              {product.colors.length > 6 && (
-                <span className={`font-mono text-[10px] ${isLight ? 'text-[#6A6C7A]' : 'text-[#7D7F8E]'}`}>
-                  +{product.colors.length - 6}
-                </span>
-              )}
-            </div>
-          )}
         </div>
       </button>
+
+      {/* Interactive Color Swatch Dots (hover to preview, click to select) */}
+      {colors.length > 0 && (
+        <div
+          className="flex items-center gap-2 pt-2"
+          role="group"
+          aria-label={tx(lang, 'Өнгөний сонголтууд', 'Available colors')}
+          onMouseLeave={() => setHoveredColor(null)}
+        >
+          {colors.slice(0, 6).map((c) => {
+            const isActive = activeColor === c.name;
+            return (
+              <button
+                key={c.name}
+                type="button"
+                aria-label={tx(lang, `${c.name} өнгө харах`, `Preview ${c.name}`)}
+                aria-pressed={selectedColor === c.name}
+                title={c.name}
+                onMouseEnter={() => setHoveredColor(c.name)}
+                onFocus={() => setHoveredColor(c.name)}
+                onBlur={() => setHoveredColor(null)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSelectedColor(c.name);
+                }}
+                className={`w-4 h-4 rounded-full border transition-all cursor-pointer shrink-0 ${
+                  isActive
+                    ? isLight
+                      ? 'border-[#050507] ring-1 ring-[#D91E36] ring-offset-1 ring-offset-white scale-110'
+                      : 'border-white ring-1 ring-[#FF4D5A] ring-offset-1 ring-offset-[#07070B] scale-110'
+                    : isLight
+                      ? 'border-[#050507]/30 hover:scale-105'
+                      : 'border-white/35 hover:scale-105'
+                }`}
+                style={{ backgroundColor: c.hex }}
+              />
+            );
+          })}
+          {colors.length > 6 && (
+            <span className={`font-mono text-[10px] ${isLight ? 'text-[#6A6C7A]' : 'text-[#7D7F8E]'}`}>
+              +{colors.length - 6}
+            </span>
+          )}
+          {activeColor && (
+            <span
+              className={`ml-1 text-[11px] truncate ${
+                isLight ? 'text-[#6A6C7A]' : 'text-[#9D9FAA]'
+              }`}
+            >
+              {activeColor}
+            </span>
+          )}
+        </div>
+      )}
     </article>
   );
 }

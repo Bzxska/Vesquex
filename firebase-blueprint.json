@@ -14,7 +14,7 @@
         "motifType": { "type": "string", "enum": ["spike", "chain", "fluid", "reticle", "orb", "crest"] },
         "garmentType": { "type": "string", "enum": ["hoodie", "tee", "jacket", "cargo", "cap", "beanie"] },
         "sizes": { "type": "array", "description": "1-10 size labels, each <= 16 chars" },
-        "colors": { "type": "array", "description": "Optional max 12 color variants with name, hex, and optional imageUrl" },
+        "colors": { "type": "array", "description": "Optional max 12 color variants with name, hex, optional imageUrl, and optional hoverImageUrl" },
         "stock": { "type": "number", "description": "Total stock integer 0-100000" },
         "active": { "type": "boolean" },
         "sizeStock": { "type": "object", "description": "Optional per-size stock map, max 10 keys" },

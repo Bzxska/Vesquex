@@ -15,6 +15,8 @@ import {
   isValidMongolianPhone,
   normalizePhone,
   reconcileCartWithProducts,
+  resolveProductColorHoverImage,
+  resolveProductColorImage,
   validateAndApplyPromo,
 } from './commerce';
 import { DEFAULT_STORE_CONFIG, SEED_PRODUCTS } from '../data/seedData';
@@ -413,4 +415,35 @@ test('computeAdminProfitSummary deducts cost & discounts, excludes cancelled, an
   assert.deepEqual(summary.missingCostProductIds, [prodB.id]);
   assert.equal(summary.nonCancelledOrdersCount, 2);
   assert.equal(summary.orderRows.length, 2);
+});
+
+test('resolveProductColorImage and resolveProductColorHoverImage return variant photos and fall back cleanly', () => {
+  const sample = {
+    imageUrl: 'https://example.com/main.jpg',
+    galleryUrls: ['https://example.com/worn-default.jpg'],
+    colors: [
+      {
+        name: 'Black',
+        hex: '#000000',
+        imageUrl: 'https://example.com/black.jpg',
+        hoverImageUrl: 'https://example.com/black-worn.jpg',
+      },
+      {
+        name: 'Ash',
+        hex: '#999999',
+        imageUrl: 'https://example.com/ash.jpg',
+      },
+      {
+        name: 'Bone',
+        hex: '#eeeeee',
+      },
+    ],
+  };
+
+  assert.equal(resolveProductColorImage(sample, 'Black'), 'https://example.com/black.jpg');
+  assert.equal(resolveProductColorHoverImage(sample, 'Black'), 'https://example.com/black-worn.jpg');
+  assert.equal(resolveProductColorImage(sample, 'Ash'), 'https://example.com/ash.jpg');
+  assert.equal(resolveProductColorHoverImage(sample, 'Ash'), 'https://example.com/worn-default.jpg');
+  assert.equal(resolveProductColorImage(sample, 'Bone'), 'https://example.com/main.jpg');
+  assert.equal(resolveProductColorHoverImage(sample, 'Bone'), 'https://example.com/worn-default.jpg');
 });

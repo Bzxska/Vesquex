@@ -69,6 +69,7 @@ test('firestore.rules enforces Eight Pillars and Dirty Dozen security invariants
   assert.ok(rulesText.includes("'colors'"));
   assert.ok(rulesText.includes('data.colors.size() <= 12'));
   assert.ok(rulesText.includes("data.colors[0].hex.matches('^#[0-9a-fA-F]{3,8}$')"));
+  assert.ok(rulesText.includes("'hoverImageUrl'"));
   assert.ok(rulesText.includes("(!('color' in data.items[0])"));
 
   // Admin-only private product cost price rules

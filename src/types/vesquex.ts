@@ -36,6 +36,7 @@ export interface ProductColorVariant {
   name: string;
   hex: string;
   imageUrl?: string;
+  hoverImageUrl?: string;
 }
 
 export interface Product {

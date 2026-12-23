@@ -83,11 +83,12 @@ service cloud.firestore {
           (data.colors.size() == 0 || (
             data.colors[0] is map &&
             data.colors[0].keys().hasAll(['name', 'hex']) &&
-            data.colors[0].keys().hasOnly(['name', 'hex', 'imageUrl']) &&
+            data.colors[0].keys().hasOnly(['name', 'hex', 'imageUrl', 'hoverImageUrl']) &&
             isNonEmptyString(data.colors[0].name, 1, 32) &&
             isNonEmptyString(data.colors[0].hex, 4, 9) &&
             data.colors[0].hex.matches('^#[0-9a-fA-F]{3,8}$') &&
-            (!('imageUrl' in data.colors[0]) || (data.colors[0].imageUrl is string && data.colors[0].imageUrl.size() <= 450000))
+            (!('imageUrl' in data.colors[0]) || (data.colors[0].imageUrl is string && data.colors[0].imageUrl.size() <= 450000)) &&
+            (!('hoverImageUrl' in data.colors[0]) || (data.colors[0].hoverImageUrl is string && data.colors[0].hoverImageUrl.size() <= 450000))
           ))
         )) &&
         isValidNumberRange(data.stock, 0, 100000) &&
