@@ -357,10 +357,19 @@ export function ProfitTab({ onOpenCatalog }: { onOpenCatalog?: () => void }) {
                   </td>
                   <td className="py-2.5 px-3 font-mono text-right tabular-nums text-[#60A5FA]">
                     {row.active ? (
-                      <>
-                        {formatMnt(row.inventoryProfit)}{' '}
-                        <span className="text-[10px] text-[#6B6C7A]">({row.currentStock})</span>
-                      </>
+                      row.unlimitedStock ? (
+                        <span
+                          className="text-[#7D7F8E]"
+                          title={tx(lang, 'Үлдэгдэл тоогүй (хязгааргүй)', 'No stock number (unlimited)')}
+                        >
+                          ∞
+                        </span>
+                      ) : (
+                        <>
+                          {formatMnt(row.inventoryProfit)}{' '}
+                          <span className="text-[10px] text-[#6B6C7A]">({row.currentStock})</span>
+                        </>
+                      )
                     ) : (
                       '—'
                     )}

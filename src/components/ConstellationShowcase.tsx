@@ -1,7 +1,7 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../context/StoreContext';
 import type { Product } from '../types/vesquex';
-import { formatMnt, getSizeStock } from '../utils/commerce';
+import { formatMnt, getSizeStock, isProductSoldOut } from '../utils/commerce';
 import { tx } from '../utils/i18n';
 import { GarmentVisual } from './GarmentVisual';
 import { SpaceBackdrop } from './SpaceBackdrop';
@@ -202,7 +202,7 @@ export function ConstellationShowcase({ products, onSelect }: ConstellationShowc
     mode: 'desktop' | 'mobile',
   ) => {
     const inStockSizes = product.sizes.filter((sz) => getSizeStock(product, sz) > 0);
-    const soldOut = product.stock <= 0 || inStockSizes.length === 0;
+    const soldOut = isProductSoldOut(product);
     const secondaryImage = product.galleryUrls?.[0];
     const celestialCode = CELESTIAL_CODES[index % CELESTIAL_CODES.length];
     const isSmall = tier === 'small';
@@ -286,7 +286,7 @@ export function ConstellationShowcase({ products, onSelect }: ConstellationShowc
               <span className="font-mono font-semibold tabular-nums text-[#E8EAF2]">
                 {formatMnt(product.price)}
               </span>
-              {!soldOut && product.stock <= 3 && (
+              {!soldOut && !product.unlimitedStock && product.stock <= 3 && (
                 <>
                   <span aria-hidden="true" className="text-white/25">·</span>
                   <span className="font-mono text-[10px] font-semibold text-[#FF4D5A]">

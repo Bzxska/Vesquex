@@ -315,8 +315,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       query(collection(db, 'products'), limit(200)),
       (snap) => {
         if (snap.empty) {
-          setRawProducts(SEED_PRODUCTS);
-          setUsingSeedFallback(true);
+          setRawProducts([]);
+          setUsingSeedFallback(false);
           setProductsLoaded(true);
           return;
         }

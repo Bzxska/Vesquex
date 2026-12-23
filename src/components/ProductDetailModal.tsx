@@ -111,11 +111,13 @@ export function ProductDetailModal() {
       setFeedback(
         sizeStock <= 0
           ? tx(lang, 'Энэ хэмжээ дууссан байна.', 'Selected size is out of stock.')
-          : tx(
-              lang,
-              `Энэ хэмжээний боломжит бүх үлдэгдэл (${sizeStock}) таны сагсанд орсон байна.`,
-              `All available stock (${sizeStock}) for this size is already in your bag.`,
-            ),
+          : selectedProduct.unlimitedStock
+            ? tx(lang, 'Энэ хэмжээг нэмж чадсангүй.', 'Could not add more of this size.')
+            : tx(
+                lang,
+                `Энэ хэмжээний боломжит бүх үлдэгдэл (${sizeStock}) таны сагсанд орсон байна.`,
+                `All available stock (${sizeStock}) for this size is already in your bag.`,
+              ),
       );
       return;
     }
@@ -327,9 +329,11 @@ export function ProductDetailModal() {
                   {selectedSize && (
                     <span className="ml-2 font-normal text-[#9D9FAA]">
                       (
-                      {sizeStock > 0
-                        ? tx(lang, `${sizeStock} ш бэлэн`, `${sizeStock} in stock`)
-                        : tx(lang, 'Дууссан', 'Sold Out')}
+                      {selectedProduct.unlimitedStock
+                        ? tx(lang, 'Бэлэн', 'In stock')
+                        : sizeStock > 0
+                          ? tx(lang, `${sizeStock} ш бэлэн`, `${sizeStock} in stock`)
+                          : tx(lang, 'Дууссан', 'Sold Out')}
                       )
                     </span>
                   )}

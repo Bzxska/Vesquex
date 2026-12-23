@@ -163,7 +163,13 @@ export function deriveProductStock(product: Pick<Product, 'stock' | 'sizeStock' 
   return Number.isFinite(product.stock) ? Math.max(0, Math.floor(product.stock)) : 0;
 }
 
-export function getSizeStock(product: Pick<Product, 'stock' | 'sizeStock' | 'sizes'>, size: string): number {
+export function getSizeStock(
+  product: Pick<Product, 'stock' | 'sizeStock' | 'sizes' | 'unlimitedStock'>,
+  size: string,
+): number {
+  if (product.unlimitedStock) {
+    return product.sizes.includes(size) ? 99 : 0;
+  }
   if (product.sizeStock && Object.prototype.hasOwnProperty.call(product.sizeStock, size)) {
     const val = product.sizeStock[size];
     return Number.isFinite(val) ? Math.max(0, Math.floor(val)) : 0;
@@ -172,6 +178,13 @@ export function getSizeStock(product: Pick<Product, 'stock' | 'sizeStock' | 'siz
     return Math.max(0, Math.floor(product.stock));
   }
   return 0;
+}
+
+export function isProductSoldOut(
+  product: Pick<Product, 'stock' | 'sizeStock' | 'sizes' | 'unlimitedStock'>,
+): boolean {
+  if (product.unlimitedStock) return false;
+  return product.stock <= 0 || !product.sizes.some((sz) => getSizeStock(product, sz) > 0);
 }
 
 export interface PromoValidationResult {
@@ -819,7 +832,7 @@ export function computeAdminAnalytics(
   const lowStockAlerts: LowStockAlertRow[] = [];
 
   for (const p of products) {
-    if (!p.active) continue;
+    if (!p.active || p.unlimitedStock) continue;
     for (const sz of p.sizes) {
       const qty = getSizeStock(p, sz);
       sizeStockMap.set(sz, (sizeStockMap.get(sz) ?? 0) + qty);
@@ -891,6 +904,7 @@ export interface ProductProfitRow {
   inventoryCost: number;
   inventoryProfit: number;
   active: boolean;
+  unlimitedStock?: boolean;
 }
 
 export interface OrderProfitRow {
@@ -1059,17 +1073,17 @@ export function computeAdminProfitSummary(
     const hasCost = hasCostFor(p.id);
     const costPrice = getCostFor(p.id);
     const sold = soldByProduct.get(p.id);
-    const currentStock = p.active ? Math.max(0, p.stock) : 0;
+    const currentStock = p.active && !p.unlimitedStock ? Math.max(0, p.stock) : 0;
 
     if (p.active && !hasCost) {
       missingCostIds.add(p.id);
     }
 
-    const invVal = Math.round(p.price * currentStock);
-    const invCost = Math.round(costPrice * currentStock);
+    const invVal = p.unlimitedStock ? 0 : Math.round(p.price * currentStock);
+    const invCost = p.unlimitedStock ? 0 : Math.round(costPrice * currentStock);
     const invProfit = invVal - invCost;
 
-    if (p.active) {
+    if (p.active && !p.unlimitedStock) {
       inventoryValue += invVal;
       inventoryCost += invCost;
     }
@@ -1104,6 +1118,7 @@ export function computeAdminProfitSummary(
       inventoryCost: invCost,
       inventoryProfit: invProfit,
       active: p.active,
+      unlimitedStock: Boolean(p.unlimitedStock),
     });
   }
 

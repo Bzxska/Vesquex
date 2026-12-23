@@ -18,6 +18,7 @@
         "stock": { "type": "number", "description": "Total stock integer 0-100000" },
         "active": { "type": "boolean" },
         "sizeStock": { "type": "object", "description": "Optional per-size stock map, max 10 keys" },
+        "unlimitedStock": { "type": "boolean", "description": "Optional flag indicating no finite stock number (unlimited/made-to-order)" },
         "featured": { "type": "boolean" },
         "displayOrder": { "type": "number" },
         "dropTag": { "type": "string", "maxLength": 40 },

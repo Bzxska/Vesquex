@@ -120,6 +120,7 @@ export function mapProductDoc(id: string, data: DocumentData): Product {
     sizes,
     colors,
     sizeStock,
+    unlimitedStock: typeof data.unlimitedStock === 'boolean' ? data.unlimitedStock : undefined,
     stock: deriveProductStock({ sizes, stock: rawStock, sizeStock }),
     active: Boolean(data.active ?? true),
     featured: typeof data.featured === 'boolean' ? data.featured : undefined,
@@ -761,6 +762,13 @@ export async function createBankTransferOrder(input: CreateOrderInput): Promise<
         // 3. WRITE ATOMICALLY (PRODUCTS + LOCK + ORDER + STATUS + PROMO USAGE)
         for (const [pid, sizeMap] of deductedByProductAndSize.entries()) {
           const { ref: prodRef, product: currentProduct, rawStock } = productMap.get(pid)!;
+          if (currentProduct.unlimitedStock) {
+            transaction.update(prodRef, {
+              lastReservationOrderId: orderId,
+              updatedAt: serverTimestamp(),
+            });
+            continue;
+          }
           const nextSizeStock: Record<string, number> = { ...(currentProduct.sizeStock ?? {}) };
           if (Object.keys(nextSizeStock).length === 0) {
             for (const sz of currentProduct.sizes) {
@@ -1183,6 +1191,7 @@ export async function updateOrderStatusAdmin(
 
         for (const [pid, { ref, data }] of productSnaps.entries()) {
           const currentProduct = mapProductDoc(pid, data);
+          if (currentProduct.unlimitedStock) continue;
           const nextSizeStock: Record<string, number> = { ...(currentProduct.sizeStock ?? {}) };
           if (Object.keys(nextSizeStock).length === 0) {
             for (const sz of currentProduct.sizes) {
@@ -1571,6 +1580,7 @@ function buildProductWriteFields(
   const cleanColors = sanitizeColorVariants(product.colors);
   setOrDelete('colors', cleanColors);
   setOrDelete('sizeStock', hasSizeStock ? cleanSizeStock : undefined);
+  setOrDelete('unlimitedStock', product.unlimitedStock ? true : undefined);
   setOrDelete('featured', typeof product.featured === 'boolean' ? product.featured : undefined);
   setOrDelete(
     'displayOrder',

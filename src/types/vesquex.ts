@@ -57,6 +57,7 @@ export interface Product {
   stock: number;
   active: boolean;
   sizeStock?: Record<string, number>;
+  unlimitedStock?: boolean;
   featured?: boolean;
   displayOrder?: number;
   dropTag?: string;

@@ -65,7 +65,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'name', 'sku', 'category', 'price', 'description', 'fabricSpec',
           'motifType', 'garmentType', 'sizes', 'colors', 'stock', 'active', 'createdAt', 'updatedAt',
-          'sizeStock', 'featured', 'displayOrder', 'dropTag', 'imageUrl', 'galleryUrls',
+          'sizeStock', 'unlimitedStock', 'featured', 'displayOrder', 'dropTag', 'imageUrl', 'galleryUrls',
           'customSizeChart', 'publishAt', 'lastReservationOrderId'
         ]) &&
         isNonEmptyString(data.name, 2, 120) &&
@@ -96,6 +96,7 @@ service cloud.firestore {
         data.createdAt is timestamp &&
         data.updatedAt is timestamp &&
         (!('sizeStock' in data) || (data.sizeStock is map && data.sizeStock.size() <= 10)) &&
+        (!('unlimitedStock' in data) || data.unlimitedStock is bool) &&
         (!('featured' in data) || data.featured is bool) &&
         (!('displayOrder' in data) || isValidIntRange(data.displayOrder, 0, 10000)) &&
         (!('dropTag' in data) || (data.dropTag is string && data.dropTag.size() <= 40)) &&
@@ -108,15 +109,17 @@ service cloud.firestore {
 
     function isCustomerProductReservation() {
       let orderAfter = getAfter(/databases/$(database)/documents/orders/$(incoming().lastReservationOrderId)).data;
+      let isUnlimited = 'unlimitedStock' in existing() && existing().unlimitedStock == true;
       return incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'sizeStock', 'stock', 'lastReservationOrderId', 'updatedAt'
         ]) &&
         existing().active == true &&
-        (!('publishAt' in existing()) || existing().publishAt <= request.time) &&
-        incoming().stock < existing().stock &&
-        incoming().stock >= 0 &&
+        (!('publishAt' in existing()) || existing().publishAt <= request.time) && (
+          (isUnlimited && incoming().stock == existing().stock) ||
+          (incoming().stock < existing().stock && incoming().stock >= 0)
+        ) &&
         orderAfter.createdAt == request.time &&
         orderAfter.status == 'pending_verification' &&
         orderAfter.stockDeducted == true;

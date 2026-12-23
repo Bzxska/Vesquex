@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowDown, ArrowUp, Calendar, Database, Plus, Trash2, Upload, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Calendar, Plus, Trash2, Upload, X } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import {
   deleteProductAdmin,
@@ -7,7 +7,6 @@ import {
   saveProductAdmin,
   saveProductCostAdmin,
   saveStoreConfigAdmin,
-  seedDefaultCatalogAdmin,
 } from '../../lib/firestoreService';
 import { deleteProductImageByUrl, uploadProductImageToStorage } from '../../lib/storageService';
 import type {
@@ -349,6 +348,16 @@ export function CatalogTab() {
   };
 
   const handleDeleteProduct = async (product: Product) => {
+    if (products.length <= 1) {
+      setFeedback(
+        tx(
+          lang,
+          'Сүүлийн бүтээгдэхүүнийг устгах боломжгүй. Устгахын тулд дор хаяж 2 бүтээгдэхүүн байх ёстой.',
+          'Cannot delete the last product. You must have at least 2 products to delete one.',
+        ),
+      );
+      return;
+    }
     try {
       await deleteProductAdmin(product.id, usingSeedFallback);
       await deleteProductCostAdmin(product.id);
@@ -361,28 +370,6 @@ export function CatalogTab() {
           ? err.message
           : tx(lang, 'Устгахад алдаа гарлаа.', 'Delete failed.'),
       );
-    }
-  };
-
-  const handleSeedCatalog = async () => {
-    setSaving(true);
-    try {
-      const count = await seedDefaultCatalogAdmin();
-      setFeedback(
-        tx(
-          lang,
-          `Үндсэн ${count} Vesquex бүтээгдэхүүнийг өгөгдлийн санд суулгалаа.`,
-          `Seeded ${count} default Vesquex products to Firestore.`,
-        ),
-      );
-    } catch (err: unknown) {
-      setFeedback(
-        err instanceof Error
-          ? err.message
-          : tx(lang, 'Өгөгдөл суулгахад алдаа гарлаа.', 'Seed failed.'),
-      );
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -427,6 +414,16 @@ export function CatalogTab() {
   };
 
   const handleRemoveCategory = async (id: string) => {
+    if (storeConfig.categories.length <= 1) {
+      setFeedback(
+        tx(
+          lang,
+          'Сүүлийн ангиллыг устгах боломжгүй. Устгахын тулд дор хаяж 2 ангилал байх ёстой.',
+          'Cannot delete the last category. You must have at least 2 categories to delete one.',
+        ),
+      );
+      return;
+    }
     await saveStoreConfigAdmin({
       ...storeConfig,
       categories: storeConfig.categories.filter((c) => c.id !== id),
@@ -441,29 +438,14 @@ export function CatalogTab() {
             {tx(lang, 'Каталог & Үлдэгдэл', 'Catalog & Stock')}
           </h2>
           <p className="text-xs text-[#9D9FAA]">
-            {usingSeedFallback
-              ? tx(
-                  lang,
-                  'Firestore каталогт хадгалагдах хүртэл үндсэн загваруудыг харуулж байна.',
-                  'Showing local seed defaults until saved to Firestore catalog.',
-                )
-              : tx(
-                  lang,
-                  `${products.length} бүтээгдэхүүн Vesquex өгөгдлийн сантай шууд холбоотой байна.`,
-                  `${products.length} products synced live with Vesquex database.`,
-                )}
+            {tx(
+              lang,
+              `${products.length} бүтээгдэхүүн Vesquex өгөгдлийн сантай шууд холбоотой байна. (Сүүлийн 1 бүтээгдэхүүнийг устгах боломжгүй)`,
+              `${products.length} product(s) synced live with Vesquex database. (At least 1 must remain)`,
+            )}
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => void handleSeedCatalog()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-white/20 bg-white/[0.04] text-xs font-medium text-[#FFFFFF] hover:border-[#FFFFFF] transition-colors cursor-pointer"
-          >
-            <Database className="w-3.5 h-3.5" />
-            <span>{tx(lang, 'Үндсэн каталог суулгах', 'Seed Catalog')}</span>
-          </button>
           <button
             type="button"
             onClick={() => openEditor(null)}
@@ -575,7 +557,16 @@ export function CatalogTab() {
                   )}
                 </td>
                 <td className="py-2.5 px-3 font-mono text-right text-[#F2F3F7] tabular-nums">
-                  {p.stock}
+                  {p.unlimitedStock ? (
+                    <span
+                      title={tx(lang, 'Үлдэгдэл тоогүй (хязгааргүй)', 'No stock number (unlimited)')}
+                      className="text-[#9D9FAA]"
+                    >
+                      ∞
+                    </span>
+                  ) : (
+                    p.stock
+                  )}
                 </td>
                 <td className="py-2.5 px-3">
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -623,9 +614,23 @@ export function CatalogTab() {
                     </button>
                     <button
                       type="button"
+                      disabled={products.length <= 1}
                       onClick={() => void handleDeleteProduct(p)}
+                      title={
+                        products.length <= 1
+                          ? tx(
+                              lang,
+                              'Сүүлийн бүтээгдэхүүнийг устгах боломжгүй (дор хаяж 2 байж устгана)',
+                              'Cannot delete the last product (need at least 2)',
+                            )
+                          : tx(lang, `${p.name}-г устгах`, `Delete ${p.name}`)
+                      }
                       aria-label={tx(lang, `${p.name}-г устгах`, `Delete ${p.name}`)}
-                      className="p-1 text-[#FF6B78] hover:bg-[#1D0E12] cursor-pointer"
+                      className={`p-1 ${
+                        products.length <= 1
+                          ? 'text-[#555766] cursor-not-allowed opacity-50'
+                          : 'text-[#FF6B78] hover:bg-[#1D0E12] cursor-pointer'
+                      }`}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -688,8 +693,22 @@ export function CatalogTab() {
                 </button>
                 <button
                   type="button"
+                  disabled={storeConfig.categories.length <= 1}
+                  title={
+                    storeConfig.categories.length <= 1
+                      ? tx(
+                          lang,
+                          'Сүүлийн ангиллыг устгах боломжгүй (дор хаяж 2 байж устгана)',
+                          'Cannot delete the last category (need at least 2)',
+                        )
+                      : tx(lang, 'Ангилал устгах', 'Delete category')
+                  }
                   onClick={() => void handleRemoveCategory(cat.id)}
-                  className="p-1 text-[#FF4D5E] hover:bg-[#1D0E12] cursor-pointer"
+                  className={`p-1 ${
+                    storeConfig.categories.length <= 1
+                      ? 'text-[#555766] cursor-not-allowed opacity-50'
+                      : 'text-[#FF4D5E] hover:bg-[#1D0E12] cursor-pointer'
+                  }`}
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -978,7 +997,7 @@ export function CatalogTab() {
 
             {/* Sizes & Per-Size Stock */}
             <div className="p-4 bg-[#09090D] border border-[#232330] flex flex-col gap-3">
-              <label className="flex flex-col gap-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold text-[#F2F3F7]">
                   {tx(
                     lang,
@@ -986,36 +1005,63 @@ export function CatalogTab() {
                     'Sizes (comma-separated, max 10)',
                   )}
                 </span>
-                <input
-                  type="text"
-                  value={sizesInput}
-                  onChange={(e) => handleSizesInputChange(e.target.value)}
-                  className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#FFFFFF]"
-                />
-              </label>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {editing.sizes.map((sz) => (
-                  <label key={sz} className="flex flex-col gap-1">
-                    <span className="font-mono text-[11px] text-[#9899A6]">
-                      {tx(lang, 'Үлдэгдэл', 'Stock')} ({sz})
-                    </span>
-                    <input
-                      type="number"
-                      min={0}
-                      max={100000}
-                      value={editing.sizeStock?.[sz] ?? 0}
-                      onChange={(e) => {
-                        const next = {
-                          ...(editing.sizeStock ?? {}),
-                          [sz]: Math.max(0, Number(e.target.value)),
-                        };
-                        setEditing({ ...editing, sizeStock: next });
-                      }}
-                      className="px-2.5 py-1.5 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#FFFFFF]"
-                    />
-                  </label>
-                ))}
+                <label className="inline-flex items-center gap-2 text-[11px] text-[#C8CAD6] cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editing.unlimitedStock)}
+                    onChange={(e) =>
+                      setEditing({ ...editing, unlimitedStock: e.target.checked })
+                    }
+                    className="accent-[#34D399]"
+                  />
+                  <span>
+                    {tx(
+                      lang,
+                      'Тоо заахгүй (үлдэгдэл тоо харуулахгүй)',
+                      'No stock number (unlimited)',
+                    )}
+                  </span>
+                </label>
               </div>
+              <input
+                type="text"
+                value={sizesInput}
+                onChange={(e) => handleSizesInputChange(e.target.value)}
+                className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#FFFFFF]"
+              />
+              {editing.unlimitedStock ? (
+                <p className="text-[11px] text-[#34D399] bg-[#0E1A14] border border-[#1F4A33] px-3 py-2">
+                  {tx(
+                    lang,
+                    'Хэрэглэгчдэд үлдэгдлийн тоо харагдахгүй бөгөөд зөвхөн "Бэлэн" гэж гарна. Захиалга өгөхөд үлдэгдэл хасагдахгүй.',
+                    'No stock count is shown to customers—sizes simply display as "In Stock" and orders will not deduct inventory.',
+                  )}
+                </p>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {editing.sizes.map((sz) => (
+                    <label key={sz} className="flex flex-col gap-1">
+                      <span className="font-mono text-[11px] text-[#9899A6]">
+                        {tx(lang, 'Үлдэгдэл', 'Stock')} ({sz})
+                      </span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100000}
+                        value={editing.sizeStock?.[sz] ?? 0}
+                        onChange={(e) => {
+                          const next = {
+                            ...(editing.sizeStock ?? {}),
+                            [sz]: Math.max(0, Number(e.target.value)),
+                          };
+                          setEditing({ ...editing, sizeStock: next });
+                        }}
+                        className="px-2.5 py-1.5 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#FFFFFF]"
+                      />
+                    </label>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Color Variants */}

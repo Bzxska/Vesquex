@@ -4,6 +4,7 @@ import type { Product } from '../types/vesquex';
 import {
   formatMnt,
   getSizeStock,
+  isProductSoldOut,
   resolveProductColorHoverImage,
   resolveProductColorImage,
 } from '../utils/commerce';
@@ -28,7 +29,7 @@ export function ProductCard({ product, onSelect, surface = 'dark' }: ProductCard
     hoveredColor ?? (colors.some((c) => c.name === selectedColor) ? selectedColor : defaultColor);
 
   const inStockSizes = product.sizes.filter((sz) => getSizeStock(product, sz) > 0);
-  const soldOut = product.stock <= 0 || inStockSizes.length === 0;
+  const soldOut = isProductSoldOut(product);
   const primaryImage = resolveProductColorImage(product, activeColor || undefined);
   const secondaryImage = resolveProductColorHoverImage(product, activeColor || undefined);
   const isLight = surface === 'light';
@@ -124,7 +125,7 @@ export function ProductCard({ product, onSelect, surface = 'dark' }: ProductCard
                 ? `${tx(lang, 'Хэмжээ', 'Sizes')}: ${inStockSizes.join(' / ')}`
                 : tx(lang, 'Үлдэгдэлгүй', 'Out of Stock')}
             </span>
-            {!soldOut && product.stock <= 3 && (
+            {!soldOut && !product.unlimitedStock && product.stock <= 3 && (
               <span
                 className={`font-mono text-[11px] font-semibold shrink-0 ${
                   isLight ? 'text-[#D91E36]' : 'text-[#FF5A67]'

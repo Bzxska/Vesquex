@@ -11,7 +11,9 @@ import {
   exportOrdersToCsv,
   formatShippingAddress,
   generateOrderNumber,
+  getSizeStock,
   isProductLive,
+  isProductSoldOut,
   isValidMongolianPhone,
   normalizePhone,
   reconcileCartWithProducts,
@@ -446,4 +448,25 @@ test('resolveProductColorImage and resolveProductColorHoverImage return variant 
   assert.equal(resolveProductColorHoverImage(sample, 'Ash'), 'https://example.com/worn-default.jpg');
   assert.equal(resolveProductColorImage(sample, 'Bone'), 'https://example.com/main.jpg');
   assert.equal(resolveProductColorHoverImage(sample, 'Bone'), 'https://example.com/worn-default.jpg');
+});
+
+test('unlimitedStock reports sizes available with no sold-out state and ignores finite zero stock', () => {
+  const unlimited = {
+    sizes: ['S', 'M', 'L'],
+    stock: 0,
+    sizeStock: { S: 0, M: 0, L: 0 },
+    unlimitedStock: true,
+  };
+  assert.equal(isProductSoldOut(unlimited), false);
+  assert.equal(getSizeStock(unlimited, 'M'), 99);
+  assert.equal(getSizeStock(unlimited, 'XXL'), 0);
+
+  const finiteZero = {
+    sizes: ['S', 'M', 'L'],
+    stock: 0,
+    sizeStock: { S: 0, M: 0, L: 0 },
+    unlimitedStock: false,
+  };
+  assert.equal(isProductSoldOut(finiteZero), true);
+  assert.equal(getSizeStock(finiteZero, 'M'), 0);
 });

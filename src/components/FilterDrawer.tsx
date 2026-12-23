@@ -2,7 +2,7 @@ import React, { useEffect, useMemo } from 'react';
 import { Check, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import type { AddedWindowFilter, DiscountFilter, PriceFilter } from '../types/vesquex';
-import { formatMnt, getSizeStock, isProductLive } from '../utils/commerce';
+import { formatMnt, getSizeStock, isProductLive, isProductSoldOut } from '../utils/commerce';
 import { tx } from '../utils/i18n';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -85,7 +85,7 @@ export function FilterDrawer() {
     return activeProducts.filter((p) => {
       if (collectionCategory !== 'ALL' && p.category !== collectionCategory) return false;
       if (selectedSize !== 'ALL' && getSizeStock(p, selectedSize) <= 0) return false;
-      if (inStockOnly && p.stock <= 0) return false;
+      if (inStockOnly && isProductSoldOut(p)) return false;
       if (priceFilter === 'under_150' && p.price > 150000) return false;
       if (priceFilter === '150_300' && (p.price <= 150000 || p.price > 300000)) return false;
       if (priceFilter === 'over_300' && p.price <= 300000) return false;

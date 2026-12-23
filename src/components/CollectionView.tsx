@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import type { Product } from '../types/vesquex';
-import { formatMnt, getSizeStock, isProductLive } from '../utils/commerce';
+import { formatMnt, getSizeStock, isProductLive, isProductSoldOut } from '../utils/commerce';
 import { tx } from '../utils/i18n';
 import { AtelierWhiteBackdrop } from './AtelierWhiteBackdrop';
 import { GarmentVisual, MotifGlyph } from './GarmentVisual';
@@ -217,7 +217,7 @@ export function CollectionView() {
       if (selectedSize !== 'ALL' && getSizeStock(p, selectedSize) <= 0) {
         return false;
       }
-      if (inStockOnly && p.stock <= 0) {
+      if (inStockOnly && isProductSoldOut(p)) {
         return false;
       }
       if (priceFilter === 'under_150' && p.price > 150000) {
@@ -391,7 +391,7 @@ export function CollectionView() {
 
   const renderRackTile = (product: Product, index: number) => {
     const inStockSizes = product.sizes.filter((sz) => getSizeStock(product, sz) > 0);
-    const soldOut = product.stock <= 0 || inStockSizes.length === 0;
+    const soldOut = isProductSoldOut(product);
     const dropHeight = RACK_DROP_HEIGHTS[index % RACK_DROP_HEIGHTS.length];
     const cardWidth = index % 3 === 0 ? 'w-[195px] sm:w-[225px]' : 'w-[170px] sm:w-[195px]';
     const aspectClass = index % 2 === 0 ? 'aspect-[4/5]' : 'aspect-square';
@@ -668,7 +668,7 @@ export function CollectionView() {
                 >
                   {columnItems.map(({ product, index, recipe }) => {
                     const inStockSizes = product.sizes.filter((sz) => getSizeStock(product, sz) > 0);
-                    const soldOut = product.stock <= 0 || inStockSizes.length === 0;
+                    const soldOut = isProductSoldOut(product);
                     const secondaryImage = product.galleryUrls?.[0];
                     const categoryLabel = categoryLabelMap.get(product.category) ?? product.category;
                     const indexLabel = formatEditorialIndex(index);
@@ -814,7 +814,7 @@ export function CollectionView() {
                                   ? inStockSizes.join(' / ')
                                   : tx(lang, 'Үлдэгдэлгүй', 'Out of Stock')}
                               </span>
-                              {!soldOut && product.stock <= 3 && (
+                              {!soldOut && !product.unlimitedStock && product.stock <= 3 && (
                                 <span className="font-mono text-[10px] font-semibold text-[#D91E36] shrink-0">
                                   {tx(lang, `${product.stock} ш`, `${product.stock} left`)}
                                 </span>
@@ -885,7 +885,7 @@ export function CollectionView() {
             <div className="mt-6 grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 gap-2 sm:gap-3">
               {visibleProducts.map((product, index) => {
                 const inStockSizes = product.sizes.filter((sz) => getSizeStock(product, sz) > 0);
-                const soldOut = product.stock <= 0 || inStockSizes.length === 0;
+                const soldOut = isProductSoldOut(product);
                 const secondaryImage = product.galleryUrls?.[0];
 
                 return (
