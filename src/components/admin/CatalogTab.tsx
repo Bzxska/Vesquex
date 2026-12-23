@@ -13,8 +13,6 @@ import type {
   AppLanguage,
   BottomSizeRow,
   CustomSizeChart,
-  GarmentType,
-  MotifType,
   Product,
   ProductColorVariant,
   TopSizeRow,
@@ -79,24 +77,6 @@ export function CatalogTab() {
 
   // Category CRUD state
   const [newCatLabel, setNewCatLabel] = useState('');
-
-  const motifs: { value: MotifType; label: string }[] = [
-    { value: 'spike', label: tx(lang, 'Өргөс / Соронз', 'Spiked Star') },
-    { value: 'chain', label: tx(lang, 'Гинж', 'Chain Grid') },
-    { value: 'fluid', label: tx(lang, 'Шингэн хром', 'Liquid Chrome') },
-    { value: 'reticle', label: tx(lang, 'Онилох тор', 'Target Reticle') },
-    { value: 'orb', label: tx(lang, 'Бөмбөрцөг', 'Orb Ring') },
-    { value: 'crest', label: tx(lang, 'Сүлд тэмдэг', 'Tonal Crest') },
-  ];
-
-  const garments: { value: GarmentType; label: string }[] = [
-    { value: 'hoodie', label: tx(lang, 'Хүди', 'Hoodie') },
-    { value: 'tee', label: tx(lang, 'Футболк', 'Tee') },
-    { value: 'jacket', label: tx(lang, 'Хүрэм', 'Shell / Jacket') },
-    { value: 'cargo', label: tx(lang, 'Өмд', 'Cargo / Bottoms') },
-    { value: 'cap', label: tx(lang, 'Саравчтай малгай', 'Cap') },
-    { value: 'beanie', label: tx(lang, 'Ноосон малгай', 'Beanie') },
-  ];
 
   const getCategoryLabel = (catId: string) =>
     storeConfig.categories.find((c) => c.id === catId)?.label ?? catId;
@@ -862,43 +842,7 @@ export function CatalogTab() {
                   );
                 })()}
               </div>
-              <label className="flex flex-col gap-1">
-                <span className="font-semibold text-[#9899A6]">
-                  {tx(lang, 'Загварын төрөл', 'Garment Silhouette')}
-                </span>
-                <select
-                  value={editing.garmentType}
-                  onChange={(e) =>
-                    setEditing({ ...editing, garmentType: e.target.value as GarmentType })
-                  }
-                  className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
-                >
-                  {garments.map((g) => (
-                    <option key={g.value} value={g.value}>
-                      {g.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="font-semibold text-[#9899A6]">
-                  {tx(lang, 'Хээ / Бэлгэ тэмдэг', 'Graphic Motif')}
-                </span>
-                <select
-                  value={editing.motifType}
-                  onChange={(e) =>
-                    setEditing({ ...editing, motifType: e.target.value as MotifType })
-                  }
-                  className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
-                >
-                  {motifs.map((m) => (
-                    <option key={m.value} value={m.value}>
-                      {m.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1">
+              <label className="flex flex-col gap-1 sm:col-span-2">
                 <span className="font-semibold text-[#9899A6]">
                   {tx(lang, 'Даавууны үзүүлэлт *', 'Fabric Spec *')}
                 </span>
@@ -907,18 +851,6 @@ export function CatalogTab() {
                   required
                   value={editing.fabricSpec}
                   onChange={(e) => setEditing({ ...editing, fabricSpec: e.target.value })}
-                  className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
-                />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="font-semibold text-[#9899A6]">
-                  {tx(lang, 'Дроп шошго (Сонголттой)', 'Drop Tag (Optional)')}
-                </span>
-                <input
-                  type="text"
-                  maxLength={40}
-                  value={editing.dropTag || ''}
-                  onChange={(e) => setEditing({ ...editing, dropTag: e.target.value })}
                   className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
                 />
               </label>
