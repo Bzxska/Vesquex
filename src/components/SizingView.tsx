@@ -7,7 +7,7 @@ import { calculateRecommendedSize, getEffectiveSizeChartData } from '../utils/si
 import { GarmentVisual } from './GarmentVisual';
 import { SpaceBackdrop } from './SpaceBackdrop';
 
-type ChartKind = 'tops' | 'tees' | 'bottoms' | 'accessories';
+type ChartKind = 'tops' | 'tees' | 'bottoms' | 'accessories' | 'custom';
 
 export function SizingView() {
   const { lang, nowMs, products, storeConfig, sizingTargetProductId, addToCart } = useStore();
@@ -100,6 +100,7 @@ export function SizingView() {
     tees: tx(lang, 'Футболк', 'Tees'),
     bottoms: tx(lang, 'Өмд', 'Bottoms'),
     accessories: tx(lang, 'Малгай & Хэрэгсэл', 'Accessories'),
+    custom: tx(lang, 'Дурын хүснэгт', 'Custom Table'),
   };
 
   const recommendedRowSize =
@@ -371,6 +372,54 @@ export function SizingView() {
                     <span className="font-mono text-[#D91E36]">{chartData.accessoryRange}</span>
                   </p>
                   <p className="text-xs text-[#5C5E6B] leading-relaxed">{chartData.accessoryNote}</p>
+                </div>
+              ) : chartData.mode === 'custom' ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs sm:text-sm font-mono tabular-nums">
+                    <thead>
+                      <tr className="border-b-2 border-[#050507] text-[#050507] font-sans text-xs">
+                        <th className="py-2.5 pr-4">{tx(lang, 'Хэмжээ', 'Size')}</th>
+                        {(chartData.customColumns ?? []).map((col, idx) => (
+                          <th key={idx} className="py-2.5 pr-4">{col}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E4E5ED] text-[#3C3E4A]">
+                      {(chartData.customRows ?? []).map((row, rIdx) => {
+                        const isMatch = recommendedRowSize === row.size;
+                        return (
+                          <tr
+                            key={rIdx}
+                            className={
+                              isMatch
+                                ? 'bg-[#D91E36]/[0.08] text-[#050507] font-semibold'
+                                : 'hover:bg-[#050507]/[0.02]'
+                            }
+                          >
+                            <td className="py-3 pr-4">
+                              <span className="inline-flex items-center gap-2">
+                                {isMatch && (
+                                  <span
+                                    className="w-1.5 h-1.5 rounded-full bg-[#D91E36] shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                                <span className="font-bold text-[#050507]">{row.size}</span>
+                                {isMatch && (
+                                  <span className="font-sans text-[10px] uppercase tracking-wider text-[#D91E36]">
+                                    {tx(lang, 'Тохирно', 'Best Fit')}
+                                  </span>
+                                )}
+                              </span>
+                            </td>
+                            {(row.values ?? []).map((val, vIdx) => (
+                              <td key={vIdx} className="py-3 pr-4">{val}</td>
+                            ))}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               ) : chartData.mode === 'bottoms' ? (
                 <div className="overflow-x-auto">

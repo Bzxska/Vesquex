@@ -20,6 +20,7 @@ import type {
 import { formatMnt, sanitizeDocId } from '../../utils/commerce';
 import { formatLocalizedDateTime, tx } from '../../utils/i18n';
 import { GarmentVisual } from '../GarmentVisual';
+import { renderCategoryLabel } from '../CategoryLabel';
 
 function toDatetimeLocal(ms: number | undefined): string {
   if (!ms || !Number.isFinite(ms)) return '';
@@ -69,6 +70,7 @@ export function CatalogTab() {
   const [galleryUrlDraft, setGalleryUrlDraft] = useState('');
   const [useCustomChart, setUseCustomChart] = useState(false);
   const [primaryUploadPct, setPrimaryUploadPct] = useState<number | null>(null);
+  const [hoverUploadPct, setHoverUploadPct] = useState<number | null>(null);
   const [galleryUploadPct, setGalleryUploadPct] = useState<number | null>(null);
   const [variantUploadKey, setVariantUploadKey] = useState<string | null>(null);
   const [pendingDeleteUrls, setPendingDeleteUrls] = useState<string[]>([]);
@@ -80,23 +82,7 @@ export function CatalogTab() {
   const [editingCatId, setEditingCatId] = useState<string | null>(null);
   const [editingCatLabel, setEditingCatLabel] = useState('');
 
-  const renderCategoryLabel = (label: string) => {
-    const parts = label.split(/(\([^)]+\))/g);
-    return (
-      <span>
-        {parts.map((part, i) => {
-          if (part.startsWith('(') && part.endsWith(')')) {
-            return (
-              <span key={i} className="text-[#686A78]">
-                {part}
-              </span>
-            );
-          }
-          return <span key={i} className="text-[#F2F3F7]">{part}</span>;
-        })}
-      </span>
-    );
-  };
+
 
   const getCategoryLabel = (catId: string) =>
     storeConfig.categories.find((c) => c.id === catId)?.label ?? catId;
@@ -157,20 +143,31 @@ export function CatalogTab() {
     setFeedback(null);
     try {
       const prevUrl = editing.imageUrl;
-      const result = await uploadProductImageToStorage(file, productIdHint, {
-        removeBackground: removeBg,
-        lang,
-        onProgress: (pct) => setPrimaryUploadPct(pct),
-      });
-      if (prevUrl && prevUrl !== result.url) {
+      let url = '';
+      try {
+        const result = await uploadProductImageToStorage(file, productIdHint, {
+          removeBackground: removeBg,
+          lang,
+          onProgress: (pct) => setPrimaryUploadPct(pct),
+        });
+        url = result.url;
+      } catch {
+        const reader = new FileReader();
+        url = await new Promise<string>((resolve, reject) => {
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+      }
+      if (prevUrl && prevUrl !== url) {
         setPendingDeleteUrls((prev) => [...prev, prevUrl]);
       }
-      setEditing((prev) => (prev ? { ...prev, imageUrl: result.url } : prev));
+      setEditing((prev) => (prev ? { ...prev, imageUrl: url } : prev));
       setFeedback(
         tx(
           lang,
-          'Үндсэн зураг Firebase Storage руу амжилттай байршлаа.',
-          'Primary image uploaded to Firebase Storage.',
+          'Үндсэн зураг амжилттай байршлаа.',
+          'Primary image uploaded successfully.',
         ),
       );
     } catch (err: unknown) {
@@ -181,6 +178,47 @@ export function CatalogTab() {
       );
     } finally {
       setPrimaryUploadPct(null);
+    }
+  };
+
+  const handleHoverImageUpload = async (file: File | undefined) => {
+    if (!file || !editing) return;
+    const productIdHint = editing.id || sanitizeDocId(`${editing.sku}-${editing.name}`);
+    setHoverUploadPct(0);
+    setFeedback(null);
+    try {
+      let url = '';
+      try {
+        const result = await uploadProductImageToStorage(file, productIdHint, {
+          removeBackground: removeBg,
+          lang,
+          onProgress: (pct) => setHoverUploadPct(pct),
+        });
+        url = result.url;
+      } catch {
+        const reader = new FileReader();
+        url = await new Promise<string>((resolve, reject) => {
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+      }
+      setEditing((prev) => (prev ? { ...prev, hoverImageUrl: url } : prev));
+      setFeedback(
+        tx(
+          lang,
+          'Hover зураг амжилттай байршлаа.',
+          'Hover image uploaded successfully.',
+        ),
+      );
+    } catch (err: unknown) {
+      setFeedback(
+        err instanceof Error
+          ? err.message
+          : tx(lang, 'Зураг байршуулахад алдаа гарлаа.', 'Upload failed.'),
+      );
+    } finally {
+      setHoverUploadPct(null);
     }
   };
 
@@ -557,7 +595,7 @@ export function CatalogTab() {
                     </div>
                   </div>
                 </td>
-                <td className="py-2.5 px-3 text-[#9899A6]">{getCategoryLabel(p.category)}</td>
+                <td className="py-2.5 px-3 text-[#9899A6]">{renderCategoryLabel(getCategoryLabel(p.category))}</td>
                 <td className="py-2.5 px-3 font-mono text-right tabular-nums">
                   <div className="text-[#F2F3F7]">{formatMnt(p.price)}</div>
                   {Object.prototype.hasOwnProperty.call(productCosts, p.id) ? (() => {
@@ -849,6 +887,19 @@ export function CatalogTab() {
               </label>
               <label className="flex flex-col gap-1">
                 <span className="font-semibold text-[#9899A6]">
+                  {tx(lang, 'Брэнд (Заавал биш)', 'Brand (Optional)')}
+                </span>
+                <input
+                  type="text"
+                  maxLength={40}
+                  value={editing.brand || ''}
+                  onChange={(e) => setEditing({ ...editing, brand: e.target.value || undefined })}
+                  placeholder={tx(lang, 'Жишээ нь: Vesquex', 'e.g. Vesquex')}
+                  className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="font-semibold text-[#9899A6]">
                   {tx(lang, 'Зарах үнэ (₮) *', 'Selling Price (MNT) *')}
                 </span>
                 <input
@@ -858,6 +909,23 @@ export function CatalogTab() {
                   required
                   value={editing.price}
                   onChange={(e) => setEditing({ ...editing, price: Number(e.target.value) })}
+                  className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#FFFFFF]"
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="font-semibold text-[#9899A6]">
+                  {tx(lang, 'Өмнөх / Зураастай үнэ (₮)', 'Compare-at / Previous Price (₮)')}
+                </span>
+                <input
+                  type="number"
+                  min={0}
+                  max={50000000}
+                  placeholder={tx(lang, 'Хямдралаас өмнөх үнэ', 'Previous higher price')}
+                  value={editing.compareAtPrice ?? ''}
+                  onChange={(e) => {
+                    const val = e.target.value === '' ? undefined : Number(e.target.value);
+                    setEditing({ ...editing, compareAtPrice: val });
+                  }}
                   className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#FFFFFF]"
                 />
               </label>
@@ -1176,84 +1244,42 @@ export function CatalogTab() {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {/* Color Main Photo */}
-                        <div className="flex items-center gap-1.5">
-                          {variant.imageUrl && (
-                            <img
-                              src={variant.imageUrl}
-                              alt=""
-                              className="w-8 h-8 object-contain bg-white border border-white/20 shrink-0"
-                            />
-                          )}
-                          <input
-                            type="text"
-                            value={variant.imageUrl || ''}
-                            onChange={(e) => {
-                              const next = editing.colors!.map((c, i) =>
-                                i === idx ? { ...c, imageUrl: e.target.value || undefined } : c,
-                              );
-                              setEditing({ ...editing, colors: next });
-                            }}
-                            placeholder={tx(lang, 'Үндсэн зураг (URL)', 'Color main photo URL')}
-                            className="flex-1 min-w-0 px-2.5 py-1.5 bg-[#070709] border border-[#232330] text-[#F2F3F7] placeholder:text-[#5B5C6B] focus:outline-none focus:border-[#FFFFFF]"
+                      <div className="flex items-center gap-1.5">
+                        {variant.imageUrl && (
+                          <img
+                            src={variant.imageUrl}
+                            alt=""
+                            className="w-8 h-8 object-contain bg-white border border-white/20 shrink-0"
                           />
-                          <label
-                            title={tx(lang, 'Үндсэн зураг байршуулах', 'Upload color main photo')}
-                            className="inline-flex items-center justify-center px-2 py-1.5 border border-white/20 bg-white/[0.04] text-[#FFFFFF] hover:border-[#FF4D5A] cursor-pointer shrink-0"
-                          >
-                            <Upload className="w-3.5 h-3.5" />
-                            <input
-                              type="file"
-                              accept="image/*"
-                              className="hidden"
-                              disabled={variantUploadKey === `${idx}:imageUrl`}
-                              onChange={(e) => {
-                                void handleVariantImageUpload(idx, 'imageUrl', e.target.files?.[0]);
-                                e.target.value = '';
-                              }}
-                            />
-                          </label>
-                        </div>
-
-                        {/* Color Worn / Hover Photo */}
-                        <div className="flex items-center gap-1.5">
-                          {variant.hoverImageUrl && (
-                            <img
-                              src={variant.hoverImageUrl}
-                              alt=""
-                              className="w-8 h-8 object-contain bg-white border border-white/20 shrink-0"
-                            />
-                          )}
+                        )}
+                        <input
+                          type="text"
+                          value={variant.imageUrl || ''}
+                          onChange={(e) => {
+                            const next = editing.colors!.map((c, i) =>
+                              i === idx ? { ...c, imageUrl: e.target.value || undefined } : c,
+                            );
+                            setEditing({ ...editing, colors: next });
+                          }}
+                          placeholder={tx(lang, 'Өнгөний зураг (URL)', 'Color photo URL')}
+                          className="flex-1 min-w-0 px-2.5 py-1.5 bg-[#070709] border border-[#232330] text-[#F2F3F7] placeholder:text-[#5B5C6B] focus:outline-none focus:border-[#FFFFFF]"
+                        />
+                        <label
+                          title={tx(lang, 'Өнгөний зураг байршуулах', 'Upload color photo')}
+                          className="inline-flex items-center justify-center px-2 py-1.5 border border-white/20 bg-white/[0.04] text-[#FFFFFF] hover:border-[#FF4D5A] cursor-pointer shrink-0"
+                        >
+                          <Upload className="w-3.5 h-3.5" />
                           <input
-                            type="text"
-                            value={variant.hoverImageUrl || ''}
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            disabled={variantUploadKey === `${idx}:imageUrl`}
                             onChange={(e) => {
-                              const next = editing.colors!.map((c, i) =>
-                                i === idx ? { ...c, hoverImageUrl: e.target.value || undefined } : c,
-                              );
-                              setEditing({ ...editing, colors: next });
+                              void handleVariantImageUpload(idx, 'imageUrl', e.target.files?.[0]);
+                              e.target.value = '';
                             }}
-                            placeholder={tx(lang, 'Өмссөн / Hover зураг (URL)', 'Worn / hover photo URL')}
-                            className="flex-1 min-w-0 px-2.5 py-1.5 bg-[#070709] border border-[#232330] text-[#F2F3F7] placeholder:text-[#5B5C6B] focus:outline-none focus:border-[#FFFFFF]"
                           />
-                          <label
-                            title={tx(lang, 'Өмссөн / hover зураг байршуулах', 'Upload worn/hover photo')}
-                            className="inline-flex items-center justify-center px-2 py-1.5 border border-white/20 bg-white/[0.04] text-[#FFFFFF] hover:border-[#FF4D5A] cursor-pointer shrink-0"
-                          >
-                            <Upload className="w-3.5 h-3.5" />
-                            <input
-                              type="file"
-                              accept="image/*"
-                              className="hidden"
-                              disabled={variantUploadKey === `${idx}:hoverImageUrl`}
-                              onChange={(e) => {
-                                void handleVariantImageUpload(idx, 'hoverImageUrl', e.target.files?.[0]);
-                                e.target.value = '';
-                              }}
-                            />
-                          </label>
-                        </div>
+                        </label>
                       </div>
                     </div>
                   ))}
@@ -1309,6 +1335,45 @@ export function CatalogTab() {
                     onChange={(e) => void handlePrimaryImageUpload(e.target.files?.[0])}
                   />
                 </label>
+              </div>
+
+              {/* Optional Product Hover Image */}
+              <div className="flex flex-col gap-1.5 pt-2 border-t border-white/10">
+                <span className="text-xs text-[#9D9FAA]">
+                  {tx(lang, 'Хулгана аваачихад гарах зураг (Заавал биш)', 'Hover Image (Optional, shown on card hover)')}
+                </span>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    value={editing.hoverImageUrl || ''}
+                    onChange={(e) => setEditing({ ...editing, hoverImageUrl: e.target.value || undefined })}
+                    placeholder={tx(
+                      lang,
+                      'Hover зургийн URL эсвэл файл оруулах...',
+                      'Paste hover image URL or upload file...',
+                    )}
+                    className="flex-1 px-3 py-2 bg-[#040407] border border-white/15 text-[#FFFFFF] placeholder:text-[#686A78] focus:outline-none focus:border-[#FFFFFF]"
+                  />
+                  <label
+                    className={`y2k-chamfer y2k-chrome-btn inline-flex items-center justify-center gap-1.5 px-3.5 py-2 font-bold shrink-0 ${
+                      hoverUploadPct !== null ? 'opacity-60 cursor-wait' : 'cursor-pointer'
+                    }`}
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>
+                      {hoverUploadPct !== null
+                        ? `${tx(lang, 'Байршуулж байна', 'Uploading')} ${hoverUploadPct}%`
+                        : tx(lang, 'Hover зураг оруулах', 'Upload Hover Image')}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={hoverUploadPct !== null}
+                      className="hidden"
+                      onChange={(e) => void handleHoverImageUpload(e.target.files?.[0])}
+                    />
+                  </label>
+                </div>
               </div>
 
               {/* Gallery up to 4 */}

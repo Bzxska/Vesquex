@@ -4,6 +4,7 @@ import { useStore } from '../context/StoreContext';
 import type { AddedWindowFilter, DiscountFilter, PriceFilter } from '../types/vesquex';
 import { formatMnt, getSizeStock, isProductLive, isProductSoldOut } from '../utils/commerce';
 import { tx } from '../utils/i18n';
+import { renderCategoryLabel } from './CategoryLabel';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -244,7 +245,7 @@ export function FilterDrawer() {
                         : 'border-white/12 bg-[#06060A] text-[#C5C7D3] hover:border-white/30 hover:text-[#FFFFFF]'
                     }`}
                   >
-                    <span>{cat.label}</span>
+                    <span>{renderCategoryLabel(cat.label)}</span>
                     <span className="font-mono text-[11px] text-[#9D9FAA] tabular-nums">
                       {String(count).padStart(2, '0')}
                     </span>

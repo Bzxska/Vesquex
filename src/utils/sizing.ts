@@ -11,7 +11,7 @@ export interface SizingRecommendation {
   outOfRange: boolean;
   recommendedSize: string;
   matchedRow?: TopSizeRow | BottomSizeRow;
-  chartType: 'tops' | 'tees' | 'bottoms' | 'accessories';
+  chartType: 'tops' | 'tees' | 'bottoms' | 'accessories' | 'custom';
   availableStock: number;
   note: string;
 }
@@ -26,8 +26,9 @@ export function parseNumericRange(rangeStr: string): [number, number] | null {
 
 export function resolveChartModeForProduct(
   product: Pick<Product, 'garmentType' | 'category' | 'customSizeChart'>,
-): 'tops' | 'tees' | 'bottoms' | 'accessories' {
+): 'tops' | 'tees' | 'bottoms' | 'accessories' | 'custom' {
   if (product.customSizeChart) {
+    if (product.customSizeChart.mode === 'custom') return 'custom';
     if (product.customSizeChart.mode === 'bottoms') return 'bottoms';
     if (product.customSizeChart.mode === 'accessories') return 'accessories';
     return product.garmentType === 'tee' ? 'tees' : 'tops';
@@ -45,12 +46,14 @@ export function resolveChartModeForProduct(
 }
 
 export interface EffectiveSizeChartData {
-  mode: 'tops' | 'tees' | 'bottoms' | 'accessories';
+  mode: 'tops' | 'tees' | 'bottoms' | 'accessories' | 'custom';
   topRows: TopSizeRow[];
   bottomRows: BottomSizeRow[];
   accessorySizeLabel: string;
   accessoryRange: string;
   accessoryNote: string;
+  customColumns?: string[];
+  customRows?: { size: string; values: string[] }[];
 }
 
 export function getEffectiveSizeChartData(
@@ -79,6 +82,8 @@ export function getEffectiveSizeChartData(
       product.customSizeChart?.accessoryRange || globalCharts.accessoryRange,
     accessoryNote:
       product.customSizeChart?.accessoryNote || globalCharts.accessoryNote,
+    customColumns: product.customSizeChart?.columns,
+    customRows: product.customSizeChart?.rows,
   };
 }
 

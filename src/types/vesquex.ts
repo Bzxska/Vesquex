@@ -23,8 +23,15 @@ export interface BottomSizeRow {
   thighCm: string;
 }
 
+export interface CustomSizeChartRow {
+  size: string;
+  values: string[];
+}
+
 export interface CustomSizeChart {
-  mode: 'tops' | 'bottoms' | 'accessories';
+  mode: 'tops' | 'bottoms' | 'accessories' | 'custom';
+  columns?: string[];
+  rows?: CustomSizeChartRow[];
   tops?: TopSizeRow[];
   bottoms?: BottomSizeRow[];
   accessorySizeLabel?: string;
@@ -36,7 +43,6 @@ export interface ProductColorVariant {
   name: string;
   hex: string;
   imageUrl?: string;
-  hoverImageUrl?: string;
 }
 
 export interface Product {
@@ -45,7 +51,9 @@ export interface Product {
   nameEn?: string;
   sku: string;
   category: string;
+  brand?: string;
   price: number;
+  compareAtPrice?: number;
   description: string;
   descriptionEn?: string;
   fabricSpec: string;
@@ -63,6 +71,7 @@ export interface Product {
   dropTag?: string;
   dropTagEn?: string;
   imageUrl?: string;
+  hoverImageUrl?: string;
   galleryUrls?: string[];
   customSizeChart?: CustomSizeChart;
   publishAtMs?: number;

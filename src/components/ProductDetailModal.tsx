@@ -3,6 +3,7 @@ import { Minus, Plus, Ruler, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { formatMnt, getSizeStock, isProductLive } from '../utils/commerce';
 import { formatLocalizedDateTime, tx } from '../utils/i18n';
+import { renderCategoryLabel } from './CategoryLabel';
 import { getEffectiveSizeChartData } from '../utils/sizing';
 import { GarmentVisual, MotifGlyph } from './GarmentVisual';
 
@@ -35,10 +36,12 @@ export function ProductDetailModal() {
         if (u && !list.includes(u)) list.push(u);
       }
     }
+    if (selectedProduct.hoverImageUrl && !list.includes(selectedProduct.hoverImageUrl)) {
+      list.push(selectedProduct.hoverImageUrl);
+    }
     if (selectedProduct.colors) {
       for (const c of selectedProduct.colors) {
         if (c.imageUrl && !list.includes(c.imageUrl)) list.push(c.imageUrl);
-        if (c.hoverImageUrl && !list.includes(c.hoverImageUrl)) list.push(c.hoverImageUrl);
       }
     }
     return list;
@@ -182,7 +185,7 @@ export function ProductDetailModal() {
               const activeVariant = selectedProduct.colors?.find((c) => c.name === selectedColor);
               const currentUrl = gallery[activeImageIdx];
               const hoverUrl =
-                activeVariant?.hoverImageUrl || selectedProduct.galleryUrls?.[0] || undefined;
+                selectedProduct.hoverImageUrl || selectedProduct.galleryUrls?.[0] || undefined;
               const showHoverOnMain =
                 Boolean(hoverUrl && hoverUrl !== currentUrl) &&
                 (!activeVariant?.imageUrl || currentUrl === activeVariant.imageUrl);
@@ -233,7 +236,7 @@ export function ProductDetailModal() {
           <div className="lg:col-span-6 p-6 sm:p-8 flex flex-col gap-5">
             <div>
               <div className="flex items-center gap-2 text-xs text-[#9D9FAA]">
-                <span>{categoryLabel}</span>
+                <span>{renderCategoryLabel(categoryLabel)}</span>
                 <span aria-hidden="true">·</span>
                 <span className="font-mono">{selectedProduct.sku}</span>
                 {selectedProduct.dropTag && (
@@ -251,9 +254,20 @@ export function ProductDetailModal() {
                 {selectedProduct.name}
               </h2>
 
-              <p className="mt-2 font-mono text-xl font-semibold text-[#FFFFFF] tabular-nums">
-                {formatMnt(selectedProduct.price)}
-              </p>
+              <div className="mt-2 flex items-baseline gap-3 font-mono text-xl sm:text-2xl font-semibold text-[#FFFFFF] tabular-nums">
+                {selectedProduct.compareAtPrice && selectedProduct.compareAtPrice > selectedProduct.price ? (
+                  <>
+                    <span className="text-base line-through text-[#9D9FAA]">
+                      {formatMnt(selectedProduct.compareAtPrice)}
+                    </span>
+                    <span className="text-[#FF4D5A] font-bold">
+                      {formatMnt(selectedProduct.price)}
+                    </span>
+                  </>
+                ) : (
+                  <span>{formatMnt(selectedProduct.price)}</span>
+                )}
+              </div>
             </div>
 
             <p className="text-sm text-[#C8CAD6] leading-relaxed">
@@ -464,6 +478,32 @@ export function ProductDetailModal() {
                       </p>
                       {chartData.accessoryNote && <p>{chartData.accessoryNote}</p>}
                     </div>
+                  ) : chartData.mode === 'custom' ? (
+                    <table className="w-full text-[11px] font-mono tabular-nums border-collapse text-[#C8C9D4]">
+                      <thead>
+                        <tr className="border-b border-[#232330] text-[#9899A6] text-left font-sans">
+                          <th className="py-1.5 pr-2">{tx(lang, 'Хэмжээ', 'Size')}</th>
+                          {(chartData.customColumns ?? []).map((col, idx) => (
+                            <th key={idx} className="py-1.5 pr-2">{col}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(chartData.customRows ?? []).map((r, i) => (
+                          <tr
+                            key={i}
+                            className={`border-b border-[#1A1A24] ${
+                              selectedSize === r.size ? 'bg-white/[0.06] text-[#FFFFFF]' : ''
+                            }`}
+                          >
+                            <td className="py-1.5 pr-2 font-semibold text-[#F2F3F7]">{r.size}</td>
+                            {(r.values ?? []).map((val, vIdx) => (
+                              <td key={vIdx} className="py-1.5 pr-2">{val}</td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   ) : chartData.mode === 'bottoms' ? (
                     <table className="w-full text-[11px] font-mono tabular-nums border-collapse text-[#C8C9D4]">
                       <thead>

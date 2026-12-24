@@ -9,6 +9,7 @@ import {
   resolveProductColorImage,
 } from '../utils/commerce';
 import { tx } from '../utils/i18n';
+import { renderCategoryLabel } from './CategoryLabel';
 import { GarmentVisual } from './GarmentVisual';
 
 interface ProductCardProps {
@@ -31,7 +32,7 @@ export function ProductCard({ product, onSelect, surface = 'dark' }: ProductCard
   const inStockSizes = product.sizes.filter((sz) => getSizeStock(product, sz) > 0);
   const soldOut = isProductSoldOut(product);
   const primaryImage = resolveProductColorImage(product, activeColor || undefined);
-  const secondaryImage = resolveProductColorHoverImage(product, activeColor || undefined);
+  const secondaryImage = product.hoverImageUrl || resolveProductColorHoverImage(product, activeColor || undefined);
   const isLight = surface === 'light';
   const categoryLabel =
     storeConfig.categories.find((c) => c.id === product.category)?.label ?? product.category;
@@ -84,7 +85,7 @@ export function ProductCard({ product, onSelect, surface = 'dark' }: ProductCard
             }`}
           >
             <span className="truncate">
-              {categoryLabel}
+              {renderCategoryLabel(categoryLabel)}
               {product.dropTag ? ` · ${product.dropTag}` : ''}
             </span>
             <span
@@ -106,13 +107,26 @@ export function ProductCard({ product, onSelect, surface = 'dark' }: ProductCard
             >
               {product.name}
             </h3>
-            <span
-              className={`font-mono text-sm font-semibold tabular-nums shrink-0 ${
-                isLight ? 'text-[#050507]' : 'text-[#FFFFFF]'
-              }`}
-            >
-              {formatMnt(product.price)}
-            </span>
+            <div className="flex items-baseline gap-2 shrink-0">
+              {product.compareAtPrice && product.compareAtPrice > product.price ? (
+                <>
+                  <span className={`font-mono text-xs line-through ${isLight ? 'text-[#737584]' : 'text-[#7B7D8C]'}`}>
+                    {formatMnt(product.compareAtPrice)}
+                  </span>
+                  <span className={`font-mono text-sm font-semibold tabular-nums ${isLight ? 'text-[#D91E36]' : 'text-[#FF4D5A]'}`}>
+                    {formatMnt(product.price)}
+                  </span>
+                </>
+              ) : (
+                <span
+                  className={`font-mono text-sm font-semibold tabular-nums ${
+                    isLight ? 'text-[#050507]' : 'text-[#FFFFFF]'
+                  }`}
+                >
+                  {formatMnt(product.price)}
+                </span>
+              )}
+            </div>
           </div>
 
           <div

@@ -319,13 +319,8 @@ export function resolveProductColorImage(
 
 export function resolveProductColorHoverImage(
   product: Pick<Product, 'imageUrl' | 'galleryUrls' | 'colors'>,
-  color?: string,
+  _color?: string,
 ): string | undefined {
-  const cleanColor = color?.trim();
-  if (cleanColor && Array.isArray(product.colors)) {
-    const matched = product.colors.find((c) => c.name === cleanColor);
-    if (matched?.hoverImageUrl) return matched.hoverImageUrl;
-  }
   return product.galleryUrls?.[0];
 }
 

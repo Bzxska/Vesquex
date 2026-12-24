@@ -14,6 +14,7 @@ import { useStore } from '../context/StoreContext';
 import type { Product } from '../types/vesquex';
 import { formatMnt, getSizeStock, isProductLive, isProductSoldOut } from '../utils/commerce';
 import { tx } from '../utils/i18n';
+import { renderCategoryLabel } from './CategoryLabel';
 import { AtelierWhiteBackdrop } from './AtelierWhiteBackdrop';
 import { GarmentVisual, MotifGlyph } from './GarmentVisual';
 import { SpaceBackdrop } from './SpaceBackdrop';
@@ -431,7 +432,7 @@ export function CollectionView() {
 
           <div className="pt-2 px-1 pb-0.5 flex flex-col gap-0.5">
             <span className="text-[10px] text-[#5C5E6B] truncate">
-              {categoryLabelMap.get(product.category) ?? product.category}
+              {renderCategoryLabel(categoryLabelMap.get(product.category) ?? product.category)}
               {product.dropTag ? ` · ${product.dropTag}` : ''}
             </span>
             <h3 className="font-sans text-xs sm:text-[13px] font-semibold text-[#050507] group-hover:text-[#D91E36] truncate">

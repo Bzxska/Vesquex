@@ -8,6 +8,7 @@ import {
 } from '../../utils/commerce';
 import { localizeSeedText, tx } from '../../utils/i18n';
 import { Activity, AlertTriangle, ArrowUpRight, CheckCircle2, DollarSign, Package, TrendingUp, Zap } from 'lucide-react';
+import { renderCategoryLabel } from '../CategoryLabel';
 
 function DeltaLabel({ delta, lang }: { delta: number | null; lang: AppLanguage }) {
   if (delta === null) {
@@ -353,7 +354,7 @@ export function AnalyticsTab() {
                 <div key={c.category} className="flex flex-col gap-1 text-xs">
                   <div className="flex justify-between">
                     <span className="font-medium text-[#FFFFFF]">
-                      {categoryLabelMap.get(c.category) ?? c.category} ({c.units} {unitSuffix})
+                      {renderCategoryLabel(categoryLabelMap.get(c.category) ?? c.category)} ({c.units} {unitSuffix})
                     </span>
                     <span className="font-mono text-[#9D9FAA] tabular-nums">
                       {formatMnt(c.revenue)} · {c.sharePercent}%

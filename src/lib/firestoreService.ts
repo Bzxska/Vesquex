@@ -78,11 +78,6 @@ function sanitizeColorVariants(raw: unknown): ProductColorVariant[] | undefined 
     if (imageUrl) {
       variant.imageUrl = imageUrl;
     }
-    const hoverImageUrl =
-      typeof obj.hoverImageUrl === 'string' ? obj.hoverImageUrl.trim().slice(0, 450000) : '';
-    if (hoverImageUrl) {
-      variant.hoverImageUrl = hoverImageUrl;
-    }
     out.push(variant);
     if (out.length >= 12) break;
   }
@@ -112,7 +107,9 @@ export function mapProductDoc(id: string, data: DocumentData): Product {
     name: String(data.name ?? ''),
     sku: String(data.sku ?? ''),
     category: String(data.category ?? 'Outerwear'),
+    brand: typeof data.brand === 'string' ? data.brand.trim() : undefined,
     price: Math.max(0, Math.round(Number(data.price ?? 0))),
+    compareAtPrice: typeof data.compareAtPrice === 'number' && Number.isFinite(data.compareAtPrice) ? Math.max(0, Math.round(data.compareAtPrice)) : undefined,
     description: String(data.description ?? ''),
     fabricSpec: String(data.fabricSpec ?? ''),
     motifType: data.motifType ?? 'spike',
@@ -127,6 +124,7 @@ export function mapProductDoc(id: string, data: DocumentData): Product {
     displayOrder: typeof data.displayOrder === 'number' ? data.displayOrder : 999,
     dropTag: typeof data.dropTag === 'string' ? data.dropTag : undefined,
     imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : undefined,
+    hoverImageUrl: typeof data.hoverImageUrl === 'string' ? data.hoverImageUrl : undefined,
     galleryUrls: Array.isArray(data.galleryUrls)
       ? data.galleryUrls.map(String).slice(0, 4)
       : undefined,
@@ -1578,6 +1576,12 @@ function buildProductWriteFields(
   };
 
   const cleanColors = sanitizeColorVariants(product.colors);
+  setOrDelete(
+    'compareAtPrice',
+    typeof product.compareAtPrice === 'number' && Number.isFinite(product.compareAtPrice) && product.compareAtPrice > 0
+      ? Math.min(50000000, Math.max(0, Math.round(product.compareAtPrice)))
+      : undefined,
+  );
   setOrDelete('colors', cleanColors);
   setOrDelete('sizeStock', hasSizeStock ? cleanSizeStock : undefined);
   setOrDelete('unlimitedStock', product.unlimitedStock ? true : undefined);
@@ -1589,9 +1593,14 @@ function buildProductWriteFields(
       : undefined,
   );
   setOrDelete('dropTag', product.dropTag?.trim() ? product.dropTag.trim().slice(0, 40) : undefined);
+  setOrDelete('brand', product.brand?.trim() ? product.brand.trim().slice(0, 40) : undefined);
   setOrDelete(
     'imageUrl',
     product.imageUrl?.trim() ? product.imageUrl.trim().slice(0, 450000) : undefined,
+  );
+  setOrDelete(
+    'hoverImageUrl',
+    product.hoverImageUrl?.trim() ? product.hoverImageUrl.trim().slice(0, 450000) : undefined,
   );
   setOrDelete(
     'galleryUrls',

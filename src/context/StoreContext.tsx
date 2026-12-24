@@ -100,6 +100,8 @@ interface StoreContextValue {
   setDiscountFilter: (val: DiscountFilter) => void;
   selectedSize: string;
   setSelectedSize: (val: string) => void;
+  selectedBrand: string;
+  setSelectedBrand: (brand: string) => void;
   inStockOnly: boolean;
   setInStockOnly: (val: boolean | ((prev: boolean) => boolean)) => void;
   activeFilterCount: number;
@@ -182,6 +184,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [addedFilter, setAddedFilter] = useState<AddedWindowFilter>('all');
   const [discountFilter, setDiscountFilter] = useState<DiscountFilter>('all');
   const [selectedSize, setSelectedSize] = useState<string>('ALL');
+  const [selectedBrand, setSelectedBrand] = useState<string>('ALL');
   const [inStockOnly, setInStockOnly] = useState<boolean>(false);
 
   const activeFilterCount = useMemo(() => {
@@ -191,9 +194,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (addedFilter !== 'all') count += 1;
     if (discountFilter !== 'all') count += 1;
     if (selectedSize !== 'ALL') count += 1;
+    if (selectedBrand !== 'ALL') count += 1;
     if (inStockOnly) count += 1;
     return count;
-  }, [collectionCategory, priceFilter, addedFilter, discountFilter, selectedSize, inStockOnly]);
+  }, [collectionCategory, priceFilter, addedFilter, discountFilter, selectedSize, selectedBrand, inStockOnly]);
 
   const resetCollectionFilters = useCallback(() => {
     setCollectionCategory('ALL');
@@ -201,6 +205,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setAddedFilter('all');
     setDiscountFilter('all');
     setSelectedSize('ALL');
+    setSelectedBrand('ALL');
     setInStockOnly(false);
   }, []);
 
@@ -755,6 +760,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setDiscountFilter,
     selectedSize,
     setSelectedSize,
+    selectedBrand,
+    setSelectedBrand,
     inStockOnly,
     setInStockOnly,
     activeFilterCount,
