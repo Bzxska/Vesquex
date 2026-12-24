@@ -22,11 +22,11 @@ export const DEFAULT_STORE_CONFIG: StoreConfig = {
   flatShippingFee: 10000,
   reservationWindowHours: 24,
   categories: [
-    { id: 'Outerwear', label: 'Гадуур хувцас' },
-    { id: 'Hoodies', label: 'Хүди' },
-    { id: 'Tees', label: 'Футболк' },
-    { id: 'Bottoms', label: 'Өмд' },
-    { id: 'Accessories', label: 'Малгай & Хэрэгсэл' },
+    { id: 'Outerwear', label: 'Гадуур хувцас (Outerwear)' },
+    { id: 'Hoodies', label: 'Хүди (Hoodies)' },
+    { id: 'Tees', label: 'Футболк (Tees)' },
+    { id: 'Bottoms', label: 'Өмд (Bottoms)' },
+    { id: 'Accessories', label: 'Малгай & Хэрэгсэл (Accessories)' },
   ],
   promoCodes: [
     {

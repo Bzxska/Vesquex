@@ -77,6 +77,26 @@ export function CatalogTab() {
 
   // Category CRUD state
   const [newCatLabel, setNewCatLabel] = useState('');
+  const [editingCatId, setEditingCatId] = useState<string | null>(null);
+  const [editingCatLabel, setEditingCatLabel] = useState('');
+
+  const renderCategoryLabel = (label: string) => {
+    const parts = label.split(/(\([^)]+\))/g);
+    return (
+      <span>
+        {parts.map((part, i) => {
+          if (part.startsWith('(') && part.endsWith(')')) {
+            return (
+              <span key={i} className="text-[#686A78]">
+                {part}
+              </span>
+            );
+          }
+          return <span key={i} className="text-[#F2F3F7]">{part}</span>;
+        })}
+      </span>
+    );
+  };
 
   const getCategoryLabel = (catId: string) =>
     storeConfig.categories.find((c) => c.id === catId)?.label ?? catId;
@@ -363,7 +383,9 @@ export function CatalogTab() {
       );
       return;
     }
-    const baseId = label.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 36) || `cat-${Date.now()}`;
+    const match = label.match(/\(([^)]+)\)/);
+    const rawId = match ? match[1] : label;
+    const baseId = rawId.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 36) || `cat-${Date.now()}`;
     let uniqueId = baseId;
     let counter = 2;
     while (storeConfig.categories.some((c) => c.id.toLowerCase() === uniqueId.toLowerCase())) {
@@ -381,6 +403,29 @@ export function CatalogTab() {
         err instanceof Error
           ? err.message
           : tx(lang, 'Ангилал нэмж чадсангүй.', 'Could not add category.'),
+      );
+    }
+  };
+
+  const handleSaveEditCategory = async (id: string) => {
+    const label = editingCatLabel.trim().slice(0, 60);
+    if (!label) return;
+    const nextCategories = storeConfig.categories.map((c) =>
+      c.id === id ? { ...c, label } : c
+    );
+    try {
+      await saveStoreConfigAdmin({
+        ...storeConfig,
+        categories: nextCategories,
+      });
+      setEditingCatId(null);
+      setEditingCatLabel('');
+      setFeedback(tx(lang, `Ангилал шинэчлэгдлээ.`, `Category updated.`));
+    } catch (err: unknown) {
+      setFeedback(
+        err instanceof Error
+          ? err.message
+          : tx(lang, 'Ангилал шинэчилж чадсангүй.', 'Could not update category.'),
       );
     }
   };
@@ -636,8 +681,8 @@ export function CatalogTab() {
             onChange={(e) => setNewCatLabel(e.target.value)}
             placeholder={tx(
               lang,
-              'Шинэ ангиллын нэр (жишээ нь: Сүлжмэл)',
-              'New category label (e.g. Knitwear)',
+              'Шинэ ангиллын нэр (жишээ нь: Малгай (Hat))',
+              'New category label (e.g. Hat (Малгай))',
             )}
             className="flex-1 px-3 py-2 bg-[#040407] border border-white/15 text-xs text-[#FFFFFF] placeholder:text-[#686A78] focus:outline-none focus:border-[#FFFFFF]"
           />
@@ -652,47 +697,87 @@ export function CatalogTab() {
         <div className="flex flex-col divide-y divide-[#181822] border border-[#1E1E29]">
           {storeConfig.categories.map((cat, idx) => (
             <div key={cat.id} className="px-3 py-2 flex items-center justify-between text-xs bg-[#09090D]">
-              <span>
-                <strong className="text-[#F2F3F7]">{cat.label}</strong>{' '}
-                <span className="font-mono text-[#6B6C7A]">({cat.id})</span>
-              </span>
-              <div className="flex items-center gap-1 text-[#9899A6]">
-                <button
-                  type="button"
-                  onClick={() => void handleMoveCategory(idx, -1)}
-                  className="p-1 hover:bg-[#1C1C26] hover:text-[#F2F3F7] cursor-pointer"
-                >
-                  <ArrowUp className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleMoveCategory(idx, 1)}
-                  className="p-1 hover:bg-[#1C1C26] hover:text-[#F2F3F7] cursor-pointer"
-                >
-                  <ArrowDown className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  disabled={storeConfig.categories.length <= 1}
-                  title={
-                    storeConfig.categories.length <= 1
-                      ? tx(
-                          lang,
-                          'Сүүлийн ангиллыг устгах боломжгүй (дор хаяж 2 байж устгана)',
-                          'Cannot delete the last category (need at least 2)',
-                        )
-                      : tx(lang, 'Ангилал устгах', 'Delete category')
-                  }
-                  onClick={() => void handleRemoveCategory(cat.id)}
-                  className={`p-1 ${
-                    storeConfig.categories.length <= 1
-                      ? 'text-[#555766] cursor-not-allowed opacity-50'
-                      : 'text-[#FF4D5E] hover:bg-[#1D0E12] cursor-pointer'
-                  }`}
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
+              {editingCatId === cat.id ? (
+                <div className="flex items-center gap-2 flex-1 mr-2">
+                  <input
+                    type="text"
+                    value={editingCatLabel}
+                    onChange={(e) => setEditingCatLabel(e.target.value)}
+                    className="flex-1 px-2.5 py-1 bg-[#040407] border border-white/25 text-xs text-[#FFFFFF] focus:outline-none focus:border-[#FFFFFF]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleSaveEditCategory(cat.id)}
+                    className="px-2.5 py-1 bg-white text-black font-semibold text-[11px] cursor-pointer"
+                  >
+                    {tx(lang, 'Хадгалах', 'Save')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingCatId(null);
+                      setEditingCatLabel('');
+                    }}
+                    className="px-2 py-1 text-[#9899A6] hover:text-[#FFFFFF] cursor-pointer text-[11px]"
+                  >
+                    {tx(lang, 'Болих', 'Cancel')}
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <strong className="text-[#F2F3F7]">{renderCategoryLabel(cat.label)}</strong>
+                </div>
+              )}
+
+              {editingCatId !== cat.id && (
+                <div className="flex items-center gap-1 text-[#9899A6]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingCatId(cat.id);
+                      setEditingCatLabel(cat.label);
+                    }}
+                    className="px-2 py-1 border border-white/15 bg-white/[0.04] text-[#FFFFFF] hover:border-white/40 cursor-pointer text-[11px]"
+                  >
+                    {tx(lang, 'Засах', 'Edit')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleMoveCategory(idx, -1)}
+                    className="p-1 hover:bg-[#1C1C26] hover:text-[#F2F3F7] cursor-pointer"
+                  >
+                    <ArrowUp className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleMoveCategory(idx, 1)}
+                    className="p-1 hover:bg-[#1C1C26] hover:text-[#F2F3F7] cursor-pointer"
+                  >
+                    <ArrowDown className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={storeConfig.categories.length <= 1}
+                    title={
+                      storeConfig.categories.length <= 1
+                        ? tx(
+                            lang,
+                            'Сүүлийн ангиллыг устгах боломжгүй (дор хаяж 2 байж устгана)',
+                            'Cannot delete the last category (need at least 2)',
+                          )
+                        : tx(lang, 'Ангилал устгах', 'Delete category')
+                    }
+                    onClick={() => void handleRemoveCategory(cat.id)}
+                    className={`p-1 ${
+                      storeConfig.categories.length <= 1
+                        ? 'text-[#555766] cursor-not-allowed opacity-50'
+                        : 'text-[#FF4D5E] hover:bg-[#1D0E12] cursor-pointer'
+                    }`}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
             </div>
           ))}
         </div>
