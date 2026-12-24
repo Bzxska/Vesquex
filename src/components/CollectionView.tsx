@@ -848,9 +848,6 @@ export function CollectionView() {
                                 {categoryLabel}
                                 {product.dropTag ? ` · ${product.dropTag}` : ''}
                               </span>
-                              <span className="hidden md:inline font-mono text-[10px] text-[#737584] shrink-0">
-                                {product.sku}
-                              </span>
                             </div>
 
                             <div className="flex items-baseline justify-between gap-2">
@@ -1013,9 +1010,6 @@ export function CollectionView() {
                               </span>
                             )}
                           </div>
-                          <span className="hidden sm:inline font-mono text-[9px] text-[#737584] truncate shrink-0">
-                            {product.sku}
-                          </span>
                         </div>
                       </div>
                     </button>

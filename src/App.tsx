@@ -1,23 +1,60 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { StoreProvider, useStore } from './context/StoreContext';
 import { Header } from './components/Header';
 import { HomeView } from './components/HomeView';
-import { CollectionView } from './components/CollectionView';
-import { SizingView } from './components/SizingView';
-import { AdminPortal } from './components/admin/AdminPortal';
 import { Footer } from './components/Footer';
-import { ProductDetailModal } from './components/ProductDetailModal';
-import { CartDrawer } from './components/CartDrawer';
-import { CheckoutModal } from './components/CheckoutModal';
-import { OrderTrackerModal } from './components/OrderTrackerModal';
-import { AccountModal } from './components/AccountModal';
-import { FilterDrawer } from './components/FilterDrawer';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { tx } from './utils/i18n';
 
+const CollectionView = lazy(() =>
+  import('./components/CollectionView').then((m) => ({ default: m.CollectionView })),
+);
+const SizingView = lazy(() =>
+  import('./components/SizingView').then((m) => ({ default: m.SizingView })),
+);
+const AdminPortal = lazy(() =>
+  import('./components/admin/AdminPortal').then((m) => ({ default: m.AdminPortal })),
+);
+const ProductDetailModal = lazy(() =>
+  import('./components/ProductDetailModal').then((m) => ({ default: m.ProductDetailModal })),
+);
+const CartDrawer = lazy(() =>
+  import('./components/CartDrawer').then((m) => ({ default: m.CartDrawer })),
+);
+const CheckoutModal = lazy(() =>
+  import('./components/CheckoutModal').then((m) => ({ default: m.CheckoutModal })),
+);
+const OrderTrackerModal = lazy(() =>
+  import('./components/OrderTrackerModal').then((m) => ({ default: m.OrderTrackerModal })),
+);
+const AccountModal = lazy(() =>
+  import('./components/AccountModal').then((m) => ({ default: m.AccountModal })),
+);
+const FilterDrawer = lazy(() =>
+  import('./components/FilterDrawer').then((m) => ({ default: m.FilterDrawer })),
+);
+
+function RouteLoadingFallback() {
+  return (
+    <div className="min-h-[60vh] flex items-center justify-center bg-[#040407]">
+      <div className="w-6 h-6 border-2 border-white/20 border-t-[#FF4D5A] rounded-full animate-spin" />
+    </div>
+  );
+}
+
 function VesquexShell() {
-  const { route, firebaseOffline, lang } = useStore();
+  const {
+    route,
+    firebaseOffline,
+    lang,
+    selectedProduct,
+    isCartOpen,
+    isCheckoutOpen,
+    isTrackerOpen,
+    isAccountOpen,
+    isFilterDrawerOpen,
+  } = useStore();
 
   return (
     <div className="min-h-screen flex flex-col bg-[#040407] text-[#F5F6FA]">
@@ -35,20 +72,24 @@ function VesquexShell() {
 
       <main className="flex-1">
         {route === '/' && <HomeView />}
-        {route === '/collection' && <CollectionView />}
-        {route === '/sizing' && <SizingView />}
-        {route === '/admin' && <AdminPortal />}
+        <Suspense fallback={<RouteLoadingFallback />}>
+          {route === '/collection' && <CollectionView />}
+          {route === '/sizing' && <SizingView />}
+          {route === '/admin' && <AdminPortal />}
+        </Suspense>
       </main>
 
       <Footer />
 
-      {/* Interactive Overlays */}
-      <ProductDetailModal />
-      <CartDrawer />
-      <CheckoutModal />
-      <OrderTrackerModal />
-      <AccountModal />
-      <FilterDrawer />
+      {/* Interactive Overlays — mounted only when open to eliminate idle re-renders */}
+      <Suspense fallback={null}>
+        {selectedProduct && <ProductDetailModal />}
+        {isCartOpen && <CartDrawer />}
+        {isCheckoutOpen && <CheckoutModal />}
+        {isTrackerOpen && <OrderTrackerModal />}
+        {isAccountOpen && <AccountModal />}
+        {isFilterDrawerOpen && <FilterDrawer />}
+      </Suspense>
       <MobileBottomNav />
     </div>
   );

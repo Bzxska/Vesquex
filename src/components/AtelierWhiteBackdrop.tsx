@@ -12,7 +12,7 @@ interface AtelierWhiteBackdropProps {
  * - Central slow-rotating rose & obsidian celestial astrolabe ring + sweeping orbital ribbons
  * - Precision couture pattern-cutting margin ruler ticks & corner crop marks
  */
-export function AtelierWhiteBackdrop({ className = '' }: AtelierWhiteBackdropProps) {
+export const AtelierWhiteBackdrop = React.memo(function AtelierWhiteBackdrop({ className = '' }: AtelierWhiteBackdropProps) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const orbGradId = `vsq-wb-orb-${uid}`;
   const prismGradId = `vsq-wb-prism-${uid}`;
@@ -22,6 +22,7 @@ export function AtelierWhiteBackdrop({ className = '' }: AtelierWhiteBackdropPro
   return (
     <div
       aria-hidden="true"
+      style={{ contain: 'layout style paint' }}
       className={`pointer-events-none select-none absolute inset-0 overflow-hidden ${className}`}
     >
       {/* Luminous Rose-Pink Silk Atmospheric Prism & Wide Feathered Blush Blooms */}
@@ -369,4 +370,4 @@ export function AtelierWhiteBackdrop({ className = '' }: AtelierWhiteBackdropPro
       </svg>
     </div>
   );
-}
+});

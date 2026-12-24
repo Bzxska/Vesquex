@@ -11,7 +11,7 @@ interface SpaceBackdropProps {
  * - Varied celestial objects (ringed planet, crescent eclipse, orbital probe, binary moons)
  * - Multi-scale 4-point starburst flares & micro-stars in silver-white + coral/crimson
  */
-export function SpaceBackdrop({ variant = 'dark', className = '' }: SpaceBackdropProps) {
+export const SpaceBackdrop = React.memo(function SpaceBackdrop({ variant = 'dark', className = '' }: SpaceBackdropProps) {
   const isLight = variant === 'light';
   const strokePrimary = isLight ? 'rgba(5, 5, 7, 0.14)' : 'rgba(255, 255, 255, 0.17)';
   const strokeSubtle = isLight ? 'rgba(5, 5, 7, 0.08)' : 'rgba(255, 195, 204, 0.11)';
@@ -54,6 +54,7 @@ export function SpaceBackdrop({ variant = 'dark', className = '' }: SpaceBackdro
       viewBox="0 0 1440 900"
       preserveAspectRatio="xMidYMid slice"
       fill="none"
+      style={{ contain: 'layout style paint' }}
       className={`pointer-events-none select-none absolute inset-0 w-full h-full ${className}`}
     >
       <defs>
@@ -190,4 +191,4 @@ export function SpaceBackdrop({ variant = 'dark', className = '' }: SpaceBackdro
       )}
     </svg>
   );
-}
+});

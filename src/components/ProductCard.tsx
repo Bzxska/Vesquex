@@ -19,7 +19,7 @@ interface ProductCardProps {
   surface?: 'light' | 'dark';
 }
 
-export function ProductCard({ product, onSelect, surface = 'dark' }: ProductCardProps) {
+export const ProductCard = React.memo(function ProductCard({ product, onSelect, surface = 'dark' }: ProductCardProps) {
   const { storeConfig, lang } = useStore();
   const colors = product.colors ?? [];
   const defaultColor = colors[0]?.name || '';
@@ -97,13 +97,6 @@ export function ProductCard({ product, onSelect, surface = 'dark' }: ProductCard
             <span className="truncate">
               {renderCategoryLabel(categoryLabel)}
               {product.dropTag ? ` · ${product.dropTag}` : ''}
-            </span>
-            <span
-              className={`font-mono text-[11px] shrink-0 ${
-                isLight ? 'text-[#737584]' : 'text-[#7B7D8C]'
-              }`}
-            >
-              {product.sku}
             </span>
           </div>
 
@@ -217,4 +210,4 @@ export function ProductCard({ product, onSelect, surface = 'dark' }: ProductCard
       )}
     </article>
   );
-}
+});

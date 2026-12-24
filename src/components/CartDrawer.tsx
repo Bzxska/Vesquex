@@ -186,7 +186,7 @@ export function CartDrawer() {
 
                     <p className="text-xs text-[#9899A6] font-mono mt-0.5">
                       {item.color ? `${item.color} · ` : ''}
-                      {tx(lang, 'Хэмжээ', 'Size')} {item.size} · {item.sku}
+                      {tx(lang, 'Хэмжээ', 'Size')} {item.size}
                     </p>
 
                     {isBlocked ? (

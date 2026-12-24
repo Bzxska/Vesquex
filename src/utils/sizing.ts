@@ -17,12 +17,73 @@ export interface SizingRecommendation {
   note: string;
 }
 
-export function parseNumericRange(rangeStr: string): [number, number] | null {
-  const matches = rangeStr.match(/\d+(?:\.\d+)?/g);
+export function parseNumericRange(rangeStr?: unknown): [number, number] | null {
+  if (typeof rangeStr !== 'string') return null;
+  const trimmed = rangeStr.trim();
+  if (!trimmed) return null;
+  const matches = trimmed.match(/\d+(?:\.\d+)?/g);
   if (!matches || matches.length === 0) return null;
   const nums = matches.map(Number).filter(Number.isFinite);
+  if (nums.length === 0) return null;
   if (nums.length === 1) return [nums[0], nums[0]];
   return [Math.min(nums[0], nums[1]), Math.max(nums[0], nums[1])];
+}
+
+export function normalizeCustomSizeChartData(
+  columns?: string[],
+  rows?: CustomSizeChartRow[],
+): { columns: string[]; rows: CustomSizeChartRow[] } {
+  const safeCols = Array.isArray(columns) ? columns.map((c) => (typeof c === 'string' ? c : '')) : [];
+  const safeRows = Array.isArray(rows) ? rows : [];
+
+  // Detect legacy custom tables where Height/Weight were stored inside `columns` & `values`
+  const needsLegacyExtract = safeRows.some(
+    (r) => typeof r?.heightRange !== 'string' || typeof r?.weightRange !== 'string',
+  );
+  const heightColIdx = needsLegacyExtract
+    ? safeCols.findIndex((c) => /өндөр|height/i.test(c))
+    : -1;
+  const weightColIdx = needsLegacyExtract
+    ? safeCols.findIndex((c, idx) => idx !== heightColIdx && /жин|weight/i.test(c))
+    : -1;
+
+  const dropIndices = new Set<number>();
+  if (heightColIdx >= 0) dropIndices.add(heightColIdx);
+  if (weightColIdx >= 0) dropIndices.add(weightColIdx);
+
+  const normalizedColumns =
+    dropIndices.size > 0 ? safeCols.filter((_, idx) => !dropIndices.has(idx)) : safeCols;
+
+  const normalizedRows: CustomSizeChartRow[] = safeRows.map((raw) => {
+    const rawValues = Array.isArray(raw?.values)
+      ? raw.values.map((v) => (typeof v === 'string' ? v : ''))
+      : [];
+    const heightRange =
+      typeof raw?.heightRange === 'string'
+        ? raw.heightRange
+        : heightColIdx >= 0
+          ? rawValues[heightColIdx] ?? ''
+          : '';
+    const weightRange =
+      typeof raw?.weightRange === 'string'
+        ? raw.weightRange
+        : weightColIdx >= 0
+          ? rawValues[weightColIdx] ?? ''
+          : '';
+    const values =
+      dropIndices.size > 0
+        ? rawValues.filter((_, idx) => !dropIndices.has(idx))
+        : rawValues;
+
+    return {
+      size: typeof raw?.size === 'string' ? raw.size : '',
+      heightRange,
+      weightRange,
+      values,
+    };
+  });
+
+  return { columns: normalizedColumns, rows: normalizedRows };
 }
 
 export function resolveChartModeForProduct(
@@ -72,6 +133,12 @@ export function getEffectiveSizeChartData(
     product.customSizeChart?.bottoms?.length
       ? product.customSizeChart.bottoms
       : globalCharts.bottoms;
+  const normalizedCustom = product.customSizeChart
+    ? normalizeCustomSizeChartData(
+        product.customSizeChart.columns,
+        product.customSizeChart.rows,
+      )
+    : undefined;
 
   return {
     mode,
@@ -83,8 +150,8 @@ export function getEffectiveSizeChartData(
       product.customSizeChart?.accessoryRange || globalCharts.accessoryRange,
     accessoryNote:
       product.customSizeChart?.accessoryNote || globalCharts.accessoryNote,
-    customColumns: product.customSizeChart?.columns,
-    customRows: product.customSizeChart?.rows,
+    customColumns: normalizedCustom?.columns,
+    customRows: normalizedCustom?.rows,
   };
 }
 
@@ -121,15 +188,21 @@ export function calculateRecommendedSize(
     };
   }
 
+  const normalizedCustomRows =
+    mode === 'custom'
+      ? normalizeCustomSizeChartData(
+          product.customSizeChart?.columns,
+          product.customSizeChart?.rows,
+        ).rows
+      : [];
+
   const rawRows: (TopSizeRow | BottomSizeRow | CustomSizeChartRow)[] =
     mode === 'bottoms'
       ? product.customSizeChart?.bottoms?.length
         ? product.customSizeChart.bottoms
         : globalCharts.bottoms
       : mode === 'custom'
-        ? product.customSizeChart?.rows?.length
-          ? product.customSizeChart.rows
-          : []
+        ? normalizedCustomRows
         : product.customSizeChart?.tops?.length
           ? product.customSizeChart.tops
           : mode === 'tees'

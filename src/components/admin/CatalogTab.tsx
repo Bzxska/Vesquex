@@ -38,7 +38,7 @@ function createBlankProduct(
   return {
     id: '',
     name: '',
-    sku: 'VSQ-NEW-001',
+    sku: '',
     category: defaultCategory || 'Hoodies',
     price: 180000,
     description: '',
@@ -142,7 +142,7 @@ export function CatalogTab() {
 
   const handlePrimaryImageUpload = async (file: File | undefined) => {
     if (!file || !editing) return;
-    const productIdHint = editing.id || sanitizeDocId(`${editing.sku}-${editing.name}`);
+    const productIdHint = editing.id || sanitizeDocId(editing.name || 'product');
     setPrimaryUploadPct(10);
     setModalFeedback(null);
     try {
@@ -177,7 +177,7 @@ export function CatalogTab() {
 
   const handleHoverImageUpload = async (file: File | undefined) => {
     if (!file || !editing) return;
-    const productIdHint = editing.id || sanitizeDocId(`${editing.sku}-${editing.name}`);
+    const productIdHint = editing.id || sanitizeDocId(editing.name || 'product');
     setHoverUploadPct(10);
     setModalFeedback(null);
     try {
@@ -212,7 +212,7 @@ export function CatalogTab() {
 
   const handleVariantImageUpload = async (variantIdx: number, file: File | undefined) => {
     if (!file || !editing) return;
-    const productIdHint = editing.id || sanitizeDocId(`${editing.sku}-${editing.name}`);
+    const productIdHint = editing.id || sanitizeDocId(editing.name || 'product');
     setVariantUploadIdx(variantIdx);
     setModalFeedback(null);
     try {
@@ -250,7 +250,11 @@ export function CatalogTab() {
     e.preventDefault();
     if (!editing) return;
     const cleanName = editing.name.trim();
-    const cleanSku = editing.sku.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    const existingSku = (editing.sku ?? '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    const cleanSku =
+      existingSku.length >= 2
+        ? existingSku
+        : `VSQ-${Date.now().toString(36).toUpperCase().slice(-6)}${Math.random().toString(36).toUpperCase().slice(2, 4)}`;
     const cleanFabric = editing.fabricSpec.trim();
 
     if (cleanName.length < 2) {
@@ -260,17 +264,6 @@ export function CatalogTab() {
           lang,
           'Бүтээгдэхүүний нэрийг дор хаяж 2 тэмдэгтээр оруулна уу.',
           'Please enter a product name (at least 2 characters).',
-        ),
-      });
-      return;
-    }
-    if (cleanSku.length < 2) {
-      setModalFeedback({
-        type: 'error',
-        text: tx(
-          lang,
-          'SKU кодыг англи үсэг/тоогоор дор хаяж 2 тэмдэгтээр оруулна уу (жишээ: VSQ-001).',
-          'Please enter a valid SKU using A-Z, 0-9, _ or - (min 2 chars).',
         ),
       });
       return;
@@ -587,20 +580,22 @@ export function CatalogTab() {
                     </div>
                     <div>
                       <div className="font-semibold text-[#F2F3F7]">{p.name}</div>
-                      <div className="font-mono text-[11px] text-[#6B6C7A] flex items-center gap-2">
-                        <span>{p.sku}</span>
-                        {p.colors && p.colors.length > 0 && (
-                          <span className="inline-flex items-center gap-1" title={p.colors.map((c) => c.name).join(', ')}>
-                            {p.colors.slice(0, 5).map((c) => (
-                              <span
-                                key={c.name}
-                                className="w-2.5 h-2.5 rounded-full border border-white/30"
-                                style={{ backgroundColor: c.hex }}
-                              />
-                            ))}
-                          </span>
-                        )}
-                      </div>
+                      {(p.brand || (p.colors && p.colors.length > 0)) && (
+                        <div className="font-mono text-[11px] text-[#6B6C7A] flex items-center gap-2 mt-0.5">
+                          {p.brand && <span>{p.brand}</span>}
+                          {p.colors && p.colors.length > 0 && (
+                            <span className="inline-flex items-center gap-1" title={p.colors.map((c) => c.name).join(', ')}>
+                              {p.colors.slice(0, 5).map((c) => (
+                                <span
+                                  key={c.name}
+                                  className="w-2.5 h-2.5 rounded-full border border-white/30"
+                                  style={{ backgroundColor: c.hex }}
+                                />
+                              ))}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </td>
@@ -868,18 +863,6 @@ export function CatalogTab() {
                   value={editing.name}
                   onChange={(e) => setEditing({ ...editing, name: e.target.value })}
                   className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
-                />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="font-semibold text-[#9899A6]">
-                  {tx(lang, 'SKU код (A-Z0-9_-) *', 'SKU (A-Z0-9_-) *')}
-                </span>
-                <input
-                  type="text"
-                  required
-                  value={editing.sku}
-                  onChange={(e) => setEditing({ ...editing, sku: e.target.value.toUpperCase() })}
-                  className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#FFFFFF]"
                 />
               </label>
               <label className="flex flex-col gap-1">
@@ -1764,7 +1747,7 @@ export function CatalogTab() {
                                 </td>
                                 <td className="py-1 pr-1">
                                   <input
-                                    value={row.heightRange}
+                                    value={row.heightRange ?? ''}
                                     onChange={(e) => updateRowField('heightRange', e.target.value)}
                                     className="w-20 px-1.5 py-1 bg-[#040407] border border-white/15 text-[#FFFFFF]"
                                     placeholder="165-175"
@@ -1772,7 +1755,7 @@ export function CatalogTab() {
                                 </td>
                                 <td className="py-1 pr-1">
                                   <input
-                                    value={row.weightRange}
+                                    value={row.weightRange ?? ''}
                                     onChange={(e) => updateRowField('weightRange', e.target.value)}
                                     className="w-16 px-1.5 py-1 bg-[#040407] border border-white/15 text-[#FFFFFF]"
                                     placeholder="55-68"

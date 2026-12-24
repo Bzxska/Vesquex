@@ -313,19 +313,21 @@ export function ProfitTab({ onOpenCatalog }: { onOpenCatalog?: () => void }) {
                 <tr key={row.productId} className="hover:bg-[#13131B] transition-colors">
                   <td className="py-2.5 px-3">
                     <div className="font-semibold text-[#F2F3F7]">{row.name}</div>
-                    <div className="font-mono text-[10px] text-[#6B6C7A] flex items-center gap-2">
-                      <span>{row.sku}</span>
-                      {!row.hasCost && (
-                        <span className="text-[#FBBF24]">
-                          · {tx(lang, 'Өртөг оруулаагүй', 'No cost set')}
-                        </span>
-                      )}
-                      {!row.active && (
-                        <span className="text-[#7D7F8E]">
-                          · {tx(lang, 'Идэвхгүй', 'Inactive')}
-                        </span>
-                      )}
-                    </div>
+                    {(!row.hasCost || !row.active) && (
+                      <div className="font-mono text-[10px] text-[#6B6C7A] flex items-center gap-2 mt-0.5">
+                        {!row.hasCost && (
+                          <span className="text-[#FBBF24]">
+                            {tx(lang, 'Өртөг оруулаагүй', 'No cost set')}
+                          </span>
+                        )}
+                        {!row.active && (
+                          <span className="text-[#7D7F8E]">
+                            {!row.hasCost ? '· ' : ''}
+                            {tx(lang, 'Идэвхгүй', 'Inactive')}
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </td>
                   <td className="py-2.5 px-3 font-mono text-right tabular-nums text-[#9D9FAA]">
                     {row.hasCost ? formatMnt(row.costPrice) : '—'}

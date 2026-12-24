@@ -498,7 +498,7 @@ export function OrdersTab() {
                     <span className="text-[#F5F6FA]">
                       {item.quantity}x {localizeSeedText(item.name, lang)} ·{' '}
                       {item.color ? `${item.color} · ` : ''}
-                      {tx(lang, 'Хэмжээ', 'Size')} {item.size} ({item.sku})
+                      {tx(lang, 'Хэмжээ', 'Size')} {item.size}
                     </span>
                     <span className="font-mono tabular-nums text-[#FFFFFF]">
                       {formatMnt(item.unitPrice * item.quantity)}

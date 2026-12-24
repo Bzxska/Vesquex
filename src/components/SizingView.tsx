@@ -354,7 +354,7 @@ export function SizingView() {
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <div>
                   <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#D91E36]">
-                    {chartLabelMap[chartData.mode]} · {targetProduct.sku}
+                    {chartLabelMap[chartData.mode]}
                   </p>
                   <h3 className="font-display text-lg sm:text-xl font-bold text-[#050507] mt-0.5">
                     {targetProduct.name} — {tx(lang, 'Хэмжээний хүснэгт', 'Size Table')}

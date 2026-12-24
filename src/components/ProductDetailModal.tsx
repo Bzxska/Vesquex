@@ -249,8 +249,12 @@ export function ProductDetailModal() {
             <div>
               <div className="flex items-center gap-2 text-xs text-[#9D9FAA]">
                 <span>{renderCategoryLabel(categoryLabel)}</span>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono">{selectedProduct.sku}</span>
+                {selectedProduct.brand && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="text-[#D4D6E0]">{selectedProduct.brand}</span>
+                  </>
+                )}
                 {selectedProduct.dropTag && (
                   <>
                     <span aria-hidden="true">·</span>

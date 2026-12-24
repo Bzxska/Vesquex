@@ -1548,9 +1548,19 @@ function buildProductWriteFields(
     ? deriveProductStock({ sizes: cleanSizes, stock: product.stock, sizeStock: cleanSizeStock })
     : Math.min(100000, Math.max(0, Math.floor(product.stock)));
 
+  const cleanedSku = (product.sku ?? '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, '')
+    .slice(0, 40);
+  const autoSku =
+    cleanedSku.length >= 2
+      ? cleanedSku
+      : `VSQ-${Date.now().toString(36).toUpperCase().slice(-6)}${Math.random().toString(36).toUpperCase().slice(2, 4)}`;
+
   const payload: Record<string, unknown> = {
     name: product.name.trim().slice(0, 120),
-    sku: product.sku.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 40),
+    sku: autoSku,
     category: product.category.trim().slice(0, 40),
     price: Math.min(50000000, Math.max(0, Math.round(product.price))),
     description: product.description.trim().slice(0, 600),
@@ -1640,7 +1650,7 @@ export async function saveProductAdmin(
   product: Omit<Product, 'createdAtMs' | 'updatedAtMs'>,
   isEditingSeedFallback = false,
 ): Promise<string> {
-  const docId = sanitizeDocId(product.id || product.sku || product.name);
+  const docId = sanitizeDocId(product.id || product.name || product.sku);
   if (isEditingSeedFallback) {
     await ensureSeedPersistedBeforeMutation(docId);
   }

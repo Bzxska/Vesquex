@@ -314,7 +314,6 @@ export function AnalyticsTab() {
                 <thead>
                   <tr className="border-b border-white/15 text-[#7D7F8E]">
                     <th className="py-2 pr-3">{tx(lang, 'Бүтээгдэхүүн', 'Product')}</th>
-                    <th className="py-2 pr-3">{tx(lang, 'Код (SKU)', 'SKU')}</th>
                     <th className="py-2 pr-3 text-right">{tx(lang, 'Тоо ш', 'Units')}</th>
                     <th className="py-2 text-right">{tx(lang, 'Орлого', 'Revenue')}</th>
                   </tr>
@@ -325,7 +324,6 @@ export function AnalyticsTab() {
                       <td className="py-2.5 pr-3 font-medium text-[#FFFFFF]">
                         {localizeSeedText(p.name, lang)}
                       </td>
-                      <td className="py-2.5 pr-3 font-mono text-[#9D9FAA]">{p.sku}</td>
                       <td className="py-2.5 pr-3 font-mono text-right text-[#FFFFFF] tabular-nums">
                         {p.units}
                       </td>

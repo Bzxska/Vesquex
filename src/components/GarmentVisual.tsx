@@ -1,7 +1,5 @@
-import React, { useEffect, useId, useState } from 'react';
-import { useStore } from '../context/StoreContext';
+import React, { useEffect, useState } from 'react';
 import type { GarmentType, MotifType } from '../types/vesquex';
-import { tx } from '../utils/i18n';
 
 interface GarmentVisualProps {
   imageUrl?: string;
@@ -14,7 +12,13 @@ interface GarmentVisualProps {
   className?: string;
 }
 
-export function MotifGlyph({ motifType, className = 'w-4 h-4' }: { motifType: MotifType; className?: string }) {
+export const MotifGlyph = React.memo(function MotifGlyph({
+  motifType,
+  className = 'w-4 h-4',
+}: {
+  motifType: MotifType;
+  className?: string;
+}) {
   switch (motifType) {
     case 'spike':
       return (
@@ -61,7 +65,7 @@ export function MotifGlyph({ motifType, className = 'w-4 h-4' }: { motifType: Mo
         </svg>
       );
   }
-}
+});
 
 function GarmentSchematicSvg({ garmentType, compact }: { garmentType: GarmentType; compact?: boolean }) {
   const sizeClass = compact ? 'w-11 h-9' : 'w-44 h-36';
@@ -123,60 +127,19 @@ function GarmentSchematicSvg({ garmentType, compact }: { garmentType: GarmentTyp
   }
 }
 
-function SculptedWhiteBackdropSvg({ compact }: { compact?: boolean }) {
-  const reactId = useId();
-  const gradId = `vsq-portal-${reactId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
-  return (
-    <svg
-      viewBox="0 0 400 300"
-      preserveAspectRatio="none"
-      aria-hidden="true"
-      className="absolute inset-0 w-full h-full pointer-events-none select-none"
-    >
-      <defs>
-        <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="1" />
-          <stop offset="100%" stopColor="#F4F5F8" stopOpacity="0.96" />
-        </linearGradient>
-      </defs>
-
-      {/* Clean architectural white studio frame */}
-      <path
-        d="M36 22 L338 14 L382 54 L374 268 L334 286 L58 282 L18 244 L22 52 Z"
-        fill={`url(#${gradId})`}
-        stroke="#050507"
-        strokeOpacity="0.06"
-        strokeWidth="1"
-      />
-
-      {!compact && (
-        <path
-          d="M36 22 L18 52 M338 14 L382 54 M374 268 L334 286"
-          stroke="#050507"
-          strokeOpacity="0.14"
-          strokeWidth="1.2"
-          fill="none"
-        />
-      )}
-    </svg>
-  );
-}
-
 function isDarkBackedPhoto(url: string): boolean {
   return /(_dark_|hero_)/i.test(url);
 }
 
-export function GarmentVisual({
+export const GarmentVisual = React.memo(function GarmentVisual({
   imageUrl,
   secondaryImageUrl,
   name,
-  sku,
   garmentType,
   motifType,
   compact = false,
   className = 'w-full h-full',
 }: GarmentVisualProps) {
-  const { lang } = useStore();
   const [imgFailed, setImgFailed] = useState(false);
   const [secondaryFailed, setSecondaryFailed] = useState(false);
 
@@ -204,8 +167,13 @@ export function GarmentVisual({
         className="absolute inset-0 vsq-garment-aura opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none"
       />
 
-      {/* Sculpted Faceted Arch & Color-Blend Backdrop */}
-      <SculptedWhiteBackdropSvg compact={compact} />
+      {/* Lightweight Pure-CSS Studio Frame Inset */}
+      {!compact && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-2.5 border border-[#050507]/[0.06] pointer-events-none"
+        />
+      )}
 
       {hasPrimary ? (
         <div
@@ -220,7 +188,7 @@ export function GarmentVisual({
             decoding="async"
             referrerPolicy="no-referrer"
             onError={() => setImgFailed(true)}
-            className={`${className} transition-transform duration-300 ease-out group-hover:scale-[1.03] ${
+            className={`${className} transition-transform duration-200 ease-out group-hover:scale-[1.03] ${
               primaryIsDark
                 ? 'object-cover vsq-garment-prism-clip shadow-[0_12px_28px_-14px_rgba(5,5,7,0.45)]'
                 : 'object-contain vsq-garment-cutout-light'
@@ -233,9 +201,9 @@ export function GarmentVisual({
           {!compact && (
             <div className="flex items-center gap-2 text-[11px] font-mono tracking-wider text-[#3F414E]">
               <MotifGlyph motifType={motifType} className="w-3.5 h-3.5 text-[#D91E36]" />
-              <span>{sku || garmentType.toUpperCase()}</span>
+              <span>{garmentType.toUpperCase()}</span>
               <span aria-hidden="true">·</span>
-              <span>{tx(lang, 'Студийн архив', 'Studio Archive')}</span>
+              <span>Студийн архив</span>
             </div>
           )}
         </div>
@@ -244,9 +212,9 @@ export function GarmentVisual({
       {hasSecondary && (
         <div
           aria-hidden="true"
-          className={`absolute inset-0 z-20 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none ${
-            compact ? 'p-1' : secondaryIsDark ? 'p-2.5 sm:p-3.5' : 'p-1.5 sm:p-2'
-          }`}
+          className={`absolute inset-0 z-20 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none ${
+            secondaryIsDark ? '' : 'bg-white'
+          } ${compact ? 'p-1' : secondaryIsDark ? 'p-2.5 sm:p-3.5' : 'p-1.5 sm:p-2'}`}
         >
           <img
             src={secondaryImageUrl}
@@ -265,4 +233,4 @@ export function GarmentVisual({
       )}
     </div>
   );
-}
+});

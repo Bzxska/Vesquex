@@ -62,3 +62,37 @@ test('sizing calculator resolves accessories directly to universal size', () => 
   assert.equal(res.chartType, 'accessories');
   assert.equal(res.recommendedSize, 'OS');
 });
+
+test('sizing calculator handles legacy custom charts with undefined heightRange/weightRange without crashing', () => {
+  const legacyCustomProduct = {
+    ...SEED_PRODUCTS[0],
+    id: 'legacy-custom-test',
+    customSizeChart: {
+      mode: 'custom',
+      columns: ['Өндөр (см)', 'Жин (кг)', 'Цээж (см)'],
+      rows: [
+        { size: 'M', values: ['170-180', '65-78', '120'] },
+        { size: 'L', values: ['180-190', '78-92', '128'] },
+      ],
+    },
+  } as unknown as Product;
+
+  const res = calculateRecommendedSize(175, 72, legacyCustomProduct, DEFAULT_STORE_CONFIG.sizeCharts);
+  assert.equal(res.outOfRange, false);
+  assert.equal(res.chartType, 'custom');
+  assert.equal(res.recommendedSize, 'M');
+
+  const emptyLegacyProduct = {
+    ...SEED_PRODUCTS[0],
+    id: 'empty-legacy-custom-test',
+    customSizeChart: {
+      mode: 'custom',
+      columns: ['Цээж (см)'],
+      rows: [{ size: 'M', values: ['120'] }],
+    },
+  } as unknown as Product;
+
+  const emptyRes = calculateRecommendedSize(175, 72, emptyLegacyProduct, DEFAULT_STORE_CONFIG.sizeCharts);
+  assert.equal(emptyRes.outOfRange, true);
+  assert.equal(emptyRes.recommendedSize, 'Захиалгаар');
+});
