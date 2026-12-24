@@ -11,6 +11,7 @@ import {
   exportOrdersToCsv,
   formatShippingAddress,
   generateOrderNumber,
+  getProductColorOptions,
   getSizeStock,
   isProductLive,
   isProductSoldOut,
@@ -482,3 +483,26 @@ test('unlimitedStock reports sizes available with no sold-out state and ignores 
   assert.equal(isProductSoldOut(finiteZero), true);
   assert.equal(getSizeStock(finiteZero, 'M'), 0);
 });
+
+test('getProductColorOptions prepends main photo color and deduplicates extras', () => {
+  const product = {
+    colorName: 'Obsidian',
+    colorHex: '#101014',
+    imageUrl: 'https://example.com/main.jpg',
+    hoverImageUrl: 'https://example.com/hover.jpg',
+    colors: [
+      { name: 'obsidian', hex: '#000000', imageUrl: 'https://example.com/dup.jpg' },
+      { name: 'Ash', hex: '#999999', imageUrl: 'https://example.com/ash.jpg' },
+    ],
+  };
+
+  const options = getProductColorOptions(product);
+  assert.equal(options.length, 2);
+  assert.equal(options[0].name, 'Obsidian');
+  assert.equal(options[0].hex, '#101014');
+  assert.equal(options[0].imageUrl, 'https://example.com/main.jpg');
+  assert.equal(options[1].name, 'Ash');
+  assert.equal(resolveProductColorImage(product, 'Obsidian'), 'https://example.com/main.jpg');
+  assert.equal(resolveProductColorImage(product, 'Ash'), 'https://example.com/ash.jpg');
+});
+

@@ -1,7 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Minus, Plus, Ruler, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { formatMnt, getDiscountPercent, getSizeStock, isProductLive } from '../utils/commerce';
+import {
+  formatMnt,
+  getDiscountPercent,
+  getProductColorOptions,
+  getSizeStock,
+  isProductLive,
+} from '../utils/commerce';
 import { formatLocalizedDateTime, tx } from '../utils/i18n';
 import { renderCategoryLabel } from './CategoryLabel';
 import { getEffectiveSizeChartData } from '../utils/sizing';
@@ -47,6 +53,11 @@ export function ProductDetailModal() {
     return list;
   }, [selectedProduct]);
 
+  const colorOptions = useMemo(
+    () => (selectedProduct ? getProductColorOptions(selectedProduct) : []),
+    [selectedProduct],
+  );
+
   useEffect(() => {
     if (!selectedProduct) return;
     const firstInStock =
@@ -54,8 +65,8 @@ export function ProductDetailModal() {
       selectedProduct.sizes[0] ||
       'OS';
     setSelectedSize(firstInStock);
-    const matchingColor = selectedProduct.colors?.find((c) => c.name === selectedProductColor);
-    const initialColor = matchingColor?.name || selectedProduct.colors?.[0]?.name || '';
+    const matchingColor = colorOptions.find((c) => c.name === selectedProductColor);
+    const initialColor = matchingColor?.name || colorOptions[0]?.name || '';
     setSelectedColor(initialColor);
     setQuantity(1);
     if (matchingColor?.imageUrl) {
@@ -66,7 +77,7 @@ export function ProductDetailModal() {
     }
     setFeedback(null);
     setShowChart(true);
-  }, [selectedProduct, selectedProductColor, gallery]);
+  }, [selectedProduct, selectedProductColor, colorOptions, gallery]);
 
   useEffect(() => {
     if (!selectedProduct) return;
@@ -93,7 +104,9 @@ export function ProductDetailModal() {
     setFeedback(null);
     if (variantImg) {
       const idx = gallery.indexOf(variantImg);
-      if (idx >= 0) setActiveImageIdx(idx);
+      setActiveImageIdx(idx >= 0 ? idx : 0);
+    } else {
+      setActiveImageIdx(0);
     }
   };
 
@@ -182,7 +195,7 @@ export function ProductDetailModal() {
           {/* Left: Gallery */}
           <div className="lg:col-span-6 bg-[#06060A] border-b lg:border-b-0 lg:border-r border-white/10 p-4 sm:p-6 flex flex-col gap-4">
             {(() => {
-              const activeVariant = selectedProduct.colors?.find((c) => c.name === selectedColor);
+              const activeVariant = colorOptions.find((c) => c.name === selectedColor);
               const currentUrl = gallery[activeImageIdx];
               const hoverUrl =
                 selectedProduct.hoverImageUrl || selectedProduct.galleryUrls?.[0] || undefined;
@@ -338,16 +351,16 @@ export function ProductDetailModal() {
             </div>
 
             {/* Color Swatch Selector */}
-            {selectedProduct.colors && selectedProduct.colors.length > 0 && (
+            {colorOptions.length > 0 && (
               <div>
                 <p className="text-xs font-semibold text-[#FFFFFF] mb-2">
                   {tx(lang, 'Өнгө сонгох', 'Select Color')}:{' '}
                   <span className="font-normal text-[#9D9FAA]">
-                    {selectedColor || selectedProduct.colors[0].name}
+                    {selectedColor || colorOptions[0].name}
                   </span>
                 </p>
                 <div className="flex flex-wrap items-center gap-3">
-                  {selectedProduct.colors.map((color) => {
+                  {colorOptions.map((color) => {
                     const active = selectedColor === color.name;
                     return (
                       <button

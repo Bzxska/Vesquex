@@ -110,6 +110,8 @@ export function mapProductDoc(id: string, data: DocumentData): Product {
     brand: typeof data.brand === 'string' ? data.brand.trim() : undefined,
     price: Math.max(0, Math.round(Number(data.price ?? 0))),
     compareAtPrice: typeof data.compareAtPrice === 'number' && Number.isFinite(data.compareAtPrice) ? Math.max(0, Math.round(data.compareAtPrice)) : undefined,
+    colorName: typeof data.colorName === 'string' && data.colorName.trim() ? data.colorName.trim() : undefined,
+    colorHex: typeof data.colorHex === 'string' && data.colorHex.trim() ? data.colorHex.trim() : undefined,
     description: String(data.description ?? ''),
     fabricSpec: String(data.fabricSpec ?? ''),
     motifType: data.motifType ?? 'spike',

@@ -5,6 +5,7 @@ import type {
   OrderItem,
   OrderStatus,
   Product,
+  ProductColorVariant,
   PromoCode,
   StoreConfig,
 } from '../types/vesquex';
@@ -319,14 +320,43 @@ export function getCartItemKey(productId: string, size: string, color?: string):
   return cleanColor ? `${productId}::${size}::${cleanColor}` : `${productId}::${size}`;
 }
 
+export function getProductColorOptions(
+  product: Pick<Product, 'colorName' | 'colorHex' | 'imageUrl' | 'colors'>,
+): ProductColorVariant[] {
+  const extras = Array.isArray(product.colors) ? product.colors : [];
+  const primaryName = product.colorName?.trim();
+  const primaryHex = product.colorHex?.trim();
+
+  if (!primaryName && !primaryHex) {
+    return extras;
+  }
+
+  const label = primaryName || 'Үндсэн';
+  const primaryVariant: ProductColorVariant = {
+    name: label,
+    hex: primaryHex || '#0E0E12',
+    imageUrl: product.imageUrl,
+  };
+
+  const lowerLabel = label.toLowerCase();
+  const dedupedExtras = extras.filter((c) => c.name.trim().toLowerCase() !== lowerLabel);
+  return [primaryVariant, ...dedupedExtras];
+}
+
 export function resolveProductColorImage(
-  product: Pick<Product, 'imageUrl' | 'colors'>,
+  product: Pick<Product, 'imageUrl' | 'colorName' | 'colors'>,
   color?: string,
 ): string | undefined {
   const cleanColor = color?.trim();
-  if (cleanColor && Array.isArray(product.colors)) {
-    const matched = product.colors.find((c) => c.name === cleanColor);
-    if (matched?.imageUrl) return matched.imageUrl;
+  if (cleanColor) {
+    const primaryName = product.colorName?.trim();
+    if (primaryName && primaryName.toLowerCase() === cleanColor.toLowerCase()) {
+      return product.imageUrl;
+    }
+    if (Array.isArray(product.colors)) {
+      const matched = product.colors.find((c) => c.name === cleanColor);
+      if (matched?.imageUrl) return matched.imageUrl;
+    }
   }
   return product.imageUrl;
 }

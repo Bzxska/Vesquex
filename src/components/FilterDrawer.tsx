@@ -2,7 +2,13 @@ import React, { useEffect, useMemo } from 'react';
 import { Check, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import type { AddedWindowFilter, DiscountFilter, PriceFilter } from '../types/vesquex';
-import { formatMnt, getSizeStock, isProductLive, isProductSoldOut } from '../utils/commerce';
+import {
+  formatMnt,
+  getDiscountPercent,
+  getSizeStock,
+  isProductLive,
+  isProductSoldOut,
+} from '../utils/commerce';
 import { tx } from '../utils/i18n';
 import { renderCategoryLabel } from './CategoryLabel';
 
@@ -28,6 +34,8 @@ export function FilterDrawer() {
     setDiscountFilter,
     selectedSize,
     setSelectedSize,
+    selectedBrand,
+    setSelectedBrand,
     inStockOnly,
     setInStockOnly,
     activeFilterCount,
@@ -82,9 +90,28 @@ export function FilterDrawer() {
     [storeConfig.promoCodes, nowMs],
   );
 
+  const availableBrands = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of activeProducts) {
+      const b = p.brand?.trim();
+      if (b) {
+        counts.set(b, (counts.get(b) ?? 0) + 1);
+      }
+    }
+    return Array.from(counts.entries())
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([name, count]) => ({ name, count }));
+  }, [activeProducts]);
+
+  const hasSaleItems = useMemo(
+    () => activeProducts.some((p) => getDiscountPercent(p.price, p.compareAtPrice) !== null),
+    [activeProducts],
+  );
+
   const matchCount = useMemo(() => {
     return activeProducts.filter((p) => {
       if (collectionCategory !== 'ALL' && p.category !== collectionCategory) return false;
+      if (selectedBrand !== 'ALL' && (p.brand?.trim() || '') !== selectedBrand) return false;
       if (selectedSize !== 'ALL' && getSizeStock(p, selectedSize) <= 0) return false;
       if (inStockOnly && isProductSoldOut(p)) return false;
       if (priceFilter === 'under_150' && p.price > 150000) return false;
@@ -99,7 +126,11 @@ export function FilterDrawer() {
         if (addedFilter === 'older' && ageMs <= 30 * DAY_MS) return false;
       }
       if (discountFilter === 'eligible') {
-        if (!activePromos.some((promo) => !promo.minSubtotal || p.price >= promo.minSubtotal)) {
+        const hasDirectSale = getDiscountPercent(p.price, p.compareAtPrice) !== null;
+        const matchesPromo = activePromos.some(
+          (promo) => !promo.minSubtotal || p.price >= promo.minSubtotal,
+        );
+        if (!hasDirectSale && !matchesPromo) {
           return false;
         }
       } else if (discountFilter.startsWith('promo:')) {
@@ -112,6 +143,7 @@ export function FilterDrawer() {
   }, [
     activeProducts,
     collectionCategory,
+    selectedBrand,
     selectedSize,
     inStockOnly,
     priceFilter,
@@ -144,11 +176,11 @@ export function FilterDrawer() {
 
   const discountOptions: { value: DiscountFilter; label: string }[] = [
     { value: 'all', label: tx(lang, 'Бүх загвар', 'All Items') },
-    ...(activePromos.length > 0
+    ...(hasSaleItems || activePromos.length > 0
       ? [
           {
             value: 'eligible' as DiscountFilter,
-            label: tx(lang, 'Хямдралтай бүгд', 'All Discount Eligible'),
+            label: tx(lang, 'Хямдралтай бүгд', 'On Sale & Discounted'),
           },
         ]
       : []),
@@ -254,6 +286,53 @@ export function FilterDrawer() {
               })}
             </div>
           </section>
+
+          {/* Brand Filter */}
+          {availableBrands.length > 0 && (
+            <section className="flex flex-col gap-2">
+              <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#9D9FAA]">
+                {tx(lang, 'Брэнд', 'Brand')}
+              </p>
+              <div className="flex flex-col gap-1.5">
+                <button
+                  type="button"
+                  tabIndex={isFilterDrawerOpen ? 0 : -1}
+                  onClick={() => setSelectedBrand('ALL')}
+                  className={`w-full min-h-[38px] px-3.5 py-2 border flex items-center justify-between text-xs transition-colors cursor-pointer ${
+                    selectedBrand === 'ALL'
+                      ? 'border-[#FF4D5A] bg-white/[0.08] text-[#FFFFFF] font-semibold'
+                      : 'border-white/12 bg-[#06060A] text-[#C5C7D3] hover:border-white/30 hover:text-[#FFFFFF]'
+                  }`}
+                >
+                  <span>{tx(lang, 'Бүх брэнд', 'All Brands')}</span>
+                  {selectedBrand === 'ALL' && (
+                    <Check className="w-3.5 h-3.5 text-[#FF4D5A]" aria-hidden="true" />
+                  )}
+                </button>
+                {availableBrands.map((b) => {
+                  const active = selectedBrand === b.name;
+                  return (
+                    <button
+                      key={b.name}
+                      type="button"
+                      tabIndex={isFilterDrawerOpen ? 0 : -1}
+                      onClick={() => setSelectedBrand(active ? 'ALL' : b.name)}
+                      className={`w-full min-h-[38px] px-3.5 py-2 border flex items-center justify-between text-xs transition-colors cursor-pointer ${
+                        active
+                          ? 'border-[#FF4D5A] bg-white/[0.08] text-[#FFFFFF] font-semibold'
+                          : 'border-white/12 bg-[#06060A] text-[#C5C7D3] hover:border-white/30 hover:text-[#FFFFFF]'
+                      }`}
+                    >
+                      <span className="truncate">{b.name}</span>
+                      <span className="font-mono text-[11px] text-[#9D9FAA] tabular-nums">
+                        {String(b.count).padStart(2, '0')}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
           {/* 2. Price */}
           <section className="flex flex-col gap-2">

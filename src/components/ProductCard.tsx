@@ -4,6 +4,7 @@ import type { Product } from '../types/vesquex';
 import {
   formatMnt,
   getDiscountPercent,
+  getProductColorOptions,
   getSizeStock,
   isProductSoldOut,
   resolveProductColorHoverImage,
@@ -21,7 +22,7 @@ interface ProductCardProps {
 
 export const ProductCard = React.memo(function ProductCard({ product, onSelect, surface = 'dark' }: ProductCardProps) {
   const { storeConfig, lang } = useStore();
-  const colors = product.colors ?? [];
+  const colors = getProductColorOptions(product);
   const defaultColor = colors[0]?.name || '';
 
   const [selectedColor, setSelectedColor] = useState<string>(defaultColor);

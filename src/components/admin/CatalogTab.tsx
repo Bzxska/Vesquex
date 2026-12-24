@@ -18,7 +18,8 @@ import type {
   ProductColorVariant,
   TopSizeRow,
 } from '../../types/vesquex';
-import { formatMnt, sanitizeDocId } from '../../utils/commerce';
+import { formatMnt, getProductColorOptions, sanitizeDocId } from '../../utils/commerce';
+import { normalizeCustomSizeChartData } from '../../utils/sizing';
 import { formatLocalizedDateTime, tx } from '../../utils/i18n';
 import { GarmentVisual } from '../GarmentVisual';
 import { renderCategoryLabel } from '../CategoryLabel';
@@ -93,15 +94,30 @@ export function CatalogTab() {
           sizeStock: p.sizeStock ? { ...p.sizeStock } : undefined,
           galleryUrls: p.galleryUrls ? [...p.galleryUrls] : [],
           customSizeChart: p.customSizeChart
-            ? {
-                ...p.customSizeChart,
-                columns: p.customSizeChart.columns ? [...p.customSizeChart.columns] : undefined,
-                rows: p.customSizeChart.rows
-                  ? p.customSizeChart.rows.map((r) => ({ ...r, values: [...r.values] }))
-                  : undefined,
-                tops: p.customSizeChart.tops?.map((r) => ({ ...r })),
-                bottoms: p.customSizeChart.bottoms?.map((r) => ({ ...r })),
-              }
+            ? (() => {
+                const normalized =
+                  p.customSizeChart.mode === 'custom'
+                    ? normalizeCustomSizeChartData(
+                        p.customSizeChart.columns,
+                        p.customSizeChart.rows,
+                      )
+                    : undefined;
+                return {
+                  ...p.customSizeChart,
+                  columns: normalized
+                    ? [...normalized.columns]
+                    : p.customSizeChart.columns
+                      ? [...p.customSizeChart.columns]
+                      : undefined,
+                  rows: normalized
+                    ? normalized.rows.map((r) => ({ ...r, values: [...r.values] }))
+                    : p.customSizeChart.rows
+                      ? p.customSizeChart.rows.map((r) => ({ ...r, values: [...r.values] }))
+                      : undefined,
+                  tops: p.customSizeChart.tops?.map((r) => ({ ...r })),
+                  bottoms: p.customSizeChart.bottoms?.map((r) => ({ ...r })),
+                };
+              })()
             : undefined,
         }
       : createBlankProduct(
@@ -580,22 +596,29 @@ export function CatalogTab() {
                     </div>
                     <div>
                       <div className="font-semibold text-[#F2F3F7]">{p.name}</div>
-                      {(p.brand || (p.colors && p.colors.length > 0)) && (
-                        <div className="font-mono text-[11px] text-[#6B6C7A] flex items-center gap-2 mt-0.5">
-                          {p.brand && <span>{p.brand}</span>}
-                          {p.colors && p.colors.length > 0 && (
-                            <span className="inline-flex items-center gap-1" title={p.colors.map((c) => c.name).join(', ')}>
-                              {p.colors.slice(0, 5).map((c) => (
-                                <span
-                                  key={c.name}
-                                  className="w-2.5 h-2.5 rounded-full border border-white/30"
-                                  style={{ backgroundColor: c.hex }}
-                                />
-                              ))}
-                            </span>
-                          )}
-                        </div>
-                      )}
+                      {(() => {
+                        const swatchList = getProductColorOptions(p);
+                        if (!p.brand && swatchList.length === 0) return null;
+                        return (
+                          <div className="font-mono text-[11px] text-[#6B6C7A] flex items-center gap-2 mt-0.5">
+                            {p.brand && <span>{p.brand}</span>}
+                            {swatchList.length > 0 && (
+                              <span
+                                className="inline-flex items-center gap-1"
+                                title={swatchList.map((c) => c.name).join(', ')}
+                              >
+                                {swatchList.slice(0, 6).map((c) => (
+                                  <span
+                                    key={c.name}
+                                    className="w-2.5 h-2.5 rounded-full border border-white/30"
+                                    style={{ backgroundColor: c.hex }}
+                                  />
+                                ))}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
                 </td>

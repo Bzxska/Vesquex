@@ -161,6 +161,7 @@ export function CollectionView() {
     addedFilter,
     discountFilter,
     selectedSize,
+    selectedBrand,
     inStockOnly,
     activeFilterCount,
     resetCollectionFilters,
@@ -215,6 +216,9 @@ export function CollectionView() {
       if (collectionCategory !== 'ALL' && p.category !== collectionCategory) {
         return false;
       }
+      if (selectedBrand !== 'ALL' && (p.brand?.trim() || '') !== selectedBrand) {
+        return false;
+      }
       if (selectedSize !== 'ALL' && getSizeStock(p, selectedSize) <= 0) {
         return false;
       }
@@ -239,7 +243,9 @@ export function CollectionView() {
         if (addedFilter === 'older' && ageMs <= 30 * DAY_MS) return false;
       }
       if (discountFilter === 'eligible') {
-        if (!activePromos.some((promo) => doesProductMatchPromo(p, promo))) {
+        const hasDirectSale = getDiscountPercent(p.price, p.compareAtPrice) !== null;
+        const matchesPromo = activePromos.some((promo) => doesProductMatchPromo(p, promo));
+        if (!hasDirectSale && !matchesPromo) {
           return false;
         }
       } else if (discountFilter.startsWith('promo:')) {
@@ -252,7 +258,7 @@ export function CollectionView() {
       if (!q) return true;
       return (
         p.name.toLowerCase().includes(q) ||
-        p.sku.toLowerCase().includes(q) ||
+        (p.brand ?? '').toLowerCase().includes(q) ||
         p.category.toLowerCase().includes(q) ||
         p.fabricSpec.toLowerCase().includes(q)
       );
@@ -268,6 +274,7 @@ export function CollectionView() {
   }, [
     activeProducts,
     collectionCategory,
+    selectedBrand,
     selectedSize,
     inStockOnly,
     priceFilter,
@@ -284,6 +291,7 @@ export function CollectionView() {
     setVisibleLimit(PAGE_SIZE);
   }, [
     collectionCategory,
+    selectedBrand,
     selectedSize,
     inStockOnly,
     priceFilter,
@@ -363,6 +371,7 @@ export function CollectionView() {
     if (collectionCategory !== 'ALL') {
       parts.push(categoryLabelMap.get(collectionCategory) ?? collectionCategory);
     }
+    if (selectedBrand !== 'ALL') parts.push(selectedBrand);
     if (priceFilter === 'under_150') parts.push(tx(lang, '≤ 150,000₮', '≤ 150,000₮'));
     if (priceFilter === '150_300') parts.push('150,000₮ – 300,000₮');
     if (priceFilter === 'over_300') parts.push(tx(lang, '300,000₮+', '300,000₮+'));
@@ -376,6 +385,7 @@ export function CollectionView() {
     return parts;
   }, [
     collectionCategory,
+    selectedBrand,
     categoryLabelMap,
     priceFilter,
     addedFilter,
