@@ -3,6 +3,7 @@ import { useStore } from '../context/StoreContext';
 import type { Product } from '../types/vesquex';
 import {
   formatMnt,
+  getDiscountPercent,
   getSizeStock,
   isProductSoldOut,
   resolveProductColorHoverImage,
@@ -31,6 +32,7 @@ export function ProductCard({ product, onSelect, surface = 'dark' }: ProductCard
 
   const inStockSizes = product.sizes.filter((sz) => getSizeStock(product, sz) > 0);
   const soldOut = isProductSoldOut(product);
+  const discountPct = getDiscountPercent(product.price, product.compareAtPrice);
   const primaryImage = resolveProductColorImage(product, activeColor || undefined);
   const secondaryImage = product.hoverImageUrl || resolveProductColorHoverImage(product, activeColor || undefined);
   const isLight = surface === 'light';
@@ -68,6 +70,14 @@ export function ProductCard({ product, onSelect, surface = 'dark' }: ProductCard
             garmentType={product.garmentType}
             motifType={product.motifType}
           />
+          {!soldOut && discountPct !== null && (
+            <span
+              className="absolute top-2 right-2 z-20 bg-[#D91E36] text-[#FFFFFF] px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wider tabular-nums leading-none pointer-events-none"
+              aria-label={tx(lang, `${discountPct}% хямдрал`, `${discountPct}% off`)}
+            >
+              -{discountPct}%
+            </span>
+          )}
           {soldOut && (
             <div className="absolute inset-0 bg-[#040407]/78 backdrop-blur-[1px] flex items-center justify-center">
               <span className="font-mono text-xs tracking-widest uppercase text-[#FFFFFF] bg-[#0B0B10] px-3 py-1 border border-[#FF4D5A]/55">
@@ -108,13 +118,13 @@ export function ProductCard({ product, onSelect, surface = 'dark' }: ProductCard
               {product.name}
             </h3>
             <div className="flex items-baseline gap-2 shrink-0">
-              {product.compareAtPrice && product.compareAtPrice > product.price ? (
+              {discountPct !== null && product.compareAtPrice ? (
                 <>
-                  <span className={`font-mono text-xs line-through ${isLight ? 'text-[#737584]' : 'text-[#7B7D8C]'}`}>
-                    {formatMnt(product.compareAtPrice)}
-                  </span>
-                  <span className={`font-mono text-sm font-semibold tabular-nums ${isLight ? 'text-[#D91E36]' : 'text-[#FF4D5A]'}`}>
+                  <span className={`font-mono text-sm font-bold tabular-nums ${isLight ? 'text-[#D91E36]' : 'text-[#FF6B74]'}`}>
                     {formatMnt(product.price)}
+                  </span>
+                  <span className={`font-mono text-xs tabular-nums line-through ${isLight ? 'text-[#737584]' : 'text-[#8E90A0]'}`}>
+                    {formatMnt(product.compareAtPrice)}
                   </span>
                 </>
               ) : (

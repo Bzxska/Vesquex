@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Minus, Plus, Ruler, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { formatMnt, getSizeStock, isProductLive } from '../utils/commerce';
+import { formatMnt, getDiscountPercent, getSizeStock, isProductLive } from '../utils/commerce';
 import { formatLocalizedDateTime, tx } from '../utils/i18n';
 import { renderCategoryLabel } from './CategoryLabel';
 import { getEffectiveSizeChartData } from '../utils/sizing';
@@ -189,8 +189,12 @@ export function ProductDetailModal() {
               const showHoverOnMain =
                 Boolean(hoverUrl && hoverUrl !== currentUrl) &&
                 (!activeVariant?.imageUrl || currentUrl === activeVariant.imageUrl);
+              const discountPct = getDiscountPercent(
+                selectedProduct.price,
+                selectedProduct.compareAtPrice,
+              );
               return (
-                <div className="group aspect-[4/3] w-full overflow-hidden bg-white border border-white/25">
+                <div className="relative group aspect-[4/3] w-full overflow-hidden bg-white border border-white/25">
                   <GarmentVisual
                     imageUrl={currentUrl}
                     secondaryImageUrl={showHoverOnMain ? hoverUrl : undefined}
@@ -200,6 +204,14 @@ export function ProductDetailModal() {
                     motifType={selectedProduct.motifType}
                     className="w-full h-full"
                   />
+                  {discountPct !== null && (
+                    <span
+                      className="absolute top-2.5 left-2.5 z-20 bg-[#D91E36] text-[#FFFFFF] px-2 py-1 font-mono text-[11px] font-bold tracking-wider tabular-nums leading-none pointer-events-none"
+                      aria-label={tx(lang, `${discountPct}% хямдрал`, `${discountPct}% off`)}
+                    >
+                      -{discountPct}%
+                    </span>
+                  )}
                 </div>
               );
             })()}
@@ -254,20 +266,47 @@ export function ProductDetailModal() {
                 {selectedProduct.name}
               </h2>
 
-              <div className="mt-2 flex items-baseline gap-3 font-mono text-xl sm:text-2xl font-semibold text-[#FFFFFF] tabular-nums">
-                {selectedProduct.compareAtPrice && selectedProduct.compareAtPrice > selectedProduct.price ? (
-                  <>
-                    <span className="text-base line-through text-[#9D9FAA]">
-                      {formatMnt(selectedProduct.compareAtPrice)}
-                    </span>
-                    <span className="text-[#FF4D5A] font-bold">
-                      {formatMnt(selectedProduct.price)}
-                    </span>
-                  </>
-                ) : (
-                  <span>{formatMnt(selectedProduct.price)}</span>
-                )}
-              </div>
+              {(() => {
+                const discountPct = getDiscountPercent(
+                  selectedProduct.price,
+                  selectedProduct.compareAtPrice,
+                );
+                const savings =
+                  discountPct !== null && selectedProduct.compareAtPrice
+                    ? selectedProduct.compareAtPrice - selectedProduct.price
+                    : 0;
+                return (
+                  <div className="mt-2 flex flex-col gap-1">
+                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 font-mono text-xl sm:text-2xl font-semibold text-[#FFFFFF] tabular-nums">
+                      {discountPct !== null && selectedProduct.compareAtPrice ? (
+                        <>
+                          <span className="text-[#FF6B74] font-bold">
+                            {formatMnt(selectedProduct.price)}
+                          </span>
+                          <span className="text-base line-through text-[#8E90A0]">
+                            {formatMnt(selectedProduct.compareAtPrice)}
+                          </span>
+                        </>
+                      ) : (
+                        <span>{formatMnt(selectedProduct.price)}</span>
+                      )}
+                    </div>
+                    {discountPct !== null && savings > 0 && (
+                      <div className="flex items-center gap-2 text-xs font-mono tabular-nums text-[#9D9FAA]">
+                        <span className="font-semibold text-[#FF6B74]">-{discountPct}%</span>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          {tx(
+                            lang,
+                            `${formatMnt(savings)} хэмнэнэ`,
+                            `Save ${formatMnt(savings)}`,
+                          )}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
 
             <p className="text-sm text-[#C8CAD6] leading-relaxed">

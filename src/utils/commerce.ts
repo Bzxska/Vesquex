@@ -14,6 +14,20 @@ export function formatMnt(amount: number): string {
   return `${safe.toLocaleString('en-US')}₮`;
 }
 
+export function getDiscountPercent(price: number, compareAtPrice?: number): number | null {
+  if (
+    typeof compareAtPrice !== 'number' ||
+    !Number.isFinite(compareAtPrice) ||
+    !Number.isFinite(price) ||
+    compareAtPrice <= price ||
+    compareAtPrice <= 0
+  ) {
+    return null;
+  }
+  const pct = Math.round(((compareAtPrice - price) / compareAtPrice) * 100);
+  return Math.max(1, Math.min(99, pct));
+}
+
 export function sanitizeDocId(raw: string): string {
   const cleaned = raw
     .trim()

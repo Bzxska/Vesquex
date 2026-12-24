@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import type { Product } from '../types/vesquex';
-import { formatMnt, getSizeStock, isProductLive, isProductSoldOut } from '../utils/commerce';
+import { formatMnt, getDiscountPercent, getSizeStock, isProductLive, isProductSoldOut } from '../utils/commerce';
 import { tx } from '../utils/i18n';
 import { renderCategoryLabel } from './CategoryLabel';
 import { AtelierWhiteBackdrop } from './AtelierWhiteBackdrop';
@@ -393,6 +393,7 @@ export function CollectionView() {
   const renderRackTile = (product: Product, index: number) => {
     const inStockSizes = product.sizes.filter((sz) => getSizeStock(product, sz) > 0);
     const soldOut = isProductSoldOut(product);
+    const discountPct = getDiscountPercent(product.price, product.compareAtPrice);
     const dropHeight = RACK_DROP_HEIGHTS[index % RACK_DROP_HEIGHTS.length];
     const cardWidth = index % 3 === 0 ? 'w-[195px] sm:w-[225px]' : 'w-[170px] sm:w-[195px]';
     const aspectClass = index % 2 === 0 ? 'aspect-[4/5]' : 'aspect-square';
@@ -421,6 +422,14 @@ export function CollectionView() {
             <div className="absolute top-1.5 left-1.5 z-30 font-mono text-[10px] text-white bg-[#040407]/75 px-1.5 py-0.5">
               {formatEditorialIndex(index)}
             </div>
+            {!soldOut && discountPct !== null && (
+              <span
+                className="absolute top-1.5 right-1.5 z-30 bg-[#D91E36] text-[#FFFFFF] px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wider tabular-nums leading-none pointer-events-none"
+                aria-label={tx(lang, `${discountPct}% хямдрал`, `${discountPct}% off`)}
+              >
+                -{discountPct}%
+              </span>
+            )}
             {soldOut && (
               <div className="absolute inset-0 bg-[#040407]/78 flex items-center justify-center">
                 <span className="font-mono text-[10px] uppercase tracking-widest text-white bg-[#0B0B10] px-2 py-0.5 border border-[#FF4D5A]/60">
@@ -439,10 +448,23 @@ export function CollectionView() {
               {product.name}
             </h3>
             <div className="flex items-baseline justify-between gap-2 pt-0.5">
-              <span className="font-mono text-xs font-semibold text-[#050507] tabular-nums">
-                {formatMnt(product.price)}
-              </span>
-              <span className="font-mono text-[10px] text-[#6A6C7A] truncate">
+              <div className="flex items-baseline gap-1.5 min-w-0">
+                {discountPct !== null && product.compareAtPrice ? (
+                  <>
+                    <span className="font-mono text-xs font-bold text-[#D91E36] tabular-nums shrink-0">
+                      {formatMnt(product.price)}
+                    </span>
+                    <span className="font-mono text-[10px] text-[#737584] line-through tabular-nums truncate">
+                      {formatMnt(product.compareAtPrice)}
+                    </span>
+                  </>
+                ) : (
+                  <span className="font-mono text-xs font-semibold text-[#050507] tabular-nums">
+                    {formatMnt(product.price)}
+                  </span>
+                )}
+              </div>
+              <span className="font-mono text-[10px] text-[#6A6C7A] truncate shrink-0">
                 {inStockSizes.join('/')}
               </span>
             </div>
@@ -670,6 +692,7 @@ export function CollectionView() {
                   {columnItems.map(({ product, index, recipe }) => {
                     const inStockSizes = product.sizes.filter((sz) => getSizeStock(product, sz) > 0);
                     const soldOut = isProductSoldOut(product);
+                    const discountPct = getDiscountPercent(product.price, product.compareAtPrice);
                     const secondaryImage = product.hoverImageUrl || product.galleryUrls?.[0];
                     const categoryLabel = categoryLabelMap.get(product.category) ?? product.category;
                     const indexLabel = formatEditorialIndex(index);
@@ -701,12 +724,21 @@ export function CollectionView() {
                               {/* Measured Scrim for Integrated Lookbook Overlay */}
                               <div className="absolute inset-0 z-20 bg-gradient-to-t from-[#040407]/95 via-[#040407]/45 via-40% to-transparent pointer-events-none" />
 
-                              {/* Top Corner Index & Motif */}
+                              {/* Top Corner Index & Discount / Motif */}
                               <div className="absolute top-2 left-2 right-2 z-30 flex items-center justify-between text-[10px] font-mono text-white/95 pointer-events-none">
                                 <span className="bg-[#040407]/80 px-1.5 py-0.5 tracking-wider tabular-nums">
                                   {indexLabel}
                                 </span>
-                                <MotifGlyph motifType={product.motifType} className="w-3.5 h-3.5 text-[#050507]/70" />
+                                {!soldOut && discountPct !== null ? (
+                                  <span
+                                    className="bg-[#D91E36] text-[#FFFFFF] px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wider tabular-nums leading-none"
+                                    aria-label={tx(lang, `${discountPct}% хямдрал`, `${discountPct}% off`)}
+                                  >
+                                    -{discountPct}%
+                                  </span>
+                                ) : (
+                                  <MotifGlyph motifType={product.motifType} className="w-3.5 h-3.5 text-[#050507]/70" />
+                                )}
                               </div>
 
                               {soldOut && (
@@ -732,10 +764,23 @@ export function CollectionView() {
                                   {product.name}
                                 </h3>
                                 <div className="flex items-baseline justify-between gap-2 pt-0.5">
-                                  <span className="font-mono text-xs sm:text-[13px] font-semibold tabular-nums">
-                                    {formatMnt(product.price)}
-                                  </span>
-                                  <span className="hidden sm:inline font-mono text-[10px] text-white/75 truncate">
+                                  <div className="flex items-baseline gap-1.5 min-w-0">
+                                    {discountPct !== null && product.compareAtPrice ? (
+                                      <>
+                                        <span className="font-mono text-xs sm:text-[13px] font-bold text-[#FF6B74] tabular-nums shrink-0">
+                                          {formatMnt(product.price)}
+                                        </span>
+                                        <span className="font-mono text-[10px] sm:text-[11px] text-white/60 line-through tabular-nums truncate">
+                                          {formatMnt(product.compareAtPrice)}
+                                        </span>
+                                      </>
+                                    ) : (
+                                      <span className="font-mono text-xs sm:text-[13px] font-semibold tabular-nums">
+                                        {formatMnt(product.price)}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <span className="hidden sm:inline font-mono text-[10px] text-white/75 truncate shrink-0">
                                     {inStockSizes.join('/')}
                                   </span>
                                 </div>
@@ -778,6 +823,14 @@ export function CollectionView() {
                               <div className="absolute top-1.5 left-1.5 z-30 font-mono text-[10px] text-white/95 bg-[#040407]/75 px-1.5 py-0.5 pointer-events-none tabular-nums">
                                 {indexLabel}
                               </div>
+                              {!soldOut && discountPct !== null && (
+                                <span
+                                  className="absolute top-1.5 right-1.5 z-30 bg-[#D91E36] text-[#FFFFFF] px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wider tabular-nums leading-none pointer-events-none"
+                                  aria-label={tx(lang, `${discountPct}% хямдрал`, `${discountPct}% off`)}
+                                >
+                                  -{discountPct}%
+                                </span>
+                              )}
                               {soldOut && (
                                 <div className="absolute inset-0 z-30 bg-[#040407]/78 flex items-center justify-center">
                                   <span className="font-mono text-[10px] tracking-widest uppercase text-[#FFFFFF] bg-[#0B0B10] px-2.5 py-1 border border-[#FF4D5A]/55">
@@ -804,9 +857,22 @@ export function CollectionView() {
                               <h3 className="font-sans text-xs sm:text-[13px] font-semibold text-[#050507] group-hover:text-[#D91E36] transition-colors truncate">
                                 {product.name}
                               </h3>
-                              <span className="font-mono text-xs sm:text-[13px] font-semibold text-[#050507] tabular-nums shrink-0">
-                                {formatMnt(product.price)}
-                              </span>
+                              <div className="flex items-baseline gap-1.5 shrink-0">
+                                {discountPct !== null && product.compareAtPrice ? (
+                                  <>
+                                    <span className="font-mono text-xs sm:text-[13px] font-bold text-[#D91E36] tabular-nums">
+                                      {formatMnt(product.price)}
+                                    </span>
+                                    <span className="font-mono text-[10px] sm:text-[11px] text-[#737584] line-through tabular-nums">
+                                      {formatMnt(product.compareAtPrice)}
+                                    </span>
+                                  </>
+                                ) : (
+                                  <span className="font-mono text-xs sm:text-[13px] font-semibold text-[#050507] tabular-nums">
+                                    {formatMnt(product.price)}
+                                  </span>
+                                )}
+                              </div>
                             </div>
 
                             <div className="flex items-center justify-between gap-2 text-[10px] sm:text-[11px] text-[#6A6C7A]">
@@ -885,8 +951,8 @@ export function CollectionView() {
             /* MODE 3: Ultra-Dense Archive Contact Sheet */
             <div className="mt-6 grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 gap-2 sm:gap-3">
               {visibleProducts.map((product, index) => {
-                const inStockSizes = product.sizes.filter((sz) => getSizeStock(product, sz) > 0);
                 const soldOut = isProductSoldOut(product);
+                const discountPct = getDiscountPercent(product.price, product.compareAtPrice);
                 const secondaryImage = product.hoverImageUrl || product.galleryUrls?.[0];
 
                 return (
@@ -909,6 +975,14 @@ export function CollectionView() {
                         <span className="absolute top-1 left-1 z-30 font-mono text-[9px] sm:text-[10px] text-white bg-[#040407]/75 px-1 py-0.5 tabular-nums">
                           {formatEditorialIndex(index)}
                         </span>
+                        {!soldOut && discountPct !== null && (
+                          <span
+                            className="absolute top-1 right-1 z-30 bg-[#D91E36] text-[#FFFFFF] px-1 py-0.5 font-mono text-[9px] sm:text-[10px] font-bold tracking-wider tabular-nums leading-none pointer-events-none"
+                            aria-label={tx(lang, `${discountPct}% хямдрал`, `${discountPct}% off`)}
+                          >
+                            -{discountPct}%
+                          </span>
+                        )}
                         {soldOut && (
                           <div className="absolute inset-0 z-30 bg-[#040407]/80 flex items-center justify-center">
                             <span className="font-mono text-[9px] sm:text-[10px] uppercase tracking-wider text-white bg-[#0B0B10] px-1.5 py-0.5 border border-[#FF4D5A]/60">
@@ -923,10 +997,23 @@ export function CollectionView() {
                           {product.name}
                         </h3>
                         <div className="flex items-baseline justify-between gap-1">
-                          <span className="font-mono text-[11px] sm:text-xs font-semibold text-[#050507] tabular-nums">
-                            {formatMnt(product.price)}
-                          </span>
-                          <span className="hidden sm:inline font-mono text-[9px] text-[#737584] truncate">
+                          <div className="flex items-baseline gap-1 min-w-0">
+                            {discountPct !== null && product.compareAtPrice ? (
+                              <>
+                                <span className="font-mono text-[11px] sm:text-xs font-bold text-[#D91E36] tabular-nums shrink-0">
+                                  {formatMnt(product.price)}
+                                </span>
+                                <span className="font-mono text-[9px] sm:text-[10px] text-[#737584] line-through tabular-nums truncate">
+                                  {formatMnt(product.compareAtPrice)}
+                                </span>
+                              </>
+                            ) : (
+                              <span className="font-mono text-[11px] sm:text-xs font-semibold text-[#050507] tabular-nums">
+                                {formatMnt(product.price)}
+                              </span>
+                            )}
+                          </div>
+                          <span className="hidden sm:inline font-mono text-[9px] text-[#737584] truncate shrink-0">
                             {product.sku}
                           </span>
                         </div>
