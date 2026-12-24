@@ -1495,6 +1495,8 @@ export function CatalogTab() {
                         ],
                         rows: (editing.sizes.length > 0 ? editing.sizes : ['S', 'M', 'L']).map((sz) => ({
                           size: sz,
+                          heightRange: '165-175',
+                          weightRange: '55-68',
                           values: ['', '', '', ''],
                         })),
                         tops: (editing.garmentType === 'tee'
@@ -1535,15 +1537,18 @@ export function CatalogTab() {
                         if (nextMode === 'custom') {
                           if (!nextChart.columns || nextChart.columns.length === 0) {
                             nextChart.columns = [
-                              tx(lang, 'Цээж (см)', 'Chest (cm)'),
-                              tx(lang, 'Мөр (см)', 'Shoulder (cm)'),
-                              tx(lang, 'Урт (см)', 'Length (cm)'),
+                              tx(lang, 'Цээж', 'Chest'),
+                              tx(lang, 'Мөр', 'Shoulder'),
+                              tx(lang, 'Урт', 'Length'),
+                              tx(lang, 'Ханцуй', 'Sleeve'),
                             ];
                           }
                           if (!nextChart.rows || nextChart.rows.length === 0) {
                             const colCount = nextChart.columns.length;
                             nextChart.rows = (editing.sizes.length > 0 ? editing.sizes : ['S', 'M', 'L']).map((sz) => ({
                               size: sz,
+                              heightRange: '165-175',
+                              weightRange: '55-68',
                               values: Array(colCount).fill(''),
                             }));
                           }
@@ -1587,7 +1592,7 @@ export function CatalogTab() {
                             const colCount = (editing.customSizeChart!.columns ?? []).length;
                             const rows = [
                               ...(editing.customSizeChart!.rows ?? []),
-                              { size: '', values: Array(colCount).fill('') },
+                              { size: '', heightRange: '165-175', weightRange: '55-68', values: Array(colCount).fill('') },
                             ];
                             setEditing({
                               ...editing,
@@ -1664,6 +1669,8 @@ export function CatalogTab() {
                         <thead>
                           <tr className="border-b border-white/15 text-[#9D9FAA] font-sans">
                             <th className="py-1 pr-1">{tx(lang, 'Хэмжээ', 'Size')}</th>
+                            <th className="py-1 pr-1">{tx(lang, 'Өндөр', 'Height')}</th>
+                            <th className="py-1 pr-1">{tx(lang, 'Жин', 'Weight')}</th>
                             {(editing.customSizeChart.columns ?? []).map((col, cIdx) => (
                               <th key={cIdx} className="py-1 pr-1">
                                 <div className="flex items-center gap-1">
@@ -1681,7 +1688,7 @@ export function CatalogTab() {
                                     }}
                                     className="w-24 px-1.5 py-1 bg-[#040407] border border-white/15 text-[#FFFFFF]"
                                   />
-                                  {(editing.customSizeChart!.columns ?? []).length > 1 && (
+                                  {(editing.customSizeChart!.columns ?? []).length > 0 && (
                                     <button
                                       type="button"
                                       title={tx(lang, 'Багана устгах', 'Delete column')}
@@ -1708,60 +1715,79 @@ export function CatalogTab() {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-white/10">
-                          {(editing.customSizeChart.rows ?? []).map((row, rIdx) => (
-                            <tr key={rIdx}>
-                              <td className="py-1 pr-1">
-                                <input
-                                  value={row.size}
-                                  onChange={(e) => {
-                                    const rows = (editing.customSizeChart!.rows ?? []).map((r, i) =>
-                                      i === rIdx ? { ...r, size: e.target.value } : r,
-                                    );
-                                    setEditing({
-                                      ...editing,
-                                      customSizeChart: { ...editing.customSizeChart!, rows },
-                                    });
-                                  }}
-                                  className="w-16 px-1.5 py-1 bg-[#040407] border border-white/15 text-[#FFFFFF]"
-                                />
-                              </td>
-                              {(editing.customSizeChart!.columns ?? []).map((_, cIdx) => (
-                                <td key={cIdx} className="py-1 pr-1">
+                          {(editing.customSizeChart.rows ?? []).map((row, rIdx) => {
+                            const updateRowField = (field: 'size' | 'heightRange' | 'weightRange', val: string) => {
+                              const rows = (editing.customSizeChart!.rows ?? []).map((r, i) =>
+                                i === rIdx ? { ...r, [field]: val } : r,
+                              );
+                              setEditing({
+                                ...editing,
+                                customSizeChart: { ...editing.customSizeChart!, rows },
+                              });
+                            };
+                            return (
+                              <tr key={rIdx}>
+                                <td className="py-1 pr-1">
                                   <input
-                                    value={row.values[cIdx] ?? ''}
-                                    onChange={(e) => {
-                                      const rows = (editing.customSizeChart!.rows ?? []).map((r, i) => {
-                                        if (i !== rIdx) return r;
-                                        const vals = [...r.values];
-                                        vals[cIdx] = e.target.value;
-                                        return { ...r, values: vals };
-                                      });
+                                    value={row.size}
+                                    onChange={(e) => updateRowField('size', e.target.value)}
+                                    className="w-14 px-1.5 py-1 bg-[#040407] border border-white/15 text-[#FFFFFF]"
+                                  />
+                                </td>
+                                <td className="py-1 pr-1">
+                                  <input
+                                    value={row.heightRange}
+                                    onChange={(e) => updateRowField('heightRange', e.target.value)}
+                                    className="w-20 px-1.5 py-1 bg-[#040407] border border-white/15 text-[#FFFFFF]"
+                                    placeholder="165-175"
+                                  />
+                                </td>
+                                <td className="py-1 pr-1">
+                                  <input
+                                    value={row.weightRange}
+                                    onChange={(e) => updateRowField('weightRange', e.target.value)}
+                                    className="w-16 px-1.5 py-1 bg-[#040407] border border-white/15 text-[#FFFFFF]"
+                                    placeholder="55-68"
+                                  />
+                                </td>
+                                {(editing.customSizeChart!.columns ?? []).map((_, cIdx) => (
+                                  <td key={cIdx} className="py-1 pr-1">
+                                    <input
+                                      value={row.values[cIdx] ?? ''}
+                                      onChange={(e) => {
+                                        const rows = (editing.customSizeChart!.rows ?? []).map((r, i) => {
+                                          if (i !== rIdx) return r;
+                                          const vals = [...r.values];
+                                          vals[cIdx] = e.target.value;
+                                          return { ...r, values: vals };
+                                        });
+                                        setEditing({
+                                          ...editing,
+                                          customSizeChart: { ...editing.customSizeChart!, rows },
+                                        });
+                                      }}
+                                      className="w-24 px-1.5 py-1 bg-[#040407] border border-white/15 text-[#FFFFFF]"
+                                    />
+                                  </td>
+                                ))}
+                                <td className="py-1 text-right">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const rows = (editing.customSizeChart!.rows ?? []).filter((_, i) => i !== rIdx);
                                       setEditing({
                                         ...editing,
                                         customSizeChart: { ...editing.customSizeChart!, rows },
                                       });
                                     }}
-                                    className="w-24 px-1.5 py-1 bg-[#040407] border border-white/15 text-[#FFFFFF]"
-                                  />
+                                    className="p-1 text-[#FF6B78] hover:bg-[#1D0E12] cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                  </button>
                                 </td>
-                              ))}
-                              <td className="py-1 text-right">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const rows = (editing.customSizeChart!.rows ?? []).filter((_, i) => i !== rIdx);
-                                    setEditing({
-                                      ...editing,
-                                      customSizeChart: { ...editing.customSizeChart!, rows },
-                                    });
-                                  }}
-                                  className="p-1 text-[#FF6B78] hover:bg-[#1D0E12] cursor-pointer"
-                                >
-                                  <Trash2 className="w-3 h-3" />
-                                </button>
-                              </td>
-                            </tr>
-                          ))}
+                              </tr>
+                            );
+                          })}
                         </tbody>
                       </table>
                     </div>

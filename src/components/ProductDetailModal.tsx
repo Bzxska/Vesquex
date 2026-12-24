@@ -483,6 +483,8 @@ export function ProductDetailModal() {
                       <thead>
                         <tr className="border-b border-[#232330] text-[#9899A6] text-left font-sans">
                           <th className="py-1.5 pr-2">{tx(lang, 'Хэмжээ', 'Size')}</th>
+                          <th className="py-1.5 pr-2">{tx(lang, 'Өндөр', 'Height')}</th>
+                          <th className="py-1.5 pr-2">{tx(lang, 'Жин', 'Weight')}</th>
                           {(chartData.customColumns ?? []).map((col, idx) => (
                             <th key={idx} className="py-1.5 pr-2">{col}</th>
                           ))}
@@ -497,6 +499,8 @@ export function ProductDetailModal() {
                             }`}
                           >
                             <td className="py-1.5 pr-2 font-semibold text-[#F2F3F7]">{r.size}</td>
+                            <td className="py-1.5 pr-2">{r.heightRange}</td>
+                            <td className="py-1.5 pr-2">{r.weightRange}</td>
                             {(r.values ?? []).map((val, vIdx) => (
                               <td key={vIdx} className="py-1.5 pr-2">{val}</td>
                             ))}

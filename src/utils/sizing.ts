@@ -1,6 +1,7 @@
 import type {
   AppLanguage,
   BottomSizeRow,
+  CustomSizeChartRow,
   Product,
   StoreSizeCharts,
   TopSizeRow,
@@ -10,7 +11,7 @@ import { getSizeStock } from './commerce';
 export interface SizingRecommendation {
   outOfRange: boolean;
   recommendedSize: string;
-  matchedRow?: TopSizeRow | BottomSizeRow;
+  matchedRow?: TopSizeRow | BottomSizeRow | CustomSizeChartRow;
   chartType: 'tops' | 'tees' | 'bottoms' | 'accessories' | 'custom';
   availableStock: number;
   note: string;
@@ -53,7 +54,7 @@ export interface EffectiveSizeChartData {
   accessoryRange: string;
   accessoryNote: string;
   customColumns?: string[];
-  customRows?: { size: string; values: string[] }[];
+  customRows?: CustomSizeChartRow[];
 }
 
 export function getEffectiveSizeChartData(
@@ -120,16 +121,20 @@ export function calculateRecommendedSize(
     };
   }
 
-  const rawRows: (TopSizeRow | BottomSizeRow)[] =
+  const rawRows: (TopSizeRow | BottomSizeRow | CustomSizeChartRow)[] =
     mode === 'bottoms'
       ? product.customSizeChart?.bottoms?.length
         ? product.customSizeChart.bottoms
         : globalCharts.bottoms
-      : product.customSizeChart?.tops?.length
-        ? product.customSizeChart.tops
-        : mode === 'tees'
-          ? globalCharts.tees
-          : globalCharts.tops;
+      : mode === 'custom'
+        ? product.customSizeChart?.rows?.length
+          ? product.customSizeChart.rows
+          : []
+        : product.customSizeChart?.tops?.length
+          ? product.customSizeChart.tops
+          : mode === 'tees'
+            ? globalCharts.tees
+            : globalCharts.tops;
 
   if (!rawRows || rawRows.length === 0) {
     return {

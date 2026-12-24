@@ -25,6 +25,8 @@ export interface BottomSizeRow {
 
 export interface CustomSizeChartRow {
   size: string;
+  heightRange: string;
+  weightRange: string;
   values: string[];
 }
 

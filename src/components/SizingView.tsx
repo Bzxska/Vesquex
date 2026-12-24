@@ -379,6 +379,8 @@ export function SizingView() {
                     <thead>
                       <tr className="border-b-2 border-[#050507] text-[#050507] font-sans text-xs">
                         <th className="py-2.5 pr-4">{tx(lang, 'Хэмжээ', 'Size')}</th>
+                        <th className="py-2.5 pr-4">{tx(lang, 'Өндөр', 'Height')}</th>
+                        <th className="py-2.5 pr-4">{tx(lang, 'Жин', 'Weight')}</th>
                         {(chartData.customColumns ?? []).map((col, idx) => (
                           <th key={idx} className="py-2.5 pr-4">{col}</th>
                         ))}
@@ -412,6 +414,8 @@ export function SizingView() {
                                 )}
                               </span>
                             </td>
+                            <td className="py-3 pr-4">{row.heightRange}</td>
+                            <td className="py-3 pr-4">{row.weightRange}</td>
                             {(row.values ?? []).map((val, vIdx) => (
                               <td key={vIdx} className="py-3 pr-4">{val}</td>
                             ))}
