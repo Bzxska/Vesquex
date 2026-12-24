@@ -670,7 +670,7 @@ export function CollectionView() {
                   {columnItems.map(({ product, index, recipe }) => {
                     const inStockSizes = product.sizes.filter((sz) => getSizeStock(product, sz) > 0);
                     const soldOut = isProductSoldOut(product);
-                    const secondaryImage = product.galleryUrls?.[0];
+                    const secondaryImage = product.hoverImageUrl || product.galleryUrls?.[0];
                     const categoryLabel = categoryLabelMap.get(product.category) ?? product.category;
                     const indexLabel = formatEditorialIndex(index);
 
@@ -887,7 +887,7 @@ export function CollectionView() {
               {visibleProducts.map((product, index) => {
                 const inStockSizes = product.sizes.filter((sz) => getSizeStock(product, sz) > 0);
                 const soldOut = isProductSoldOut(product);
-                const secondaryImage = product.galleryUrls?.[0];
+                const secondaryImage = product.hoverImageUrl || product.galleryUrls?.[0];
 
                 return (
                   <article key={product.id} className="group flex flex-col">

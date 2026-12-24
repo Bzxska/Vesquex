@@ -318,10 +318,10 @@ export function resolveProductColorImage(
 }
 
 export function resolveProductColorHoverImage(
-  product: Pick<Product, 'imageUrl' | 'galleryUrls' | 'colors'>,
+  product: Pick<Product, 'imageUrl' | 'hoverImageUrl' | 'galleryUrls' | 'colors'>,
   _color?: string,
 ): string | undefined {
-  return product.galleryUrls?.[0];
+  return product.hoverImageUrl || product.galleryUrls?.[0];
 }
 
 export function reconcileCartWithProducts(

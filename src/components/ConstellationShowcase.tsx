@@ -203,7 +203,7 @@ export function ConstellationShowcase({ products, onSelect }: ConstellationShowc
   ) => {
     const inStockSizes = product.sizes.filter((sz) => getSizeStock(product, sz) > 0);
     const soldOut = isProductSoldOut(product);
-    const secondaryImage = product.galleryUrls?.[0];
+    const secondaryImage = product.hoverImageUrl || product.galleryUrls?.[0];
     const celestialCode = CELESTIAL_CODES[index % CELESTIAL_CODES.length];
     const isSmall = tier === 'small';
 

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { ArrowDown, ArrowUp, Calendar, Plus, Trash2, Upload, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { ArrowDown, ArrowUp, Calendar, Check, Plus, Trash2, Upload, X } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import {
   deleteProductAdmin,
@@ -67,22 +68,19 @@ export function CatalogTab() {
   const [costPriceDraft, setCostPriceDraft] = useState('');
   const [sizesInput, setSizesInput] = useState('S, M, L, XL');
   const [removeBg, setRemoveBg] = useState(false);
-  const [galleryUrlDraft, setGalleryUrlDraft] = useState('');
   const [useCustomChart, setUseCustomChart] = useState(false);
   const [primaryUploadPct, setPrimaryUploadPct] = useState<number | null>(null);
   const [hoverUploadPct, setHoverUploadPct] = useState<number | null>(null);
-  const [galleryUploadPct, setGalleryUploadPct] = useState<number | null>(null);
-  const [variantUploadKey, setVariantUploadKey] = useState<string | null>(null);
+  const [variantUploadIdx, setVariantUploadIdx] = useState<number | null>(null);
   const [pendingDeleteUrls, setPendingDeleteUrls] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [modalFeedback, setModalFeedback] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
 
   // Category CRUD state
   const [newCatLabel, setNewCatLabel] = useState('');
   const [editingCatId, setEditingCatId] = useState<string | null>(null);
   const [editingCatLabel, setEditingCatLabel] = useState('');
-
-
 
   const getCategoryLabel = (catId: string) =>
     storeConfig.categories.find((c) => c.id === catId)?.label ?? catId;
@@ -97,6 +95,10 @@ export function CatalogTab() {
           customSizeChart: p.customSizeChart
             ? {
                 ...p.customSizeChart,
+                columns: p.customSizeChart.columns ? [...p.customSizeChart.columns] : undefined,
+                rows: p.customSizeChart.rows
+                  ? p.customSizeChart.rows.map((r) => ({ ...r, values: [...r.values] }))
+                  : undefined,
                 tops: p.customSizeChart.tops?.map((r) => ({ ...r })),
                 bottoms: p.customSizeChart.bottoms?.map((r) => ({ ...r })),
               }
@@ -116,8 +118,10 @@ export function CatalogTab() {
     setSizesInput(target.sizes.join(', '));
     setUseCustomChart(Boolean(target.customSizeChart));
     setPrimaryUploadPct(null);
-    setGalleryUploadPct(null);
+    setHoverUploadPct(null);
+    setVariantUploadIdx(null);
     setPendingDeleteUrls([]);
+    setModalFeedback(null);
     setFeedback(null);
   };
 
@@ -139,43 +143,33 @@ export function CatalogTab() {
   const handlePrimaryImageUpload = async (file: File | undefined) => {
     if (!file || !editing) return;
     const productIdHint = editing.id || sanitizeDocId(`${editing.sku}-${editing.name}`);
-    setPrimaryUploadPct(0);
-    setFeedback(null);
+    setPrimaryUploadPct(10);
+    setModalFeedback(null);
     try {
       const prevUrl = editing.imageUrl;
-      let url = '';
-      try {
-        const result = await uploadProductImageToStorage(file, productIdHint, {
-          removeBackground: removeBg,
-          lang,
-          onProgress: (pct) => setPrimaryUploadPct(pct),
-        });
-        url = result.url;
-      } catch {
-        const reader = new FileReader();
-        url = await new Promise<string>((resolve, reject) => {
-          reader.onload = () => resolve(String(reader.result));
-          reader.onerror = reject;
-          reader.readAsDataURL(file);
-        });
-      }
-      if (prevUrl && prevUrl !== url) {
+      const result = await uploadProductImageToStorage(file, productIdHint, {
+        removeBackground: removeBg,
+        maxCharsFallback: 130000,
+        maxDimensionFallback: 880,
+        lang,
+        onProgress: (pct) => setPrimaryUploadPct(pct),
+      });
+      if (prevUrl && prevUrl !== result.url) {
         setPendingDeleteUrls((prev) => [...prev, prevUrl]);
       }
-      setEditing((prev) => (prev ? { ...prev, imageUrl: url } : prev));
-      setFeedback(
-        tx(
-          lang,
-          'Үндсэн зураг амжилттай байршлаа.',
-          'Primary image uploaded successfully.',
-        ),
-      );
+      setEditing((prev) => (prev ? { ...prev, imageUrl: result.url } : prev));
+      setModalFeedback({
+        type: 'success',
+        text: tx(lang, 'Үндсэн зураг амжилттай байршлаа.', 'Primary image uploaded successfully.'),
+      });
     } catch (err: unknown) {
-      setFeedback(
-        err instanceof Error
-          ? err.message
-          : tx(lang, 'Зураг байршуулахад алдаа гарлаа.', 'Image upload failed.'),
-      );
+      setModalFeedback({
+        type: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : tx(lang, 'Зураг байршуулахад алдаа гарлаа.', 'Image upload failed.'),
+      });
     } finally {
       setPrimaryUploadPct(null);
     }
@@ -184,142 +178,149 @@ export function CatalogTab() {
   const handleHoverImageUpload = async (file: File | undefined) => {
     if (!file || !editing) return;
     const productIdHint = editing.id || sanitizeDocId(`${editing.sku}-${editing.name}`);
-    setHoverUploadPct(0);
-    setFeedback(null);
+    setHoverUploadPct(10);
+    setModalFeedback(null);
     try {
-      let url = '';
-      try {
-        const result = await uploadProductImageToStorage(file, productIdHint, {
-          removeBackground: removeBg,
-          lang,
-          onProgress: (pct) => setHoverUploadPct(pct),
-        });
-        url = result.url;
-      } catch {
-        const reader = new FileReader();
-        url = await new Promise<string>((resolve, reject) => {
-          reader.onload = () => resolve(String(reader.result));
-          reader.onerror = reject;
-          reader.readAsDataURL(file);
-        });
+      const prevUrl = editing.hoverImageUrl;
+      const result = await uploadProductImageToStorage(file, productIdHint, {
+        removeBackground: removeBg,
+        maxCharsFallback: 115000,
+        maxDimensionFallback: 840,
+        lang,
+        onProgress: (pct) => setHoverUploadPct(pct),
+      });
+      if (prevUrl && prevUrl !== result.url) {
+        setPendingDeleteUrls((prev) => [...prev, prevUrl]);
       }
-      setEditing((prev) => (prev ? { ...prev, hoverImageUrl: url } : prev));
-      setFeedback(
-        tx(
-          lang,
-          'Hover зураг амжилттай байршлаа.',
-          'Hover image uploaded successfully.',
-        ),
-      );
+      setEditing((prev) => (prev ? { ...prev, hoverImageUrl: result.url } : prev));
+      setModalFeedback({
+        type: 'success',
+        text: tx(lang, 'Hover зураг амжилттай байршлаа.', 'Hover image uploaded successfully.'),
+      });
     } catch (err: unknown) {
-      setFeedback(
-        err instanceof Error
-          ? err.message
-          : tx(lang, 'Зураг байршуулахад алдаа гарлаа.', 'Upload failed.'),
-      );
+      setModalFeedback({
+        type: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : tx(lang, 'Зураг байршуулахад алдаа гарлаа.', 'Upload failed.'),
+      });
     } finally {
       setHoverUploadPct(null);
     }
   };
 
-  const handleGalleryImageUpload = async (file: File | undefined) => {
+  const handleVariantImageUpload = async (variantIdx: number, file: File | undefined) => {
     if (!file || !editing) return;
-    const current = editing.galleryUrls ?? [];
-    if (current.length >= 4) {
-      setFeedback(
-        tx(lang, 'Галерейд хамгийн ихдээ 4 зураг оруулна.', 'Maximum 4 gallery images allowed.'),
-      );
-      return;
-    }
     const productIdHint = editing.id || sanitizeDocId(`${editing.sku}-${editing.name}`);
-    setGalleryUploadPct(0);
-    setFeedback(null);
+    setVariantUploadIdx(variantIdx);
+    setModalFeedback(null);
     try {
       const result = await uploadProductImageToStorage(file, productIdHint, {
         removeBackground: removeBg,
-        lang,
-        onProgress: (pct) => setGalleryUploadPct(pct),
-      });
-      setEditing((prev) =>
-        prev
-          ? { ...prev, galleryUrls: [...(prev.galleryUrls ?? []), result.url].slice(0, 4) }
-          : prev,
-      );
-      setFeedback(
-        tx(
-          lang,
-          'Галерейн зураг Firebase Storage руу нэмэгдлээ.',
-          'Gallery image uploaded to Firebase Storage.',
-        ),
-      );
-    } catch (err: unknown) {
-      setFeedback(
-        err instanceof Error
-          ? err.message
-          : tx(lang, 'Галерей байршуулахад алдаа гарлаа.', 'Gallery upload failed.'),
-      );
-    } finally {
-      setGalleryUploadPct(null);
-    }
-  };
-
-  const handleVariantImageUpload = async (
-    variantIdx: number,
-    field: 'imageUrl' | 'hoverImageUrl',
-    file: File | undefined,
-  ) => {
-    if (!file || !editing) return;
-    const productIdHint = editing.id || sanitizeDocId(`${editing.sku}-${editing.name}`);
-    const uploadKey = `${variantIdx}:${field}`;
-    setVariantUploadKey(uploadKey);
-    setFeedback(null);
-    try {
-      const result = await uploadProductImageToStorage(file, productIdHint, {
-        removeBackground: removeBg,
+        maxCharsFallback: 85000,
+        maxDimensionFallback: 680,
         lang,
       });
       setEditing((prev) => {
         if (!prev || !prev.colors) return prev;
         const next = prev.colors.map((c, i) =>
-          i === variantIdx ? { ...c, [field]: result.url } : c,
+          i === variantIdx ? { ...c, imageUrl: result.url } : c,
         );
         return { ...prev, colors: next };
       });
-      setFeedback(
-        field === 'hoverImageUrl'
-          ? tx(lang, 'Өнгөний өмссөн / hover зураг байршлаа.', 'Variant worn/hover image uploaded.')
-          : tx(lang, 'Өнгөний үндсэн зураг байршлаа.', 'Variant main image uploaded.'),
-      );
+      setModalFeedback({
+        type: 'success',
+        text: tx(lang, 'Өнгөний зураг амжилттай байршлаа.', 'Color variant photo uploaded successfully.'),
+      });
     } catch (err: unknown) {
-      setFeedback(
-        err instanceof Error
-          ? err.message
-          : tx(lang, 'Өнгөний зураг байршуулахад алдаа гарлаа.', 'Variant image upload failed.'),
-      );
+      setModalFeedback({
+        type: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : tx(lang, 'Өнгөний зураг байршуулахад алдаа гарлаа.', 'Variant image upload failed.'),
+      });
     } finally {
-      setVariantUploadKey(null);
+      setVariantUploadIdx(null);
     }
   };
 
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editing) return;
-    if (editing.name.trim().length < 2 || editing.sku.trim().length < 2) {
-      setFeedback(
-        tx(
+    const cleanName = editing.name.trim();
+    const cleanSku = editing.sku.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    const cleanFabric = editing.fabricSpec.trim();
+
+    if (cleanName.length < 2) {
+      setModalFeedback({
+        type: 'error',
+        text: tx(
           lang,
-          'Бүтээгдэхүүний нэр болон SKU (A-Z0-9_-) заавал оруулна уу.',
-          'Product name and SKU (A-Z0-9_-) are required.',
+          'Бүтээгдэхүүний нэрийг дор хаяж 2 тэмдэгтээр оруулна уу.',
+          'Please enter a product name (at least 2 characters).',
         ),
-      );
+      });
       return;
     }
+    if (cleanSku.length < 2) {
+      setModalFeedback({
+        type: 'error',
+        text: tx(
+          lang,
+          'SKU кодыг англи үсэг/тоогоор дор хаяж 2 тэмдэгтээр оруулна уу (жишээ: VSQ-001).',
+          'Please enter a valid SKU using A-Z, 0-9, _ or - (min 2 chars).',
+        ),
+      });
+      return;
+    }
+    if (cleanFabric.length < 2) {
+      setModalFeedback({
+        type: 'error',
+        text: tx(
+          lang,
+          'Даавууны үзүүлэлтийг оруулна уу (жишээ: 100% Хөвөн).',
+          'Please enter a fabric specification (at least 2 characters).',
+        ),
+      });
+      return;
+    }
+    if (!Number.isFinite(editing.price) || editing.price < 0) {
+      setModalFeedback({
+        type: 'error',
+        text: tx(lang, 'Зарах үнэ 0 эсвэл түүнээс дээш тоо байх ёстой.', 'Selling price must be 0 or greater.'),
+      });
+      return;
+    }
+
+    // Check inline image payload size budget (Firestore max doc size is 1 MiB)
+    const inlineSize =
+      (editing.imageUrl?.length ?? 0) +
+      (editing.hoverImageUrl?.length ?? 0) +
+      (editing.colors ?? []).reduce((sum, c) => sum + (c.imageUrl?.length ?? 0), 0);
+    if (inlineSize > 880000) {
+      setModalFeedback({
+        type: 'error',
+        text: tx(
+          lang,
+          'Оруулсан зургуудын нийт хэмжээ хэт том байна. Зарим өнгөний зургийг хасах эсвэл гадаад URL ашиглана уу.',
+          'Total uploaded image size exceeds database document limit. Remove some color photos or use image URLs.',
+        ),
+      });
+      return;
+    }
+
     setSaving(true);
+    setModalFeedback(null);
     setFeedback(null);
     try {
       const payload: Omit<Product, 'createdAtMs' | 'updatedAtMs'> = {
         ...editing,
-        id: editing.id || sanitizeDocId(`${editing.sku}-${editing.name}`),
+        name: cleanName,
+        sku: cleanSku,
+        fabricSpec: cleanFabric,
+        id: editing.id || sanitizeDocId(`${cleanSku}-${cleanName}`),
         customSizeChart: useCustomChart ? editing.customSizeChart : undefined,
       };
       const savedId = await saveProductAdmin(payload, usingSeedFallback);
@@ -331,23 +332,31 @@ export function CatalogTab() {
         }
       }
       if (pendingDeleteUrls.length > 0) {
-        const toDelete = pendingDeleteUrls.filter(
-          (u) => u !== payload.imageUrl && !(payload.galleryUrls ?? []).includes(u),
+        const keepUrls = new Set(
+          [
+            payload.imageUrl,
+            payload.hoverImageUrl,
+            ...(payload.colors ?? []).map((c) => c.imageUrl),
+          ].filter(Boolean),
         );
+        const toDelete = pendingDeleteUrls.filter((u) => !keepUrls.has(u));
         await Promise.all(toDelete.map((u) => deleteProductImageByUrl(u)));
       }
       setPendingDeleteUrls([]);
       setEditing(null);
       setCostPriceDraft('');
+      setModalFeedback(null);
       setFeedback(
         tx(lang, `"${payload.name}" бүтээгдэхүүн хадгалагдлаа.`, `Saved product "${payload.name}".`),
       );
     } catch (err: unknown) {
-      setFeedback(
-        err instanceof Error
-          ? err.message
-          : tx(lang, 'Бүтээгдэхүүн хадгалахад алдаа гарлаа.', 'Failed to save product.'),
-      );
+      setModalFeedback({
+        type: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : tx(lang, 'Бүтээгдэхүүн хадгалахад алдаа гарлаа.', 'Failed to save product.'),
+      });
     } finally {
       setSaving(false);
     }
@@ -821,18 +830,20 @@ export function CatalogTab() {
         </div>
       </div>
 
-      {/* Product Editor Modal */}
-      {editing && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#070709]/85 backdrop-blur-sm p-0 sm:p-6 overflow-y-auto"
-          role="dialog"
-          aria-modal="true"
-          aria-label={tx(lang, 'Бүтээгдэхүүн засах', 'Product Editor')}
-        >
-          <form
-            onSubmit={handleSaveProduct}
-            className="bg-[#0E0E14] border border-[#232330] w-full max-w-3xl max-h-[92vh] overflow-y-auto p-6 flex flex-col gap-4 text-xs text-[#F2F3F7]"
+      {/* Product Editor Modal (rendered in document.body portal above all nav layers) */}
+      {editing &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-[#070709]/85 backdrop-blur-sm p-2 sm:p-6 overflow-y-auto"
+            role="dialog"
+            aria-modal="true"
+            aria-label={tx(lang, 'Бүтээгдэхүүн засах', 'Product Editor')}
           >
+            <form
+              noValidate
+              onSubmit={handleSaveProduct}
+              className="relative bg-[#0E0E14] border border-[#232330] w-full max-w-3xl max-h-[92vh] overflow-y-auto p-5 sm:p-6 flex flex-col gap-4 text-xs text-[#F2F3F7] shadow-2xl"
+            >
             <div className="flex items-center justify-between pb-3 border-b border-[#1E1E29]">
               <h3 className="font-display text-xl font-bold text-[#F2F3F7]">
                 {editing.id
@@ -1010,10 +1021,9 @@ export function CatalogTab() {
             </div>
 
             <label className="flex flex-col gap-1">
-              <span className="font-semibold text-[#9899A6]">{tx(lang, 'Тайлбар *', 'Description *')}</span>
+              <span className="font-semibold text-[#9899A6]">{tx(lang, 'Тайлбар (Заавал биш)', 'Description (Optional)')}</span>
               <textarea
                 rows={3}
-                required
                 maxLength={600}
                 value={editing.description}
                 onChange={(e) => setEditing({ ...editing, description: e.target.value })}
@@ -1159,8 +1169,8 @@ export function CatalogTab() {
                   <p className="text-[11px] text-[#7D7F8E]">
                     {tx(
                       lang,
-                      'Өнгө бүрт үндсэн зураг болон хулгана аваачихад харагдах өмссөн / hover зураг нэмж болно.',
-                      'Add a main photo and an optional worn/hover photo for each color variant.',
+                      'Өнгө бүрт зураг оруулах заавал биш — хоосон үлдээвэл бүтээгдэхүүний үндсэн зураг харагдана.',
+                      'Color photos are optional — if left empty, the main product photo is used.',
                     )}
                   </p>
                 </div>
@@ -1183,138 +1193,191 @@ export function CatalogTab() {
 
               {(editing.colors?.length ?? 0) > 0 && (
                 <div className="flex flex-col gap-3">
-                  {editing.colors!.map((variant, idx) => (
-                    <div
-                      key={idx}
-                      className="flex flex-col gap-2 border-t border-white/10 pt-3"
-                    >
-                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-                        <div className="sm:col-span-6 flex items-center gap-2">
+                  {editing.colors!.map((variant, idx) => {
+                    const isDataUrl = Boolean(variant.imageUrl?.startsWith('data:'));
+                    const isUploadingThis = variantUploadIdx === idx;
+                    return (
+                      <div
+                        key={idx}
+                        className="flex flex-col gap-2 border-t border-white/10 pt-3"
+                      >
+                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                          <div className="sm:col-span-6 flex items-center gap-2">
+                            <input
+                              type="color"
+                              aria-label={tx(lang, 'Өнгө сонгогч', 'Color picker')}
+                              value={/^#[0-9a-fA-F]{6}$/.test(variant.hex) ? variant.hex : '#0E0E12'}
+                              onChange={(e) => {
+                                const next = editing.colors!.map((c, i) =>
+                                  i === idx ? { ...c, hex: e.target.value } : c,
+                                );
+                                setEditing({ ...editing, colors: next });
+                              }}
+                              className="w-8 h-8 bg-transparent border border-white/20 cursor-pointer shrink-0 p-0"
+                            />
+                            <input
+                              type="text"
+                              maxLength={32}
+                              value={variant.name}
+                              onChange={(e) => {
+                                const next = editing.colors!.map((c, i) =>
+                                  i === idx ? { ...c, name: e.target.value } : c,
+                                );
+                                setEditing({ ...editing, colors: next });
+                              }}
+                              placeholder={tx(lang, 'Өнгөний нэр (жишээ: Хар)', 'Color name (e.g. Black)')}
+                              className="flex-1 min-w-0 px-2.5 py-1.5 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
+                            />
+                          </div>
                           <input
-                            type="color"
-                            aria-label={tx(lang, 'Өнгө сонгогч', 'Color picker')}
-                            value={/^#[0-9a-fA-F]{6}$/.test(variant.hex) ? variant.hex : '#0E0E12'}
+                            type="text"
+                            maxLength={9}
+                            value={variant.hex}
                             onChange={(e) => {
                               const next = editing.colors!.map((c, i) =>
                                 i === idx ? { ...c, hex: e.target.value } : c,
                               );
                               setEditing({ ...editing, colors: next });
                             }}
-                            className="w-8 h-8 bg-transparent border border-white/20 cursor-pointer shrink-0 p-0"
+                            placeholder="#0E0E12"
+                            className="sm:col-span-4 px-2.5 py-1.5 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#FFFFFF]"
                           />
+                          <div className="sm:col-span-2 flex justify-end">
+                            <button
+                              type="button"
+                              aria-label={tx(lang, 'Өнгө устгах', 'Remove color')}
+                              onClick={() => {
+                                const next = editing.colors!.filter((_, i) => i !== idx);
+                                setEditing({ ...editing, colors: next });
+                              }}
+                              className="p-1.5 text-[#FF6B78] hover:bg-[#1D0E12] cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          {variant.imageUrl && (
+                            <div className="relative w-10 h-10 bg-white border border-white/25 shrink-0">
+                              <img
+                                src={variant.imageUrl}
+                                alt={variant.name || ''}
+                                className="w-full h-full object-contain"
+                              />
+                              <button
+                                type="button"
+                                title={tx(lang, 'Зураг арилгах', 'Remove photo')}
+                                onClick={() => {
+                                  const next = editing.colors!.map((c, i) =>
+                                    i === idx ? { ...c, imageUrl: undefined } : c,
+                                  );
+                                  setEditing({ ...editing, colors: next });
+                                }}
+                                className="absolute -top-1.5 -right-1.5 bg-[#FF4D5E] text-[#040407] p-0.5 cursor-pointer"
+                              >
+                                <X className="w-2.5 h-2.5" />
+                              </button>
+                            </div>
+                          )}
                           <input
                             type="text"
-                            maxLength={32}
-                            value={variant.name}
+                            value={isDataUrl ? '' : (variant.imageUrl || '')}
                             onChange={(e) => {
                               const next = editing.colors!.map((c, i) =>
-                                i === idx ? { ...c, name: e.target.value } : c,
+                                i === idx ? { ...c, imageUrl: e.target.value || undefined } : c,
                               );
                               setEditing({ ...editing, colors: next });
                             }}
-                            placeholder={tx(lang, 'Өнгөний нэр (жишээ: Хар)', 'Color name (e.g. Black)')}
-                            className="flex-1 min-w-0 px-2.5 py-1.5 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
+                            placeholder={
+                              isDataUrl
+                                ? tx(lang, 'Зураг оруулсан (өөр URL хуулах эсвэл дахин байршуулж болно)', 'Photo uploaded (paste URL or upload to replace)')
+                                : tx(lang, 'Өнгөний зураг — Заавал биш (URL эсвэл файл)', 'Color photo — Optional (URL or upload)')
+                            }
+                            className="flex-1 min-w-0 px-2.5 py-1.5 bg-[#070709] border border-[#232330] text-[#F2F3F7] placeholder:text-[#5B5C6B] focus:outline-none focus:border-[#FFFFFF]"
                           />
-                        </div>
-                        <input
-                          type="text"
-                          maxLength={9}
-                          value={variant.hex}
-                          onChange={(e) => {
-                            const next = editing.colors!.map((c, i) =>
-                              i === idx ? { ...c, hex: e.target.value } : c,
-                            );
-                            setEditing({ ...editing, colors: next });
-                          }}
-                          placeholder="#0E0E12"
-                          className="sm:col-span-4 px-2.5 py-1.5 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#FFFFFF]"
-                        />
-                        <div className="sm:col-span-2 flex justify-end">
-                          <button
-                            type="button"
-                            aria-label={tx(lang, 'Өнгө устгах', 'Remove color')}
-                            onClick={() => {
-                              const next = editing.colors!.filter((_, i) => i !== idx);
-                              setEditing({ ...editing, colors: next });
-                            }}
-                            className="p-1.5 text-[#FF6B78] hover:bg-[#1D0E12] cursor-pointer"
+                          <label
+                            title={tx(lang, 'Өнгөний зураг байршуулах', 'Upload color photo')}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-white/20 bg-white/[0.04] text-[#FFFFFF] hover:border-[#FF4D5A] shrink-0 ${
+                              isUploadingThis ? 'opacity-60 cursor-wait' : 'cursor-pointer'
+                            }`}
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                            <Upload className="w-3.5 h-3.5" />
+                            <span className="text-[11px]">
+                              {isUploadingThis
+                                ? tx(lang, 'Оруулж байна...', 'Uploading...')
+                                : tx(lang, 'Зураг', 'Upload')}
+                            </span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              disabled={isUploadingThis}
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                e.target.value = '';
+                                void handleVariantImageUpload(idx, file);
+                              }}
+                            />
+                          </label>
                         </div>
                       </div>
-
-                      <div className="flex items-center gap-1.5">
-                        {variant.imageUrl && (
-                          <img
-                            src={variant.imageUrl}
-                            alt=""
-                            className="w-8 h-8 object-contain bg-white border border-white/20 shrink-0"
-                          />
-                        )}
-                        <input
-                          type="text"
-                          value={variant.imageUrl || ''}
-                          onChange={(e) => {
-                            const next = editing.colors!.map((c, i) =>
-                              i === idx ? { ...c, imageUrl: e.target.value || undefined } : c,
-                            );
-                            setEditing({ ...editing, colors: next });
-                          }}
-                          placeholder={tx(lang, 'Өнгөний зураг (URL)', 'Color photo URL')}
-                          className="flex-1 min-w-0 px-2.5 py-1.5 bg-[#070709] border border-[#232330] text-[#F2F3F7] placeholder:text-[#5B5C6B] focus:outline-none focus:border-[#FFFFFF]"
-                        />
-                        <label
-                          title={tx(lang, 'Өнгөний зураг байршуулах', 'Upload color photo')}
-                          className="inline-flex items-center justify-center px-2 py-1.5 border border-white/20 bg-white/[0.04] text-[#FFFFFF] hover:border-[#FF4D5A] cursor-pointer shrink-0"
-                        >
-                          <Upload className="w-3.5 h-3.5" />
-                          <input
-                            type="file"
-                            accept="image/*"
-                            className="hidden"
-                            disabled={variantUploadKey === `${idx}:imageUrl`}
-                            onChange={(e) => {
-                              void handleVariantImageUpload(idx, 'imageUrl', e.target.files?.[0]);
-                              e.target.value = '';
-                            }}
-                          />
-                        </label>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
 
-            {/* Image Upload (Compression + Flood-Fill BG Removal) + Gallery */}
+            {/* Product Imagery: Main Photo + Single Optional Hover Photo */}
             <div className="p-4 bg-[#09090D] border border-[#232330] flex flex-col gap-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold text-[#F2F3F7]">
-                  {tx(lang, 'Бүтээгдэхүүний зураг', 'Product Imagery')}
+                  {tx(lang, 'Бүтээгдэхүүний үндсэн зураг', 'Main Product Photo')}
                 </span>
-                <label className="inline-flex items-center gap-1.5 text-[#9D9FAA] cursor-pointer">
+                <label className="inline-flex items-center gap-1.5 text-[#9D9FAA] cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={removeBg}
                     onChange={(e) => setRemoveBg(e.target.checked)}
-                    className="accent-[#FFFFFF]"
+                    className="w-4 h-4 accent-[#FFFFFF] cursor-pointer"
                   />
                   <span>{tx(lang, 'Захаас нь арын дэвсгэр арилгах', 'Remove edge background')}</span>
                 </label>
               </div>
 
-              <div className="flex flex-col sm:flex-row gap-2">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                {editing.imageUrl && (
+                  <div className="relative w-16 h-12 bg-white border border-white/25 shrink-0">
+                    <img
+                      src={editing.imageUrl}
+                      alt={editing.name || ''}
+                      className="w-full h-full object-contain"
+                    />
+                    <button
+                      type="button"
+                      title={tx(lang, 'Үндсэн зураг арилгах', 'Remove main photo')}
+                      onClick={() => {
+                        if (editing.imageUrl) {
+                          setPendingDeleteUrls((prev) => [...prev, editing.imageUrl!]);
+                        }
+                        setEditing({ ...editing, imageUrl: '' });
+                      }}
+                      className="absolute -top-1.5 -right-1.5 bg-[#FF4D5E] text-[#040407] p-0.5 cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                )}
                 <input
                   type="text"
-                  value={editing.imageUrl || ''}
+                  value={editing.imageUrl?.startsWith('data:') ? '' : (editing.imageUrl || '')}
                   onChange={(e) => setEditing({ ...editing, imageUrl: e.target.value })}
-                  placeholder={tx(
-                    lang,
-                    'Үндсэн зургийн URL хуулах эсвэл файл оруулах...',
-                    'Paste primary image URL or upload file...',
-                  )}
-                  className="flex-1 px-3 py-2 bg-[#040407] border border-white/15 text-[#FFFFFF] placeholder:text-[#686A78] focus:outline-none focus:border-[#FFFFFF]"
+                  placeholder={
+                    editing.imageUrl?.startsWith('data:')
+                      ? tx(lang, 'Үндсэн зураг оруулсан (өөр URL хуулах эсвэл дахин байршуулж болно)', 'Main photo uploaded (paste URL or upload to replace)')
+                      : tx(lang, 'Үндсэн зургийн URL хуулах эсвэл файл оруулах...', 'Paste primary image URL or upload file...')
+                  }
+                  className="flex-1 min-w-0 px-3 py-2 bg-[#040407] border border-white/15 text-[#FFFFFF] placeholder:text-[#686A78] focus:outline-none focus:border-[#FFFFFF]"
                 />
                 <label
                   className={`y2k-chamfer y2k-chrome-btn inline-flex items-center justify-center gap-1.5 px-3.5 py-2 font-bold shrink-0 ${
@@ -1332,27 +1395,53 @@ export function CatalogTab() {
                     accept="image/*"
                     disabled={primaryUploadPct !== null}
                     className="hidden"
-                    onChange={(e) => void handlePrimaryImageUpload(e.target.files?.[0])}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      void handlePrimaryImageUpload(file);
+                    }}
                   />
                 </label>
               </div>
 
-              {/* Optional Product Hover Image */}
-              <div className="flex flex-col gap-1.5 pt-2 border-t border-white/10">
+              {/* Optional Product Hover Image (Single, Not Required) */}
+              <div className="flex flex-col gap-1.5 pt-3 border-t border-white/10">
                 <span className="text-xs text-[#9D9FAA]">
-                  {tx(lang, 'Хулгана аваачихад гарах зураг (Заавал биш)', 'Hover Image (Optional, shown on card hover)')}
+                  {tx(lang, 'Хулгана аваачихад гарах зураг (Заавал биш — зөвхөн 1 зураг)', 'Hover Photo (Optional — single image shown on card hover)')}
                 </span>
-                <div className="flex flex-col sm:flex-row gap-2">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                  {editing.hoverImageUrl && (
+                    <div className="relative w-16 h-12 bg-white border border-white/25 shrink-0">
+                      <img
+                        src={editing.hoverImageUrl}
+                        alt=""
+                        className="w-full h-full object-contain"
+                      />
+                      <button
+                        type="button"
+                        title={tx(lang, 'Hover зураг арилгах', 'Remove hover photo')}
+                        onClick={() => {
+                          if (editing.hoverImageUrl) {
+                            setPendingDeleteUrls((prev) => [...prev, editing.hoverImageUrl!]);
+                          }
+                          setEditing({ ...editing, hoverImageUrl: undefined });
+                        }}
+                        className="absolute -top-1.5 -right-1.5 bg-[#FF4D5E] text-[#040407] p-0.5 cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  )}
                   <input
                     type="text"
-                    value={editing.hoverImageUrl || ''}
+                    value={editing.hoverImageUrl?.startsWith('data:') ? '' : (editing.hoverImageUrl || '')}
                     onChange={(e) => setEditing({ ...editing, hoverImageUrl: e.target.value || undefined })}
-                    placeholder={tx(
-                      lang,
-                      'Hover зургийн URL эсвэл файл оруулах...',
-                      'Paste hover image URL or upload file...',
-                    )}
-                    className="flex-1 px-3 py-2 bg-[#040407] border border-white/15 text-[#FFFFFF] placeholder:text-[#686A78] focus:outline-none focus:border-[#FFFFFF]"
+                    placeholder={
+                      editing.hoverImageUrl?.startsWith('data:')
+                        ? tx(lang, 'Hover зураг оруулсан (өөр URL хуулах эсвэл дахин байршуулж болно)', 'Hover photo uploaded (paste URL or upload to replace)')
+                        : tx(lang, 'Hover зургийн URL эсвэл файл оруулах (Заавал биш)...', 'Paste hover image URL or upload file (Optional)...')
+                    }
+                    className="flex-1 min-w-0 px-3 py-2 bg-[#040407] border border-white/15 text-[#FFFFFF] placeholder:text-[#686A78] focus:outline-none focus:border-[#FFFFFF]"
                   />
                   <label
                     className={`y2k-chamfer y2k-chrome-btn inline-flex items-center justify-center gap-1.5 px-3.5 py-2 font-bold shrink-0 ${
@@ -1370,87 +1459,20 @@ export function CatalogTab() {
                       accept="image/*"
                       disabled={hoverUploadPct !== null}
                       className="hidden"
-                      onChange={(e) => void handleHoverImageUpload(e.target.files?.[0])}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        void handleHoverImageUpload(file);
+                      }}
                     />
                   </label>
                 </div>
-              </div>
-
-              {/* Gallery up to 4 */}
-              <div className="pt-2 border-t border-white/10 flex flex-col gap-2">
-                <span className="text-[#9D9FAA]">
-                  {tx(lang, 'Галерейн зургууд', 'Gallery Images')} ({editing.galleryUrls?.length ?? 0}/4)
-                </span>
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <input
-                    type="text"
-                    value={galleryUrlDraft}
-                    onChange={(e) => setGalleryUrlDraft(e.target.value)}
-                    placeholder={tx(lang, 'Галерейн URL хуулах...', 'Paste gallery URL...')}
-                    className="flex-1 px-3 py-1.5 bg-[#040407] border border-white/15 text-[#FFFFFF] placeholder:text-[#686A78] focus:outline-none focus:border-[#FFFFFF]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!galleryUrlDraft.trim() || (editing.galleryUrls?.length ?? 0) >= 4) return;
-                      setEditing({
-                        ...editing,
-                        galleryUrls: [...(editing.galleryUrls ?? []), galleryUrlDraft.trim()],
-                      });
-                      setGalleryUrlDraft('');
-                    }}
-                    className="px-3 py-1.5 border border-white/20 bg-white/[0.04] text-[#FFFFFF] hover:border-[#FFFFFF] cursor-pointer"
-                  >
-                    {tx(lang, 'URL нэмэх', 'Add URL')}
-                  </button>
-                  <label
-                    className={`inline-flex items-center justify-center gap-1 px-3 py-1.5 border border-white/30 text-[#FFFFFF] hover:bg-[#FFFFFF] hover:text-[#040407] transition-colors ${
-                      galleryUploadPct !== null ? 'opacity-60 cursor-wait' : 'cursor-pointer'
-                    }`}
-                  >
-                    <Upload className="w-3 h-3" />
-                    <span>
-                      {galleryUploadPct !== null
-                        ? `${tx(lang, 'Байршуулж байна', 'Uploading')} ${galleryUploadPct}%`
-                        : tx(lang, 'Галерей зураг', 'Gallery Upload')}
-                    </span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      disabled={galleryUploadPct !== null}
-                      className="hidden"
-                      onChange={(e) => void handleGalleryImageUpload(e.target.files?.[0])}
-                    />
-                  </label>
-                </div>
-                {(editing.galleryUrls?.length ?? 0) > 0 && (
-                  <div className="flex flex-wrap gap-2">
-                    {editing.galleryUrls?.map((url, idx) => (
-                      <div key={idx} className="relative w-16 aspect-[4/3] border border-white/15">
-                        <img src={url} alt="" className="w-full h-full object-cover" />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPendingDeleteUrls((prev) => [...prev, url]);
-                            setEditing({
-                              ...editing,
-                              galleryUrls: editing.galleryUrls?.filter((_, i) => i !== idx),
-                            });
-                          }}
-                          className="absolute -top-1.5 -right-1.5 bg-[#FF4D5E] text-[#040407] p-0.5 cursor-pointer"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
               </div>
             </div>
 
             {/* Optional Per-Product Custom Size Chart */}
             <div className="p-4 bg-[#06060A] border border-white/15 flex flex-col gap-3">
-              <label className="inline-flex items-center gap-2 font-semibold text-[#FFFFFF] cursor-pointer">
+              <label className="flex items-center gap-2.5 font-semibold text-[#FFFFFF] cursor-pointer select-none py-1">
                 <input
                   type="checkbox"
                   checked={useCustomChart}
@@ -1465,6 +1487,16 @@ export function CatalogTab() {
                             : editing.garmentType === 'cap' || editing.garmentType === 'beanie'
                               ? 'accessories'
                               : 'tops',
+                        columns: [
+                          tx(lang, 'Өндөр (см)', 'Height (cm)'),
+                          tx(lang, 'Жин (кг)', 'Weight (kg)'),
+                          tx(lang, 'Цээж (см)', 'Chest (cm)'),
+                          tx(lang, 'Урт (см)', 'Length (cm)'),
+                        ],
+                        rows: (editing.sizes.length > 0 ? editing.sizes : ['S', 'M', 'L']).map((sz) => ({
+                          size: sz,
+                          values: ['', '', '', ''],
+                        })),
                         tops: (editing.garmentType === 'tee'
                           ? storeConfig.sizeCharts.tees
                           : storeConfig.sizeCharts.tops
@@ -1477,7 +1509,7 @@ export function CatalogTab() {
                       setEditing({ ...editing, customSizeChart: defaultChart });
                     }
                   }}
-                  className="accent-[#FFFFFF]"
+                  className="w-4 h-4 shrink-0 accent-[#FFFFFF] cursor-pointer"
                 />
                 <span>
                   {tx(
@@ -1493,21 +1525,82 @@ export function CatalogTab() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <select
                       value={editing.customSizeChart.mode}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        const nextMode = e.target.value as CustomSizeChart['mode'];
+                        const cur = editing.customSizeChart!;
+                        const nextChart: CustomSizeChart = {
+                          ...cur,
+                          mode: nextMode,
+                        };
+                        if (nextMode === 'custom') {
+                          if (!nextChart.columns || nextChart.columns.length === 0) {
+                            nextChart.columns = [
+                              tx(lang, 'Цээж (см)', 'Chest (cm)'),
+                              tx(lang, 'Мөр (см)', 'Shoulder (cm)'),
+                              tx(lang, 'Урт (см)', 'Length (cm)'),
+                            ];
+                          }
+                          if (!nextChart.rows || nextChart.rows.length === 0) {
+                            const colCount = nextChart.columns.length;
+                            nextChart.rows = (editing.sizes.length > 0 ? editing.sizes : ['S', 'M', 'L']).map((sz) => ({
+                              size: sz,
+                              values: Array(colCount).fill(''),
+                            }));
+                          }
+                        }
                         setEditing({
                           ...editing,
-                          customSizeChart: {
-                            ...editing.customSizeChart!,
-                            mode: e.target.value as CustomSizeChart['mode'],
-                          },
-                        })
-                      }
-                      className="w-52 px-2.5 py-1.5 bg-[#040407] border border-white/15 text-[#FFFFFF]"
+                          customSizeChart: nextChart,
+                        });
+                      }}
+                      className="w-60 px-2.5 py-1.5 bg-[#040407] border border-white/15 text-[#FFFFFF]"
                     >
+                      <option value="custom">{tx(lang, 'Чөлөөт хүснэгт (Дурын багана)', 'Custom Table (Any Columns)')}</option>
                       <option value="tops">{tx(lang, 'Дээд хувцас', 'Tops')}</option>
                       <option value="bottoms">{tx(lang, 'Өмд', 'Bottoms')}</option>
                       <option value="accessories">{tx(lang, 'Малгай & Хэрэгсэл', 'Accessories')}</option>
                     </select>
+
+                    {editing.customSizeChart.mode === 'custom' && (
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const cols = [...(editing.customSizeChart!.columns ?? []), tx(lang, 'Багана', 'Column')];
+                            const rows = (editing.customSizeChart!.rows ?? []).map((r) => ({
+                              ...r,
+                              values: [...r.values, ''],
+                            }));
+                            setEditing({
+                              ...editing,
+                              customSizeChart: { ...editing.customSizeChart!, columns: cols, rows },
+                            });
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 border border-white/20 bg-white/[0.04] text-[11px] text-[#FFFFFF] hover:border-[#FF4D5A] cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>{tx(lang, 'Багана нэмэх', 'Add Column')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const colCount = (editing.customSizeChart!.columns ?? []).length;
+                            const rows = [
+                              ...(editing.customSizeChart!.rows ?? []),
+                              { size: '', values: Array(colCount).fill('') },
+                            ];
+                            setEditing({
+                              ...editing,
+                              customSizeChart: { ...editing.customSizeChart!, rows },
+                            });
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 border border-white/20 bg-white/[0.04] text-[11px] text-[#FFFFFF] hover:border-[#FF4D5A] cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>{tx(lang, 'Мөр нэмэх', 'Add Row')}</span>
+                        </button>
+                      </div>
+                    )}
 
                     {editing.customSizeChart.mode === 'bottoms' && (
                       <button
@@ -1565,7 +1658,114 @@ export function CatalogTab() {
                     )}
                   </div>
 
-                  {editing.customSizeChart.mode === 'accessories' ? (
+                  {editing.customSizeChart.mode === 'custom' ? (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-[11px] font-mono">
+                        <thead>
+                          <tr className="border-b border-white/15 text-[#9D9FAA] font-sans">
+                            <th className="py-1 pr-1">{tx(lang, 'Хэмжээ', 'Size')}</th>
+                            {(editing.customSizeChart.columns ?? []).map((col, cIdx) => (
+                              <th key={cIdx} className="py-1 pr-1">
+                                <div className="flex items-center gap-1">
+                                  <input
+                                    type="text"
+                                    value={col}
+                                    onChange={(e) => {
+                                      const cols = (editing.customSizeChart!.columns ?? []).map((c, i) =>
+                                        i === cIdx ? e.target.value : c,
+                                      );
+                                      setEditing({
+                                        ...editing,
+                                        customSizeChart: { ...editing.customSizeChart!, columns: cols },
+                                      });
+                                    }}
+                                    className="w-24 px-1.5 py-1 bg-[#040407] border border-white/15 text-[#FFFFFF]"
+                                  />
+                                  {(editing.customSizeChart!.columns ?? []).length > 1 && (
+                                    <button
+                                      type="button"
+                                      title={tx(lang, 'Багана устгах', 'Delete column')}
+                                      onClick={() => {
+                                        const cols = (editing.customSizeChart!.columns ?? []).filter((_, i) => i !== cIdx);
+                                        const rows = (editing.customSizeChart!.rows ?? []).map((r) => ({
+                                          ...r,
+                                          values: r.values.filter((_, i) => i !== cIdx),
+                                        }));
+                                        setEditing({
+                                          ...editing,
+                                          customSizeChart: { ...editing.customSizeChart!, columns: cols, rows },
+                                        });
+                                      }}
+                                      className="p-0.5 text-[#FF6B78] hover:bg-[#1D0E12] cursor-pointer"
+                                    >
+                                      <X className="w-3 h-3" />
+                                    </button>
+                                  )}
+                                </div>
+                              </th>
+                            ))}
+                            <th className="py-1" />
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-white/10">
+                          {(editing.customSizeChart.rows ?? []).map((row, rIdx) => (
+                            <tr key={rIdx}>
+                              <td className="py-1 pr-1">
+                                <input
+                                  value={row.size}
+                                  onChange={(e) => {
+                                    const rows = (editing.customSizeChart!.rows ?? []).map((r, i) =>
+                                      i === rIdx ? { ...r, size: e.target.value } : r,
+                                    );
+                                    setEditing({
+                                      ...editing,
+                                      customSizeChart: { ...editing.customSizeChart!, rows },
+                                    });
+                                  }}
+                                  className="w-16 px-1.5 py-1 bg-[#040407] border border-white/15 text-[#FFFFFF]"
+                                />
+                              </td>
+                              {(editing.customSizeChart!.columns ?? []).map((_, cIdx) => (
+                                <td key={cIdx} className="py-1 pr-1">
+                                  <input
+                                    value={row.values[cIdx] ?? ''}
+                                    onChange={(e) => {
+                                      const rows = (editing.customSizeChart!.rows ?? []).map((r, i) => {
+                                        if (i !== rIdx) return r;
+                                        const vals = [...r.values];
+                                        vals[cIdx] = e.target.value;
+                                        return { ...r, values: vals };
+                                      });
+                                      setEditing({
+                                        ...editing,
+                                        customSizeChart: { ...editing.customSizeChart!, rows },
+                                      });
+                                    }}
+                                    className="w-24 px-1.5 py-1 bg-[#040407] border border-white/15 text-[#FFFFFF]"
+                                  />
+                                </td>
+                              ))}
+                              <td className="py-1 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const rows = (editing.customSizeChart!.rows ?? []).filter((_, i) => i !== rIdx);
+                                    setEditing({
+                                      ...editing,
+                                      customSizeChart: { ...editing.customSizeChart!, rows },
+                                    });
+                                  }}
+                                  className="p-1 text-[#FF6B78] hover:bg-[#1D0E12] cursor-pointer"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : editing.customSizeChart.mode === 'accessories' ? (
                     <div className="flex flex-col gap-2">
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <input
@@ -1730,12 +1930,12 @@ export function CatalogTab() {
               )}
             </div>
 
-            <label className="flex items-center gap-2 text-xs text-[#F2F3F7] cursor-pointer pt-1">
+            <label className="flex items-center gap-2.5 text-xs text-[#F2F3F7] cursor-pointer select-none py-1">
               <input
                 type="checkbox"
                 checked={Boolean(editing.featured)}
                 onChange={(e) => setEditing({ ...editing, featured: e.target.checked })}
-                className="accent-[#FF4D5A]"
+                className="w-4 h-4 shrink-0 accent-[#FF4D5A] cursor-pointer"
               />
               <span>
                 {tx(
@@ -1746,7 +1946,21 @@ export function CatalogTab() {
               </span>
             </label>
 
-            <div className="flex items-center justify-end gap-2 pt-2">
+            {modalFeedback && (
+              <div
+                role="alert"
+                className={`p-3 border text-xs font-medium flex items-center gap-2 ${
+                  modalFeedback.type === 'error'
+                    ? 'bg-[#1D0E12] border-[#FF4D5E]/50 text-[#FF8A95]'
+                    : 'bg-[#0E1A14] border-[#34D399]/50 text-[#34D399]'
+                }`}
+              >
+                {modalFeedback.type === 'success' && <Check className="w-3.5 h-3.5 shrink-0" />}
+                <span>{modalFeedback.text}</span>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2 pb-1">
               <button
                 type="button"
                 onClick={() => setEditing(null)}
@@ -1756,7 +1970,12 @@ export function CatalogTab() {
               </button>
               <button
                 type="submit"
-                disabled={saving || primaryUploadPct !== null || galleryUploadPct !== null}
+                disabled={
+                  saving ||
+                  primaryUploadPct !== null ||
+                  hoverUploadPct !== null ||
+                  variantUploadIdx !== null
+                }
                 className="y2k-chamfer y2k-chrome-btn px-5 py-2 font-bold transition-all disabled:opacity-50 cursor-pointer"
               >
                 {saving
@@ -1764,9 +1983,10 @@ export function CatalogTab() {
                   : tx(lang, 'Бүтээгдэхүүн хадгалах', 'Save Product')}
               </button>
             </div>
-          </form>
-        </div>
-      )}
+            </form>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

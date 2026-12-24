@@ -63,16 +63,18 @@ service cloud.firestore {
           'motifType', 'garmentType', 'sizes', 'stock', 'active', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'name', 'sku', 'category', 'price', 'description', 'fabricSpec',
+          'name', 'sku', 'category', 'brand', 'price', 'compareAtPrice', 'description', 'fabricSpec',
           'motifType', 'garmentType', 'sizes', 'colors', 'stock', 'active', 'createdAt', 'updatedAt',
-          'sizeStock', 'unlimitedStock', 'featured', 'displayOrder', 'dropTag', 'imageUrl', 'galleryUrls',
+          'sizeStock', 'unlimitedStock', 'featured', 'displayOrder', 'dropTag', 'imageUrl', 'hoverImageUrl', 'galleryUrls',
           'customSizeChart', 'publishAt', 'lastReservationOrderId'
         ]) &&
         isNonEmptyString(data.name, 2, 120) &&
         isNonEmptyString(data.sku, 2, 40) && data.sku.matches('^[A-Z0-9_\\-]+$') &&
         isNonEmptyString(data.category, 1, 40) &&
+        (!('brand' in data) || (data.brand is string && data.brand.size() <= 40)) &&
         isValidNumberRange(data.price, 0, 50000000) &&
-        isNonEmptyString(data.description, 5, 600) &&
+        (!('compareAtPrice' in data) || isValidNumberRange(data.compareAtPrice, 0, 50000000)) &&
+        (data.description is string && data.description.size() <= 600) &&
         isNonEmptyString(data.fabricSpec, 2, 120) &&
         data.motifType in ['spike', 'chain', 'fluid', 'reticle', 'orb', 'crest'] &&
         data.garmentType in ['hoodie', 'tee', 'jacket', 'cargo', 'cap', 'beanie'] &&
@@ -101,6 +103,7 @@ service cloud.firestore {
         (!('displayOrder' in data) || isValidIntRange(data.displayOrder, 0, 10000)) &&
         (!('dropTag' in data) || (data.dropTag is string && data.dropTag.size() <= 40)) &&
         (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 450000)) &&
+        (!('hoverImageUrl' in data) || (data.hoverImageUrl is string && data.hoverImageUrl.size() <= 450000)) &&
         (!('galleryUrls' in data) || (data.galleryUrls is list && data.galleryUrls.size() <= 4 && (data.galleryUrls.size() == 0 || (data.galleryUrls[0] is string && data.galleryUrls[0].size() <= 450000)))) &&
         (!('customSizeChart' in data) || (data.customSizeChart is map && data.customSizeChart.size() <= 10)) &&
         (!('publishAt' in data) || data.publishAt is timestamp) &&

@@ -419,16 +419,16 @@ test('computeAdminProfitSummary deducts cost & discounts, excludes cancelled, an
   assert.equal(summary.orderRows.length, 2);
 });
 
-test('resolveProductColorImage and resolveProductColorHoverImage return variant photos and fall back cleanly', () => {
+test('resolveProductColorImage and resolveProductColorHoverImage return variant photos and single product hover photo', () => {
   const sample = {
     imageUrl: 'https://example.com/main.jpg',
+    hoverImageUrl: 'https://example.com/product-hover.jpg',
     galleryUrls: ['https://example.com/worn-default.jpg'],
     colors: [
       {
         name: 'Black',
         hex: '#000000',
         imageUrl: 'https://example.com/black.jpg',
-        hoverImageUrl: 'https://example.com/black-worn.jpg',
       },
       {
         name: 'Ash',
@@ -443,11 +443,23 @@ test('resolveProductColorImage and resolveProductColorHoverImage return variant 
   };
 
   assert.equal(resolveProductColorImage(sample, 'Black'), 'https://example.com/black.jpg');
-  assert.equal(resolveProductColorHoverImage(sample, 'Black'), 'https://example.com/black-worn.jpg');
+  assert.equal(resolveProductColorHoverImage(sample, 'Black'), 'https://example.com/product-hover.jpg');
   assert.equal(resolveProductColorImage(sample, 'Ash'), 'https://example.com/ash.jpg');
-  assert.equal(resolveProductColorHoverImage(sample, 'Ash'), 'https://example.com/worn-default.jpg');
+  assert.equal(resolveProductColorHoverImage(sample, 'Ash'), 'https://example.com/product-hover.jpg');
   assert.equal(resolveProductColorImage(sample, 'Bone'), 'https://example.com/main.jpg');
-  assert.equal(resolveProductColorHoverImage(sample, 'Bone'), 'https://example.com/worn-default.jpg');
+  assert.equal(resolveProductColorHoverImage(sample, 'Bone'), 'https://example.com/product-hover.jpg');
+  assert.equal(
+    resolveProductColorHoverImage({ imageUrl: 'https://example.com/main.jpg', colors: [] }),
+    undefined,
+  );
+  assert.equal(
+    resolveProductColorHoverImage({
+      imageUrl: 'https://example.com/main.jpg',
+      galleryUrls: ['https://example.com/legacy-hover.jpg'],
+      colors: [],
+    }),
+    'https://example.com/legacy-hover.jpg',
+  );
 });
 
 test('unlimitedStock reports sizes available with no sold-out state and ignores finite zero stock', () => {
