@@ -1594,6 +1594,8 @@ function buildProductWriteFields(
   );
   setOrDelete('dropTag', product.dropTag?.trim() ? product.dropTag.trim().slice(0, 40) : undefined);
   setOrDelete('brand', product.brand?.trim() ? product.brand.trim().slice(0, 40) : undefined);
+  setOrDelete('colorName', product.colorName?.trim() ? product.colorName.trim().slice(0, 32) : undefined);
+  setOrDelete('colorHex', product.colorHex?.trim() ? product.colorHex.trim().slice(0, 9) : undefined);
   setOrDelete(
     'imageUrl',
     product.imageUrl?.trim() ? product.imageUrl.trim().slice(0, 450000) : undefined,

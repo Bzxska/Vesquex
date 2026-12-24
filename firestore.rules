@@ -63,7 +63,7 @@ service cloud.firestore {
           'motifType', 'garmentType', 'sizes', 'stock', 'active', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'name', 'sku', 'category', 'brand', 'price', 'compareAtPrice', 'description', 'fabricSpec',
+          'name', 'sku', 'category', 'brand', 'price', 'compareAtPrice', 'colorName', 'colorHex', 'description', 'fabricSpec',
           'motifType', 'garmentType', 'sizes', 'colors', 'stock', 'active', 'createdAt', 'updatedAt',
           'sizeStock', 'unlimitedStock', 'featured', 'displayOrder', 'dropTag', 'imageUrl', 'hoverImageUrl', 'galleryUrls',
           'customSizeChart', 'publishAt', 'lastReservationOrderId'
@@ -74,6 +74,8 @@ service cloud.firestore {
         (!('brand' in data) || (data.brand is string && data.brand.size() <= 40)) &&
         isValidNumberRange(data.price, 0, 50000000) &&
         (!('compareAtPrice' in data) || isValidNumberRange(data.compareAtPrice, 0, 50000000)) &&
+        (!('colorName' in data) || (data.colorName is string && data.colorName.size() <= 32)) &&
+        (!('colorHex' in data) || (data.colorHex is string && data.colorHex.size() <= 9 && data.colorHex.matches('^#[0-9a-fA-F]{3,8}$'))) &&
         (data.description is string && data.description.size() <= 600) &&
         isNonEmptyString(data.fabricSpec, 2, 120) &&
         data.motifType in ['spike', 'chain', 'fluid', 'reticle', 'orb', 'crest'] &&

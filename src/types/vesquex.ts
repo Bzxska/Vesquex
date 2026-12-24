@@ -56,6 +56,8 @@ export interface Product {
   brand?: string;
   price: number;
   compareAtPrice?: number;
+  colorName?: string;
+  colorHex?: string;
   description: string;
   descriptionEn?: string;
   fabricSpec: string;

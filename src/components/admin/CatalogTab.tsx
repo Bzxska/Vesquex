@@ -1164,13 +1164,13 @@ export function CatalogTab() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <span className="font-semibold text-[#F2F3F7]">
-                    {tx(lang, 'Өнгөний сонголтууд', 'Color Variants')} ({editing.colors?.length ?? 0}/12)
+                    {tx(lang, 'Өнгөний сонголтууд (Нэмэлт өнгөнүүд)', 'Color Variants (Extra Colors)')} ({editing.colors?.length ?? 0}/12)
                   </span>
                   <p className="text-[11px] text-[#7D7F8E]">
                     {tx(
                       lang,
-                      'Өнгө бүрт зураг оруулах заавал биш — хоосон үлдээвэл бүтээгдэхүүний үндсэн зураг харагдана.',
-                      'Color photos are optional — if left empty, the main product photo is used.',
+                      'Эдгээр нь нэмэлт өнгөний сонголтууд юм. Тус бүр дээр өнгөний нэр болон код бичнэ.',
+                      'These are extra color options. Specify the color name and code for each.',
                     )}
                   </p>
                 </div>
@@ -1332,7 +1332,7 @@ export function CatalogTab() {
             <div className="p-4 bg-[#09090D] border border-[#232330] flex flex-col gap-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold text-[#F2F3F7]">
-                  {tx(lang, 'Бүтээгдэхүүний үндсэн зураг', 'Main Product Photo')}
+                  {tx(lang, 'Бүтээгдэхүүний үндсэн зураг болон үндсэн өнгө', 'Main Product Photo & Primary Color')}
                 </span>
                 <label className="inline-flex items-center gap-1.5 text-[#9D9FAA] cursor-pointer select-none">
                   <input
@@ -1343,6 +1343,34 @@ export function CatalogTab() {
                   />
                   <span>{tx(lang, 'Захаас нь арын дэвсгэр арилгах', 'Remove edge background')}</span>
                 </label>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                <div className="sm:col-span-6 flex items-center gap-2">
+                  <input
+                    type="color"
+                    aria-label={tx(lang, 'Үндсэн өнгө сонгогч', 'Main color picker')}
+                    value={/^#[0-9a-fA-F]{6}$/.test(editing.colorHex || '') ? editing.colorHex! : '#0E0E12'}
+                    onChange={(e) => setEditing({ ...editing, colorHex: e.target.value })}
+                    className="w-8 h-8 bg-transparent border border-white/20 cursor-pointer shrink-0 p-0"
+                  />
+                  <input
+                    type="text"
+                    maxLength={32}
+                    value={editing.colorName || ''}
+                    onChange={(e) => setEditing({ ...editing, colorName: e.target.value })}
+                    placeholder={tx(lang, 'Үндсэн өнгөний нэр (жишээ: Хар)', 'Main color name (e.g. Black)')}
+                    className="flex-1 min-w-0 px-2.5 py-1.5 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
+                  />
+                </div>
+                <input
+                  type="text"
+                  maxLength={9}
+                  value={editing.colorHex || ''}
+                  onChange={(e) => setEditing({ ...editing, colorHex: e.target.value })}
+                  placeholder="#0E0E12"
+                  className="sm:col-span-6 px-2.5 py-1.5 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#FFFFFF]"
+                />
               </div>
 
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
