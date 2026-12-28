@@ -1,7 +1,6 @@
 import type { Product, StoreConfig } from '../types/vesquex';
 
 export const BOOTSTRAPPED_ADMINS: string[] = [
-  'baasankhuu.ma@gmail.com',
   'baasankhuu1470@gmail.com',
 ];
 

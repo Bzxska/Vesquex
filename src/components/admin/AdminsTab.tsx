@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
-import { BOOTSTRAPPED_ADMINS } from '../../data/seedData';
 import { addAdminUser, removeAdminUser } from '../../lib/firestoreService';
 import { tx } from '../../utils/i18n';
 
@@ -61,8 +60,8 @@ export function AdminsTab() {
         <p className="text-xs text-[#9D9FAA]">
           {tx(
             lang,
-            'Үндсэн эзэмшигчид болон `/admins/{uid}` бүртгэлд хандалт авсан хэрэглэгчид.',
-            'Bootstrapped primary owners and authorized operators stored in `/admins/{uid}`.',
+            'Удирдлагын эрх нэмж олгох болон цуцлах хэсэг.',
+            'Grant or revoke additional operator access.',
           )}
         </p>
       </div>
@@ -72,33 +71,6 @@ export function AdminsTab() {
           {feedback}
         </div>
       )}
-
-      {/* Bootstrapped Owners */}
-      <section className="y2k-space-panel border border-white/15 p-5 flex flex-col gap-2">
-        <h3 className="text-sm font-semibold text-[#F2F3F7]">
-          {tx(lang, 'Үндсэн эзэмшигчид', 'Bootstrapped Owners')}
-        </h3>
-        <p className="text-[#9899A6]">
-          {tx(
-            lang,
-            'Баталгаажсан Google хаягаараа нэвтрэх бүрд удирдлагын эрх шууд олгогдоно.',
-            'Always authorized when signed in with a verified Google account.',
-          )}
-        </p>
-        <ul className="mt-2 divide-y divide-[#181822] border border-[#1E1E29]">
-          {BOOTSTRAPPED_ADMINS.map((addr) => (
-            <li
-              key={addr}
-              className="px-3 py-2.5 bg-[#09090D] flex items-center justify-between font-mono"
-            >
-              <span className="text-[#F2F3F7]">{addr}</span>
-              <span className="text-[#34D399]">
-                {tx(lang, 'эзэмшигч · үндсэн', 'owner · bootstrapped')}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </section>
 
       {/* Authorized Operators */}
       <section className="y2k-space-panel border border-white/15 p-5 flex flex-col gap-4">

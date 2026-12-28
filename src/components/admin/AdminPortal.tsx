@@ -85,9 +85,6 @@ export function AdminPortal() {
                   'Sign in with an authorized Google account to access Vesquex sales analytics, order verification, catalog inventory, and store settings.',
                 )}
               </p>
-              <p className="text-xs font-mono text-[#7D7F8E]">
-                {tx(lang, 'Үндсэн хаяг', 'Primary Account')}: baasankhuu1470@gmail.com
-              </p>
             </div>
           ) : (
             <div className="p-4 bg-[#1D0E12] border border-[#52222A] text-xs text-[#FF8A95] leading-relaxed">
@@ -99,18 +96,16 @@ export function AdminPortal() {
                   <>
                     Та <span className="font-mono text-[#FFFFFF]">{user.email}</span> (
                     {user.emailVerified ? 'имэйл баталгаажсан' : 'имэйл баталгаажаагүй'}) хаягаар
-                    нэвтэрсэн байгаа бөгөөд Vesquex удирдлагын бүртгэлд ороогүй байна.{' '}
-                    <span className="font-mono text-[#FFFFFF]">baasankhuu1470@gmail.com</span> эсвэл
-                    зөвшөөрөгдсөн хаягаар нэвтэрнэ үү.
+                    нэвтэрсэн байгаа бөгөөд Vesquex удирдлагын эрхгүй байна. Зөвшөөрөгдсөн Google
+                    бүртгэлээр нэвтэрнэ үү.
                   </>
                 ) : (
                   <>
                     You are signed in as{' '}
                     <span className="font-mono text-[#FFFFFF]">{user.email}</span> (
-                    {user.emailVerified ? 'email verified' : 'email unverified'}), which is not in
-                    the Vesquex operations directory. Please sign in with{' '}
-                    <span className="font-mono text-[#FFFFFF]">baasankhuu1470@gmail.com</span> or an
-                    authorized account.
+                    {user.emailVerified ? 'email verified' : 'email unverified'}), which does not
+                    have Vesquex operations access. Please sign in with an authorized Google
+                    account.
                   </>
                 )}
               </p>
@@ -128,36 +123,23 @@ export function AdminPortal() {
 
           <div className="flex flex-wrap items-center gap-3">
             {!user ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => void signInWithGoogle('baasankhuu1470@gmail.com')}
-                  className="y2k-chamfer y2k-chrome-btn inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold transition-all cursor-pointer"
-                >
-                  <LogIn className="w-4 h-4" />
-                  <span>
-                    {tx(lang, 'baasankhuu1470@gmail.com-р нэвтрэх', 'Sign in with baasankhuu1470@gmail.com')}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void signInWithGoogle()}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 border border-white/20 bg-white/[0.04] text-xs font-medium text-[#FFFFFF] hover:border-[#FF4D5A] transition-colors cursor-pointer"
-                >
-                  <span>{tx(lang, 'Өөр Google бүртгэл', 'Other Google account')}</span>
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={() => void signInWithGoogle()}
+                className="y2k-chamfer y2k-chrome-btn inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold transition-all cursor-pointer"
+              >
+                <LogIn className="w-4 h-4" />
+                <span>{tx(lang, 'Google бүртгэлээр нэвтрэх', 'Sign in with Google')}</span>
+              </button>
             ) : (
               <>
                 <button
                   type="button"
-                  onClick={() => void signInWithGoogle('baasankhuu1470@gmail.com')}
+                  onClick={() => void signInWithGoogle()}
                   className="y2k-chamfer y2k-chrome-btn inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold transition-all cursor-pointer"
                 >
                   <LogIn className="w-4 h-4" />
-                  <span>
-                    {tx(lang, 'baasankhuu1470@gmail.com руу шилжих', 'Switch to baasankhuu1470@gmail.com')}
-                  </span>
+                  <span>{tx(lang, 'Өөр бүртгэлээр нэвтрэх', 'Switch Google Account')}</span>
                 </button>
                 <button
                   type="button"

@@ -10,7 +10,6 @@ service firebase.storage {
       return isSignedIn() && (
         (request.auth.token.email is string &&
           request.auth.token.email.lower() in [
-            'baasankhuu.ma@gmail.com',
             'baasankhuu1470@gmail.com'
           ]) ||
         firestore.exists(/databases/ai-studio-vesquex-a0d0932a-2d7d-4347-8132-3ed83d6f286a/documents/admins/$(request.auth.uid))
