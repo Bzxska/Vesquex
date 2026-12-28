@@ -277,7 +277,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     document.documentElement.lang = 'mn';
-    document.title = 'Vesquex Хувцас';
+    document.title = 'Vesquex Mongolia';
   }, [lang]);
 
   const mergedRawProducts = useMemo(() => {
