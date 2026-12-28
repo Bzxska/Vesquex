@@ -306,6 +306,18 @@ export function CatalogTab() {
       return;
     }
 
+    if (editing.sizes.length === 0) {
+      setModalFeedback({
+        type: 'error',
+        text: tx(
+          lang,
+          'Дор хаяж 1 хэмжээ оруулна уу (таслалаар тусгаарлаж бичнэ).',
+          'Please enter at least 1 size (comma-separated).',
+        ),
+      });
+      return;
+    }
+
     // Check inline image payload size budget (Firestore max doc size is 1 MiB)
     const inlineSize =
       (editing.imageUrl?.length ?? 0) +
@@ -547,25 +559,6 @@ export function CatalogTab() {
           {feedback}
         </div>
       )}
-
-      {(() => {
-        const inlineImageCount = products.filter(
-          (p) =>
-            p.imageUrl?.startsWith('data:') ||
-            p.hoverImageUrl?.startsWith('data:') ||
-            (p.colors ?? []).some((c) => c.imageUrl?.startsWith('data:')),
-        ).length;
-        if (inlineImageCount === 0) return null;
-        return (
-          <div className="p-3 bg-[#20190B] border border-[#FBBF24]/45 text-xs text-[#FBBF24]">
-            {tx(
-              lang,
-              `${inlineImageCount} бүтээгдэхүүн өмнөх хувилбараас өгөгдлийн сан дотор хадгалсан зурагтай байна. Илүү хурдан ачаалахын тулд тэдгээр зургийг дахин байршуулж Firebase Storage руу шилжүүлэхийг зөвлөж байна.`,
-              `${inlineImageCount} product(s) still have inline images stored inside Firestore documents. Re-upload those photos to move them to Firebase Storage for faster loading.`,
-            )}
-          </div>
-        );
-      })()}
 
       {/* Product Table */}
       <div className="y2k-space-panel border border-white/15 overflow-x-auto">

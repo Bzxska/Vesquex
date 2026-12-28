@@ -54,7 +54,9 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 // Always bind explicitly to the named Vesquex Firestore database ID (never omit firestoreDatabaseId).
 export const db: Firestore = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 
-export const storage: FirebaseStorage = getStorage(app);
+export const storage: FirebaseStorage = firebaseConfig.storageBucket
+  ? getStorage(app, `gs://${firebaseConfig.storageBucket.replace(/^gs:\/\//, '')}`)
+  : getStorage(app);
 
 let probeStarted = false;
 export function runFirestoreStartupProbe(onOfflineDetected?: (offline: boolean) => void): void {
