@@ -154,6 +154,9 @@ export function CollectionView() {
     lang,
     nowMs,
     products,
+    hasMoreProducts,
+    loadingMoreProducts,
+    loadMoreProducts,
     storeConfig,
     setSelectedProduct,
     collectionCategory,
@@ -1030,41 +1033,55 @@ export function CollectionView() {
           )}
 
           {/* Progressive Batch Controls for Large Inventories */}
-          {filteredProducts.length > 0 && (hasMore || visibleProducts.length > PAGE_SIZE) && (
+          {((filteredProducts.length > 0 && (hasMore || visibleProducts.length > PAGE_SIZE)) || hasMoreProducts) && (
             <div className="mt-10 pt-6 border-t border-[#DEDFE7] flex flex-col sm:flex-row items-center justify-between gap-4">
               <p className="text-xs font-mono text-[#525461] tabular-nums">
                 {tx(
                   lang,
-                  `Нийт ${filteredProducts.length} загвараас ${visibleProducts.length}-г харуулж байна`,
-                  `Showing ${visibleProducts.length} of ${filteredProducts.length} garments`,
+                  `Нийт ${filteredProducts.length}${hasMoreProducts ? '+' : ''} загвараас ${visibleProducts.length}-г харуулж байна`,
+                  `Showing ${visibleProducts.length} of ${filteredProducts.length}${hasMoreProducts ? '+' : ''} garments`,
                 )}
               </p>
-              {hasMore && (
-                <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
+                {hasMore && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setVisibleLimit((prev) => prev + PAGE_SIZE)}
+                      className="y2k-chamfer y2k-obsidian-btn px-5 py-2.5 text-xs font-bold cursor-pointer"
+                    >
+                      {tx(
+                        lang,
+                        `Дахин ${Math.min(PAGE_SIZE, remainingCount)} загвар нэмж үзэх`,
+                        `Load ${Math.min(PAGE_SIZE, remainingCount)} More`,
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setVisibleLimit(filteredProducts.length)}
+                      className="px-4 py-2.5 border border-[#D8DAE3] bg-white text-xs font-semibold text-[#050507] hover:border-[#050507] cursor-pointer"
+                    >
+                      {tx(
+                        lang,
+                        `Бүгдийг харуулах (${filteredProducts.length})`,
+                        `Show All (${filteredProducts.length})`,
+                      )}
+                    </button>
+                  </>
+                )}
+                {hasMoreProducts && (
                   <button
                     type="button"
-                    onClick={() => setVisibleLimit((prev) => prev + PAGE_SIZE)}
-                    className="y2k-chamfer y2k-obsidian-btn px-5 py-2.5 text-xs font-bold cursor-pointer"
+                    disabled={loadingMoreProducts}
+                    onClick={() => void loadMoreProducts()}
+                    className="px-4 py-2.5 border border-[#050507] bg-white text-xs font-semibold text-[#050507] hover:bg-[#050507] hover:text-white disabled:opacity-50 transition-colors cursor-pointer"
                   >
-                    {tx(
-                      lang,
-                      `Дахин ${Math.min(PAGE_SIZE, remainingCount)} загвар нэмж үзэх`,
-                      `Load ${Math.min(PAGE_SIZE, remainingCount)} More`,
-                    )}
+                    {loadingMoreProducts
+                      ? tx(lang, 'Өгөгдлийн сангаас ачаалж байна...', 'Loading more...')
+                      : tx(lang, 'Өмнөх / нэмэлт загварууд татах', 'Load More from Database')}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setVisibleLimit(filteredProducts.length)}
-                    className="px-4 py-2.5 border border-[#D8DAE3] bg-white text-xs font-semibold text-[#050507] hover:border-[#050507] cursor-pointer"
-                  >
-                    {tx(
-                      lang,
-                      `Бүгдийг харуулах (${filteredProducts.length})`,
-                      `Show All (${filteredProducts.length})`,
-                    )}
-                  </button>
-                </div>
-              )}
+                )}
+              </div>
             </div>
           )}
         </div>

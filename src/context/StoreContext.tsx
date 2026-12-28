@@ -1,14 +1,31 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
-import { collection, doc, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
+import {
+  collection,
+  doc,
+  documentId,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  where,
+  type DocumentData,
+  type QueryDocumentSnapshot,
+} from 'firebase/firestore';
 import { auth, db, googleProvider, isFirebaseConfigured, runFirestoreStartupProbe } from '../lib/firebase';
 import { buildFirestoreErrorInfo, OperationType } from '../lib/firestoreError';
 import {
   checkIsAdmin,
+  fetchOrderByIdAdmin,
+  fetchOrdersPageAdmin,
+  fetchProductCostsByIdsAdmin,
+  fetchProductsPage,
   mapAdminDoc,
   mapOrderDoc,
   mapProductDoc,
   mapStoreConfigDoc,
+  ORDER_PAGE_SIZE,
+  PRODUCT_PAGE_SIZE,
 } from '../lib/firestoreService';
 import { DEFAULT_STORE_CONFIG, SEED_PRODUCTS } from '../data/seedData';
 import type {
@@ -51,12 +68,20 @@ interface StoreContextValue {
   signInWithGoogle: (loginHint?: string) => Promise<void>;
   signOutUser: () => Promise<void>;
   products: Product[];
+  hasMoreProducts: boolean;
+  loadingMoreProducts: boolean;
+  loadMoreProducts: () => Promise<void>;
   usingSeedFallback: boolean;
   storeConfig: StoreConfig;
   customerOrders: Order[];
   guestSessionOrders: Order[];
   addGuestSessionOrder: (order: Order) => void;
   adminOrders: Order[];
+  hasMoreOrders: boolean;
+  loadingMoreOrders: boolean;
+  loadMoreOrders: () => Promise<void>;
+  refreshAdminOrder: (orderId: string) => Promise<void>;
+  removeAdminOrderLocal: (orderId: string) => void;
   adminRecords: AdminRecord[];
   productCosts: Record<string, number>;
   cart: CartItem[];
@@ -159,13 +184,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [firebaseOffline, setFirebaseOffline] = useState(false);
 
   const [rawProducts, setRawProducts] = useState<Product[]>(SEED_PRODUCTS);
+  const [extraProducts, setExtraProducts] = useState<Product[]>([]);
+  const [hasMoreProducts, setHasMoreProducts] = useState(false);
+  const [loadingMoreProducts, setLoadingMoreProducts] = useState(false);
+  const lastProductDocRef = useRef<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const hasLoadedExtraProductsRef = useRef(false);
   const [usingSeedFallback, setUsingSeedFallback] = useState(true);
   const [rawStoreConfig, setRawStoreConfig] = useState<StoreConfig>(DEFAULT_STORE_CONFIG);
   const [customerOrders, setCustomerOrders] = useState<Order[]>([]);
   const [guestSessionOrders, setGuestSessionOrders] = useState<Order[]>(loadGuestSessionOrders);
-  const [adminOrders, setAdminOrders] = useState<Order[]>([]);
+  const [adminOrdersLive, setAdminOrdersLive] = useState<Order[]>([]);
+  const [extraAdminOrders, setExtraAdminOrders] = useState<Order[]>([]);
+  const [hasMoreOrders, setHasMoreOrders] = useState(false);
+  const [loadingMoreOrders, setLoadingMoreOrders] = useState(false);
+  const lastOrderDocRef = useRef<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const hasLoadedExtraOrdersRef = useRef(false);
   const [adminRecords, setAdminRecords] = useState<AdminRecord[]>([]);
-  const [productCosts, setProductCosts] = useState<Record<string, number>>({});
+  const [liveProductCosts, setLiveProductCosts] = useState<Record<string, number>>({});
+  const [extraProductCosts, setExtraProductCosts] = useState<Record<string, number>>({});
 
   const [cart, setCart] = useState<CartItem[]>(loadSavedCart);
   const [adjustmentNotices, setAdjustmentNotices] = useState<string[]>([]);
@@ -244,9 +280,32 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     document.title = 'Vesquex Хувцас';
   }, [lang]);
 
+  const mergedRawProducts = useMemo(() => {
+    if (extraProducts.length === 0) return rawProducts;
+    const byId = new Map<string, Product>();
+    for (const p of extraProducts) byId.set(p.id, p);
+    for (const p of rawProducts) byId.set(p.id, p);
+    return Array.from(byId.values()).sort(
+      (a, b) => (a.displayOrder ?? 999) - (b.displayOrder ?? 999) || a.name.localeCompare(b.name),
+    );
+  }, [rawProducts, extraProducts]);
+
   const products = useMemo(
-    () => rawProducts.map((p) => localizeProduct(p, lang)),
-    [rawProducts, lang],
+    () => mergedRawProducts.map((p) => localizeProduct(p, lang)),
+    [mergedRawProducts, lang],
+  );
+
+  const adminOrders = useMemo(() => {
+    if (extraAdminOrders.length === 0) return adminOrdersLive;
+    const byId = new Map<string, Order>();
+    for (const o of extraAdminOrders) byId.set(o.id, o);
+    for (const o of adminOrdersLive) byId.set(o.id, o);
+    return Array.from(byId.values()).sort((a, b) => b.createdAtMs - a.createdAtMs);
+  }, [adminOrdersLive, extraAdminOrders]);
+
+  const productCosts = useMemo(
+    () => (Object.keys(extraProductCosts).length === 0 ? liveProductCosts : { ...extraProductCosts, ...liveProductCosts }),
+    [liveProductCosts, extraProductCosts],
   );
 
   const storeConfig = useMemo(
@@ -323,19 +382,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return () => unsub();
   }, []);
 
-  // Public real-time listener: /products (bounded for quota efficiency)
+  // Public real-time listener: /products first page (ordered by documentId for deterministic cursor pagination)
   useEffect(() => {
     if (!isFirebaseConfigured) {
       setRawProducts(SEED_PRODUCTS);
+      setExtraProducts([]);
+      setHasMoreProducts(false);
+      lastProductDocRef.current = null;
       setUsingSeedFallback(true);
       setProductsLoaded(true);
       return;
     }
     const unsub = onSnapshot(
-      query(collection(db, 'products'), limit(200)),
+      query(collection(db, 'products'), orderBy(documentId()), limit(PRODUCT_PAGE_SIZE)),
       (snap) => {
         if (snap.empty) {
           setRawProducts([]);
+          setExtraProducts([]);
+          hasLoadedExtraProductsRef.current = false;
+          setHasMoreProducts(false);
+          lastProductDocRef.current = null;
           setUsingSeedFallback(false);
           setProductsLoaded(true);
           return;
@@ -344,6 +410,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           .map((d) => mapProductDoc(d.id, d.data()))
           .sort((a, b) => (a.displayOrder ?? 999) - (b.displayOrder ?? 999) || a.name.localeCompare(b.name));
         setRawProducts(list);
+        if (!hasLoadedExtraProductsRef.current) {
+          lastProductDocRef.current = snap.docs[snap.docs.length - 1] ?? null;
+          setHasMoreProducts(snap.docs.length >= PRODUCT_PAGE_SIZE);
+        } else if (!lastProductDocRef.current) {
+          lastProductDocRef.current = snap.docs[snap.docs.length - 1] ?? null;
+        }
         setUsingSeedFallback(false);
         setProductsLoaded(true);
       },
@@ -353,11 +425,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           JSON.stringify(buildFirestoreErrorInfo(err, OperationType.LIST, 'products')),
         );
         setRawProducts(SEED_PRODUCTS);
+        setHasMoreProducts(false);
         setUsingSeedFallback(true);
         setProductsLoaded(true);
       },
     );
     return () => unsub();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Public real-time listener: /storeConfig/main
@@ -411,22 +485,34 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // Admin orders, admins & private product costs listeners (ONLY when authReady && user && isAdmin)
   useEffect(() => {
     if (!isFirebaseConfigured || !authReady || !user || !isAdmin) {
-      setAdminOrders([]);
+      setAdminOrdersLive([]);
+      setExtraAdminOrders([]);
+      setHasMoreOrders(false);
+      lastOrderDocRef.current = null;
+      hasLoadedExtraOrdersRef.current = false;
       setAdminRecords([]);
-      setProductCosts({});
+      setLiveProductCosts({});
+      setExtraProductCosts({});
       return;
     }
     const unsubOrders = onSnapshot(
-      query(collection(db, 'orders'), orderBy('createdAt', 'desc'), limit(500)),
+      query(collection(db, 'orders'), orderBy('createdAt', 'desc'), limit(ORDER_PAGE_SIZE)),
       (snap) => {
-        setAdminOrders(snap.docs.map((d) => mapOrderDoc(d.id, d.data())));
+        setAdminOrdersLive(snap.docs.map((d) => mapOrderDoc(d.id, d.data())));
+        if (!hasLoadedExtraOrdersRef.current) {
+          lastOrderDocRef.current = snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null;
+          setHasMoreOrders(snap.docs.length >= ORDER_PAGE_SIZE);
+        } else if (!lastOrderDocRef.current && snap.docs.length > 0) {
+          lastOrderDocRef.current = snap.docs[snap.docs.length - 1];
+        }
       },
       (err) => {
         console.error(
           'Firestore Error: ',
           JSON.stringify(buildFirestoreErrorInfo(err, OperationType.LIST, 'orders')),
         );
-        setAdminOrders([]);
+        setAdminOrdersLive([]);
+        setHasMoreOrders(false);
       },
     );
     const unsubAdmins = onSnapshot(
@@ -443,7 +529,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       },
     );
     const unsubCosts = onSnapshot(
-      query(collection(db, 'productCosts'), limit(200)),
+      query(collection(db, 'productCosts'), orderBy(documentId()), limit(PRODUCT_PAGE_SIZE)),
       (snap) => {
         const next: Record<string, number> = {};
         for (const d of snap.docs) {
@@ -452,14 +538,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             next[d.id] = Math.round(raw);
           }
         }
-        setProductCosts(next);
+        setLiveProductCosts(next);
       },
       (err) => {
         console.error(
           'Firestore Error: ',
           JSON.stringify(buildFirestoreErrorInfo(err, OperationType.LIST, 'productCosts')),
         );
-        setProductCosts({});
+        setLiveProductCosts({});
       },
     );
     return () => {
@@ -467,7 +553,72 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       unsubAdmins();
       unsubCosts();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authReady, user, isAdmin]);
+
+  const loadMoreProducts = useCallback(async () => {
+    if (loadingMoreProducts || !hasMoreProducts || !lastProductDocRef.current) return;
+    setLoadingMoreProducts(true);
+    try {
+      const page = await fetchProductsPage(lastProductDocRef.current, PRODUCT_PAGE_SIZE);
+      if (page.lastDoc) lastProductDocRef.current = page.lastDoc;
+      setHasMoreProducts(page.hasMore);
+      if (page.products.length > 0) {
+        hasLoadedExtraProductsRef.current = true;
+        setExtraProducts((prev) => {
+          const byId = new Map<string, Product>();
+          for (const p of prev) byId.set(p.id, p);
+          for (const p of page.products) byId.set(p.id, p);
+          return Array.from(byId.values());
+        });
+        if (isAdmin) {
+          const loadedCosts = await fetchProductCostsByIdsAdmin(page.products.map((p) => p.id));
+          if (Object.keys(loadedCosts).length > 0) {
+            setExtraProductCosts((prev) => ({ ...prev, ...loadedCosts }));
+          }
+        }
+      }
+    } finally {
+      setLoadingMoreProducts(false);
+    }
+  }, [loadingMoreProducts, hasMoreProducts, isAdmin]);
+
+  const loadMoreOrders = useCallback(async () => {
+    if (loadingMoreOrders || !hasMoreOrders || !lastOrderDocRef.current) return;
+    setLoadingMoreOrders(true);
+    try {
+      const page = await fetchOrdersPageAdmin(lastOrderDocRef.current, ORDER_PAGE_SIZE);
+      if (page.lastDoc) lastOrderDocRef.current = page.lastDoc;
+      setHasMoreOrders(page.hasMore);
+      if (page.orders.length > 0) {
+        hasLoadedExtraOrdersRef.current = true;
+        setExtraAdminOrders((prev) => {
+          const byId = new Map<string, Order>();
+          for (const o of prev) byId.set(o.id, o);
+          for (const o of page.orders) byId.set(o.id, o);
+          return Array.from(byId.values());
+        });
+      }
+    } finally {
+      setLoadingMoreOrders(false);
+    }
+  }, [loadingMoreOrders, hasMoreOrders]);
+
+  const refreshAdminOrder = useCallback(async (orderId: string) => {
+    const updated = await fetchOrderByIdAdmin(orderId);
+    if (!updated) return;
+    setExtraAdminOrders((prev) => {
+      const idx = prev.findIndex((o) => o.id === orderId);
+      if (idx === -1) return prev;
+      const next = [...prev];
+      next[idx] = updated;
+      return next;
+    });
+  }, []);
+
+  const removeAdminOrderLocal = useCallback((orderId: string) => {
+    setExtraAdminOrders((prev) => prev.filter((o) => o.id !== orderId));
+  }, []);
 
   const signInWithGoogle = useCallback(
     async (loginHint?: string) => {
@@ -734,12 +885,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       signInWithGoogle,
       signOutUser,
       products,
+      hasMoreProducts,
+      loadingMoreProducts,
+      loadMoreProducts,
       usingSeedFallback,
       storeConfig,
       customerOrders,
       guestSessionOrders,
       addGuestSessionOrder,
       adminOrders,
+      hasMoreOrders,
+      loadingMoreOrders,
+      loadMoreOrders,
+      refreshAdminOrder,
+      removeAdminOrderLocal,
       adminRecords,
       productCosts,
       cart,
@@ -801,12 +960,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       signInWithGoogle,
       signOutUser,
       products,
+      hasMoreProducts,
+      loadingMoreProducts,
+      loadMoreProducts,
       usingSeedFallback,
       storeConfig,
       customerOrders,
       guestSessionOrders,
       addGuestSessionOrder,
       adminOrders,
+      hasMoreOrders,
+      loadingMoreOrders,
+      loadMoreOrders,
+      refreshAdminOrder,
+      removeAdminOrderLocal,
       adminRecords,
       productCosts,
       cart,

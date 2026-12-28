@@ -3,18 +3,22 @@ import {
   deleteDoc,
   deleteField,
   doc,
+  documentId,
   getDoc,
   getDocs,
   limit,
+  orderBy,
   query,
   runTransaction,
   serverTimestamp,
   setDoc,
+  startAfter,
   Timestamp,
   updateDoc,
   where,
   writeBatch,
   type DocumentData,
+  type QueryDocumentSnapshot,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
 import { db, isFirebaseConfigured } from './firebase';
@@ -220,89 +224,6 @@ export function mapStoreConfigDoc(data: DocumentData | undefined): StoreConfig {
     ...DEFAULT_STORE_CONFIG.siteContent,
     ...(data.siteContent && typeof data.siteContent === 'object' ? data.siteContent : {}),
   };
-  if (
-    !rawSiteContent.heroHeadline?.trim() ||
-    rawSiteContent.heroHeadline === 'Тал нутагт зориулсан зузаан хийц.' ||
-    rawSiteContent.heroHeadline === 'Vesuex Mongolia' ||
-    rawSiteContent.heroHeadline === 'Vesquex'
-  ) {
-    rawSiteContent.heroHeadline = 'Vesquex Mongolia';
-  }
-  if (rawSiteContent.heroEyebrow === 'Улаанбаатар Студи · Өвлийн Капсул') {
-    rawSiteContent.heroEyebrow = DEFAULT_STORE_CONFIG.siteContent.heroEyebrow;
-  }
-  if (
-    rawSiteContent.heroSubcopy ===
-      'Хүнд жингийн хөвөн цамц, 3 давхар салхи борооны хүрэм, чөлөөтэй эсгүүрийн карго өмд — цөөн тоогоор бүтээв.' ||
-    rawSiteContent.heroSubcopy ===
-      'Хүнд жингийн хөвөн цамц, 3 давхар салхи борооны хүрэм, чөлөөтэй эсгүүрийн карго өмд — гадаадаас захиалан 4–10 хоногт хүргэнэ.'
-  ) {
-    rawSiteContent.heroSubcopy = DEFAULT_STORE_CONFIG.siteContent.heroSubcopy;
-  }
-  if (
-    rawSiteContent.footerDescription ===
-    'Монгол Улсын Улаанбаатар хотод бүтээгдсэн зузаан хийцийн гудамжны хувцас. Цөөн тоогоор үйлдвэрлэгдэх чанартай загварууд, улс орон даяар хүргэлттэй.'
-  ) {
-    rawSiteContent.footerDescription = DEFAULT_STORE_CONFIG.siteContent.footerDescription;
-  }
-  if (rawSiteContent.footerTagline === 'Шууд үйлдвэрлэлээс · Төгрөг (₮)') {
-    rawSiteContent.footerTagline = DEFAULT_STORE_CONFIG.siteContent.footerTagline;
-  }
-  if (rawSiteContent.dropBannerBadge === 'Капсул 04') {
-    rawSiteContent.dropBannerBadge = DEFAULT_STORE_CONFIG.siteContent.dropBannerBadge;
-  }
-  if (rawSiteContent.dropBannerTitle === 'Улаанбаатар Алпийн Зузаан Цуврал') {
-    rawSiteContent.dropBannerTitle = DEFAULT_STORE_CONFIG.siteContent.dropBannerTitle;
-  }
-  if (rawSiteContent.dropBannerCtaLabel === 'Загварууд үзэх') {
-    rawSiteContent.dropBannerCtaLabel = DEFAULT_STORE_CONFIG.siteContent.dropBannerCtaLabel;
-  }
-  if (
-    rawSiteContent.dropBannerExpiredText ===
-      'Капсул 04 худалдаанд гарлаа — Улаанбаатарын студиэс хязгаарлагдмал тоогоор.' ||
-    rawSiteContent.dropBannerExpiredText ===
-      'Капсул 04 захиалга авч эхэллээ — гадаадаас 4–10 хоногт хүргэнэ.'
-  ) {
-    rawSiteContent.dropBannerExpiredText = DEFAULT_STORE_CONFIG.siteContent.dropBannerExpiredText;
-  }
-  if (
-    rawSiteContent.sizingSectionEyebrow === 'Улаанбаатар D2C · Нарийн эсгүүр' ||
-    rawSiteContent.sizingSectionEyebrow === 'Олон улсын захиалга · Нарийн эсгүүр'
-  ) {
-    rawSiteContent.sizingSectionEyebrow = DEFAULT_STORE_CONFIG.siteContent.sizingSectionEyebrow;
-  }
-  if (rawSiteContent.sizingSectionHeading === 'Өндөр, жинд тааруулсан эсгүүр.') {
-    rawSiteContent.sizingSectionHeading = DEFAULT_STORE_CONFIG.siteContent.sizingSectionHeading;
-  }
-  if (
-    rawSiteContent.sizingSectionBody ===
-      'Vesquex-ийн загвар бүрийг унжсан мөртэй чөлөөтэй суулт болон өргөн эсгүүрийн өмдний харьцаанд тулгуурлан бүтээсэн. Захиалга хийхийн өмнө хэмжээний тооцоолуурт өндөр, жингээ оруулж яг таарах хэмжээгээ шууд тодорхойлоорой.' ||
-    rawSiteContent.sizingSectionBody ===
-      'Загвар бүрийн чөлөөтэй унжсан мөр болон өргөн эсгүүрийн харьцааг урьдчилан шалгах боломжтой. Захиалга өгөхийн өмнө хэмжээний тооцоолуурт өндөр, жингээ оруулж яг таарах хэмжээгээ тодорхойлоорой.'
-  ) {
-    rawSiteContent.sizingSectionBody = DEFAULT_STORE_CONFIG.siteContent.sizingSectionBody;
-  }
-  if (rawSiteContent.sizingSectionCta === 'Хэмжээ тооцоолуур нээх') {
-    rawSiteContent.sizingSectionCta = DEFAULT_STORE_CONFIG.siteContent.sizingSectionCta;
-  }
-  if (
-    rawSiteContent.card02Eyebrow === '02. Орон даяар хүргэлт' ||
-    rawSiteContent.card02Eyebrow === '01. Орон даяар хүргэлт'
-  ) {
-    rawSiteContent.card02Eyebrow = DEFAULT_STORE_CONFIG.siteContent.card02Eyebrow;
-  }
-  if (
-    rawSiteContent.card03Eyebrow === '03. Буцаалтын нөхцөл' ||
-    rawSiteContent.card03Eyebrow === '02. Буцаалтын нөхцөл'
-  ) {
-    rawSiteContent.card03Eyebrow = DEFAULT_STORE_CONFIG.siteContent.card03Eyebrow;
-  }
-  if (
-    rawSiteContent.footerCopyright ===
-    'Vesquex Студио, Улаанбаатар. Бүх эрх хуулиар хамгаалагдсан.'
-  ) {
-    rawSiteContent.footerCopyright = DEFAULT_STORE_CONFIG.siteContent.footerCopyright;
-  }
 
   const mappedCategories =
     Array.isArray(data.categories) && data.categories.length > 0
@@ -1794,10 +1715,22 @@ export async function saveStoreConfigAdmin(config: StoreConfig): Promise<void> {
     updatedAt: serverTimestamp(),
   };
 
-  // Preserve existing legacy optional fields intact
-  if (existingData.textOffsets !== undefined) payload.textOffsets = existingData.textOffsets;
-  if (existingData.textStyles !== undefined) payload.textStyles = existingData.textStyles;
-  if (existingData.customTexts !== undefined) payload.customTexts = existingData.customTexts;
+  // Persist layout fields when provided on config (e.g. JSON import), otherwise preserve existing
+  if (config.textOffsets !== undefined) {
+    payload.textOffsets = config.textOffsets;
+  } else if (existingData.textOffsets !== undefined) {
+    payload.textOffsets = existingData.textOffsets;
+  }
+  if (config.textStyles !== undefined) {
+    payload.textStyles = config.textStyles;
+  } else if (existingData.textStyles !== undefined) {
+    payload.textStyles = existingData.textStyles;
+  }
+  if (config.customTexts !== undefined) {
+    payload.customTexts = config.customTexts;
+  } else if (existingData.customTexts !== undefined) {
+    payload.customTexts = existingData.customTexts;
+  }
 
   try {
     if (existingSnap.exists()) {
@@ -1846,4 +1779,109 @@ export function mapAdminDoc(uid: string, data: DocumentData): AdminRecord {
     role: data.role === 'owner' ? 'owner' : 'admin',
     addedAtMs: data.addedAt ? timestampToMs(data.addedAt) : undefined,
   };
+}
+
+export const PRODUCT_PAGE_SIZE = 200;
+export const ORDER_PAGE_SIZE = 500;
+
+export async function fetchProductsPage(
+  afterDoc: QueryDocumentSnapshot<DocumentData>,
+  pageSize = PRODUCT_PAGE_SIZE,
+): Promise<{
+  products: Product[];
+  lastDoc: QueryDocumentSnapshot<DocumentData> | null;
+  hasMore: boolean;
+}> {
+  if (!isFirebaseConfigured) {
+    return { products: [], lastDoc: null, hasMore: false };
+  }
+  try {
+    const snap = await getDocs(
+      query(
+        collection(db, 'products'),
+        orderBy(documentId()),
+        startAfter(afterDoc),
+        limit(pageSize),
+      ),
+    );
+    const products = snap.docs.map((d) => mapProductDoc(d.id, d.data()));
+    const lastDoc = snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null;
+    return {
+      products,
+      lastDoc,
+      hasMore: snap.docs.length >= pageSize,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'products');
+    return { products: [], lastDoc: null, hasMore: false };
+  }
+}
+
+export async function fetchProductCostsByIdsAdmin(
+  productIds: string[],
+): Promise<Record<string, number>> {
+  if (!isFirebaseConfigured || productIds.length === 0) return {};
+  const result: Record<string, number> = {};
+  const uniqueIds = Array.from(new Set(productIds.filter(Boolean)));
+  const chunkSize = 30;
+  for (let i = 0; i < uniqueIds.length; i += chunkSize) {
+    const chunk = uniqueIds.slice(i, i + chunkSize);
+    try {
+      const snap = await getDocs(
+        query(collection(db, 'productCosts'), where(documentId(), 'in', chunk)),
+      );
+      for (const d of snap.docs) {
+        const raw = Number(d.data().costPrice);
+        if (Number.isFinite(raw) && raw >= 0) {
+          result[d.id] = Math.round(raw);
+        }
+      }
+    } catch {
+      // Non-fatal so extra product browsing never fails if a cost read is denied
+    }
+  }
+  return result;
+}
+
+export async function fetchOrdersPageAdmin(
+  afterDoc: QueryDocumentSnapshot<DocumentData>,
+  pageSize = ORDER_PAGE_SIZE,
+): Promise<{
+  orders: Order[];
+  lastDoc: QueryDocumentSnapshot<DocumentData> | null;
+  hasMore: boolean;
+}> {
+  if (!isFirebaseConfigured) {
+    return { orders: [], lastDoc: null, hasMore: false };
+  }
+  try {
+    const snap = await getDocs(
+      query(
+        collection(db, 'orders'),
+        orderBy('createdAt', 'desc'),
+        startAfter(afterDoc),
+        limit(pageSize),
+      ),
+    );
+    const orders = snap.docs.map((d) => mapOrderDoc(d.id, d.data()));
+    const lastDoc = snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null;
+    return {
+      orders,
+      lastDoc,
+      hasMore: snap.docs.length >= pageSize,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'orders');
+    return { orders: [], lastDoc: null, hasMore: false };
+  }
+}
+
+export async function fetchOrderByIdAdmin(orderId: string): Promise<Order | null> {
+  if (!isFirebaseConfigured || !orderId) return null;
+  try {
+    const snap = await getDoc(doc(db, 'orders', orderId));
+    return snap.exists() ? mapOrderDoc(snap.id, snap.data()) : null;
+  } catch {
+    return null;
+  }
 }

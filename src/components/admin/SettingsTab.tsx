@@ -1,11 +1,43 @@
-import React, { useEffect, useState } from 'react';
-import { Plus, Save, Trash2 } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Download, Plus, Save, Trash2, Upload } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
-import { DEFAULT_STORE_CONFIG } from '../../data/seedData';
-import { fetchPromoUsageMapAdmin, saveStoreConfigAdmin } from '../../lib/firestoreService';
+import {
+  fetchPromoUsageMapAdmin,
+  mapStoreConfigDoc,
+  saveStoreConfigAdmin,
+} from '../../lib/firestoreService';
 import type { BottomSizeRow, PromoCode, StoreConfig, TopSizeRow } from '../../types/vesquex';
 import { formatMnt } from '../../utils/commerce';
 import { formatLocalizedDateTime, tx } from '../../utils/i18n';
+
+function serializeConfig(cfg: StoreConfig): string {
+  const { updatedAtMs: _ignored, ...rest } = cfg;
+  void _ignored;
+  return JSON.stringify(rest);
+}
+
+function getConfigValidationError(cfg: StoreConfig, lang: 'mn' | 'en'): string | null {
+  if (cfg.bankName.trim().length < 2) {
+    return tx(lang, 'Банкны нэрийг дор хаяж 2 тэмдэгтээр оруулна уу.', 'Bank name must be at least 2 characters.');
+  }
+  if (cfg.accountHolder.trim().length < 2) {
+    return tx(lang, 'Данс эзэмшигчийн нэрийг дор хаяж 2 тэмдэгтээр оруулна уу.', 'Account holder must be at least 2 characters.');
+  }
+  if (cfg.accountNumber.trim().length < 4) {
+    return tx(lang, 'Дансны дугаарыг дор хаяж 4 тэмдэгтээр оруулна уу.', 'Account number must be at least 4 characters.');
+  }
+  if (cfg.transferInstructions.trim().length < 5) {
+    return tx(
+      lang,
+      'Шилжүүлгийн зааврыг дор хаяж 5 тэмдэгтээр оруулна уу.',
+      'Transfer instructions must be at least 5 characters.',
+    );
+  }
+  if ((cfg.currency || 'MNT').trim().length < 3) {
+    return tx(lang, 'Валютын код дор хаяж 3 тэмдэгт байх ёстой.', 'Currency code must be at least 3 characters.');
+  }
+  return null;
+}
 
 function isoToDatetimeLocal(iso: string | undefined): string {
   if (!iso) return '';
@@ -20,7 +52,13 @@ export function SettingsTab() {
   const { lang, storeConfig } = useStore();
   const [draft, setDraft] = useState<StoreConfig>(storeConfig);
   const [saving, setSaving] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'pending' | 'saving' | 'saved' | 'invalid' | 'error'>('idle');
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  const lastSyncedJsonRef = useRef<string>(serializeConfig(storeConfig));
+  const isDirtyRef = useRef<boolean>(false);
+  const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const chartTabLabels: Record<'tops' | 'tees' | 'bottoms' | 'accessories', string> = {
     tops: tx(lang, 'Дээд хувцас', 'Tops'),
@@ -29,11 +67,11 @@ export function SettingsTab() {
     accessories: tx(lang, 'Хэрэгсэл', 'Accessories'),
   };
 
-  // Promo creation form
+  // Promo creation form (blank by default)
   const [promoCode, setPromoCode] = useState('');
   const [promoType, setPromoType] = useState<'percent' | 'fixed'>('percent');
-  const [promoValue, setPromoValue] = useState(10);
-  const [promoMin, setPromoMin] = useState(0);
+  const [promoValue, setPromoValue] = useState('');
+  const [promoMin, setPromoMin] = useState('');
   const [promoStartsAt, setPromoStartsAt] = useState('');
   const [promoExpiresAt, setPromoExpiresAt] = useState('');
   const [promoMaxUses, setPromoMaxUses] = useState('');
@@ -46,8 +84,90 @@ export function SettingsTab() {
   const [contentTab, setContentTab] = useState<'home' | 'collection' | 'sizing' | 'chrome' | 'status'>('home');
 
   useEffect(() => {
-    setDraft(storeConfig);
+    const incomingJson = serializeConfig(storeConfig);
+    if (!isDirtyRef.current && incomingJson !== lastSyncedJsonRef.current) {
+      lastSyncedJsonRef.current = incomingJson;
+      setDraft(storeConfig);
+    }
   }, [storeConfig]);
+
+  const persistConfig = useCallback(
+    async (cfg: StoreConfig, showToastMessage = false) => {
+      const validationErr = getConfigValidationError(cfg, lang);
+      if (validationErr) {
+        setSaveStatus('invalid');
+        setFeedback(validationErr);
+        return false;
+      }
+      const nextJson = serializeConfig(cfg);
+      setSaving(true);
+      setSaveStatus('saving');
+      try {
+        await saveStoreConfigAdmin(cfg);
+        lastSyncedJsonRef.current = nextJson;
+        isDirtyRef.current = false;
+        setSaveStatus('saved');
+        if (showToastMessage) {
+          setFeedback(
+            tx(
+              lang,
+              'Дэлгүүрийн тохиргоо, дроп тоолуур, промо болон хэмжээний хүснэгт хадгалагдлаа.',
+              'Saved store settings, countdown, promos, and global size charts.',
+            ),
+          );
+        } else {
+          setFeedback((prev) => (prev ? null : prev));
+        }
+        return true;
+      } catch (err: unknown) {
+        setSaveStatus('error');
+        setFeedback(
+          err instanceof Error
+            ? err.message
+            : tx(lang, 'Тохиргоо хадгалахад алдаа гарлаа.', 'Failed to save settings.'),
+        );
+        return false;
+      } finally {
+        setSaving(false);
+      }
+    },
+    [lang],
+  );
+
+  // Debounced auto-save whenever draft diverges from last persisted Firestore state
+  useEffect(() => {
+    const draftJson = serializeConfig(draft);
+    if (draftJson === lastSyncedJsonRef.current) {
+      isDirtyRef.current = false;
+      return;
+    }
+
+    isDirtyRef.current = true;
+    const validationErr = getConfigValidationError(draft, lang);
+    if (validationErr) {
+      if (autoSaveTimerRef.current) {
+        clearTimeout(autoSaveTimerRef.current);
+        autoSaveTimerRef.current = null;
+      }
+      setSaveStatus('invalid');
+      setFeedback(validationErr);
+      return;
+    }
+
+    setSaveStatus('pending');
+    if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+    autoSaveTimerRef.current = setTimeout(() => {
+      autoSaveTimerRef.current = null;
+      void persistConfig(draft, false);
+    }, 1200);
+
+    return () => {
+      if (autoSaveTimerRef.current) {
+        clearTimeout(autoSaveTimerRef.current);
+        autoSaveTimerRef.current = null;
+      }
+    };
+  }, [draft, lang, persistConfig]);
 
   const promoCodesKey = draft.promoCodes.map((p) => p.code).join(',');
   useEffect(() => {
@@ -108,13 +228,21 @@ export function SettingsTab() {
       );
       return;
     }
+    const parsedValue = Number(promoValue);
+    if (promoValue.trim() === '' || !Number.isFinite(parsedValue) || parsedValue <= 0) {
+      setFeedback(
+        tx(lang, 'Хөнгөлөлтийн хэмжээг эерэг тоогоор оруулна уу.', 'Enter a positive discount value.'),
+      );
+      return;
+    }
+    const parsedMin = promoMin.trim() === '' ? 0 : Number(promoMin);
     const maxUsesNum = Number(promoMaxUses);
     const perCustNum = Number(promoPerCustomer);
     const nextPromo: PromoCode = {
       code: clean,
       type: promoType,
-      value: promoValue,
-      minSubtotal: promoMin > 0 ? promoMin : undefined,
+      value: parsedValue,
+      minSubtotal: Number.isFinite(parsedMin) && parsedMin > 0 ? parsedMin : undefined,
       startsAtMs: Number.isFinite(parsedStart) ? parsedStart : undefined,
       expiresAtMs: Number.isFinite(parsedEnd) ? parsedEnd : undefined,
       maxUses: Number.isFinite(maxUsesNum) && maxUsesNum > 0 ? Math.floor(maxUsesNum) : undefined,
@@ -127,6 +255,8 @@ export function SettingsTab() {
       promoCodes: [...prev.promoCodes.filter((p) => p.code !== clean), nextPromo],
     }));
     setPromoCode('');
+    setPromoValue('');
+    setPromoMin('');
     setPromoStartsAt('');
     setPromoExpiresAt('');
     setPromoMaxUses('');
@@ -162,25 +292,65 @@ export function SettingsTab() {
 
   const handleSaveAll = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSaving(true);
-    setFeedback(null);
+    if (autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
+    }
+    await persistConfig(draft, true);
+  };
+
+  const handleExportConfig = () => {
+    const { updatedAtMs: _ignored, ...exportData } = draft;
+    void _ignored;
+    const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'vesquex-store-config.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    setFeedback(
+      tx(
+        lang,
+        'Тохиргоо, бичвэр болон байршлын нөөц файл татагдлаа (vesquex-store-config.json).',
+        'Downloaded config, copy, and layout backup (vesquex-store-config.json).',
+      ),
+    );
+  };
+
+  const handleImportConfig = async (file: File | undefined) => {
+    if (!file) return;
     try {
-      await saveStoreConfigAdmin(draft);
-      setFeedback(
-        tx(
-          lang,
-          'Дэлгүүрийн тохиргоо, дроп тоолуур, промо болон хэмжээний хүснэгт хадгалагдлаа.',
-          'Saved store settings, countdown, promos, and global size charts.',
-        ),
-      );
+      const text = await file.text();
+      const parsed: unknown = JSON.parse(text);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error(tx(lang, 'Буруу JSON файл байна.', 'Invalid JSON configuration file.'));
+      }
+      const mapped = mapStoreConfigDoc(parsed as Record<string, unknown>);
+      if (autoSaveTimerRef.current) {
+        clearTimeout(autoSaveTimerRef.current);
+        autoSaveTimerRef.current = null;
+      }
+      isDirtyRef.current = true;
+      setDraft(mapped);
+      const ok = await persistConfig(mapped, false);
+      if (ok) {
+        setFeedback(
+          tx(
+            lang,
+            'Нөөц файлаас бүх бичвэр, байршил, тохиргоо сэргээгдэж өгөгдлийн санд хадгалагдлаа.',
+            'Imported and saved all copy, layouts, and settings to the database.',
+          ),
+        );
+      }
     } catch (err: unknown) {
       setFeedback(
         err instanceof Error
           ? err.message
-          : tx(lang, 'Тохиргоо хадгалахад алдаа гарлаа.', 'Failed to save settings.'),
+          : tx(lang, 'Файл уншихад алдаа гарлаа.', 'Failed to import configuration file.'),
       );
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -268,16 +438,66 @@ export function SettingsTab() {
             )}
           </p>
         </div>
-        <button
-          type="submit"
-          disabled={saving}
-          className="y2k-chamfer y2k-chrome-btn inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold transition-all cursor-pointer"
-        >
-          <Save className="w-3.5 h-3.5" />
-          <span>
-            {saving ? tx(lang, 'Хадгалж байна...', 'Saving...') : tx(lang, 'Тохиргоо хадгалах', 'Save Settings')}
-          </span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {saveStatus !== 'idle' && (
+            <span
+              className={`px-2.5 py-1 text-[11px] font-mono border ${
+                saveStatus === 'saved'
+                  ? 'border-[#1F4A33] bg-[#0E1A14] text-[#34D399]'
+                  : saveStatus === 'error' || saveStatus === 'invalid'
+                    ? 'border-[#52222A] bg-[#1D0E12] text-[#FF6B78]'
+                    : 'border-white/15 bg-white/[0.04] text-[#C8CAD6]'
+              }`}
+            >
+              {saveStatus === 'saving'
+                ? tx(lang, 'Хадгалж байна...', 'Saving...')
+                : saveStatus === 'pending'
+                  ? tx(lang, 'Автоматаар хадгалагдана...', 'Unsaved changes...')
+                  : saveStatus === 'saved'
+                    ? tx(lang, 'Өгөгдлийн санд хадгалагдсан', 'Saved to database')
+                    : saveStatus === 'invalid'
+                      ? tx(lang, 'Шаардлагатай талбар дутуу', 'Required fields missing')
+                      : tx(lang, 'Хадгалахад алдаа', 'Save error')}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={handleExportConfig}
+            className="inline-flex items-center gap-1.5 px-3 py-2 border border-white/20 bg-white/[0.04] text-xs text-[#FFFFFF] hover:border-[#FFFFFF] cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>{tx(lang, 'Экспорт (JSON)', 'Export JSON')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex items-center gap-1.5 px-3 py-2 border border-white/20 bg-white/[0.04] text-xs text-[#FFFFFF] hover:border-[#FFFFFF] cursor-pointer"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span>{tx(lang, 'Импорт (JSON)', 'Import JSON')}</span>
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              void handleImportConfig(file);
+            }}
+          />
+          <button
+            type="submit"
+            disabled={saving}
+            className="y2k-chamfer y2k-chrome-btn inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold transition-all cursor-pointer"
+          >
+            <Save className="w-3.5 h-3.5" />
+            <span>
+              {saving ? tx(lang, 'Хадгалж байна...', 'Saving...') : tx(lang, 'Тохиргоо хадгалах', 'Save Settings')}
+            </span>
+          </button>
+        </div>
       </div>
 
       {feedback && (
@@ -514,7 +734,7 @@ export function SettingsTab() {
             type="text"
             value={promoCode}
             onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
-            placeholder={tx(lang, 'КОД (жишээ нь: ZYV15)', 'CODE (e.g. ZYV15)')}
+            placeholder={tx(lang, 'КОД', 'CODE')}
             className="px-2.5 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono placeholder:text-[#6B6C7A] focus:outline-none focus:border-[#FFFFFF]"
           />
           <select
@@ -529,17 +749,17 @@ export function SettingsTab() {
             type="number"
             min={0}
             value={promoValue}
-            onChange={(e) => setPromoValue(Number(e.target.value))}
+            onChange={(e) => setPromoValue(e.target.value)}
             placeholder={tx(lang, 'Хэмжээ', 'Value')}
-            className="px-2.5 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#FFFFFF]"
+            className="px-2.5 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono placeholder:text-[#6B6C7A] focus:outline-none focus:border-[#FFFFFF]"
           />
           <input
             type="number"
             min={0}
             value={promoMin}
-            onChange={(e) => setPromoMin(Number(e.target.value))}
+            onChange={(e) => setPromoMin(e.target.value)}
             placeholder={tx(lang, 'Доод дүн', 'Min subtotal')}
-            className="px-2.5 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#FFFFFF]"
+            className="px-2.5 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono placeholder:text-[#6B6C7A] focus:outline-none focus:border-[#FFFFFF]"
           />
           <button
             type="button"
@@ -890,7 +1110,7 @@ export function SettingsTab() {
                   rows={2}
                   maxLength={400}
                   value={draft.siteContent[item.key] ?? ''}
-                  placeholder={DEFAULT_STORE_CONFIG.siteContent[item.key] || ''}
+                  placeholder=""
                   onChange={(e) => setContentKey(item.key, e.target.value)}
                   className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] placeholder:text-[#525464] focus:outline-none focus:border-[#FFFFFF]"
                 />
@@ -899,7 +1119,7 @@ export function SettingsTab() {
                   type="text"
                   maxLength={400}
                   value={draft.siteContent[item.key] ?? ''}
-                  placeholder={DEFAULT_STORE_CONFIG.siteContent[item.key] || ''}
+                  placeholder=""
                   onChange={(e) => setContentKey(item.key, e.target.value)}
                   className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] placeholder:text-[#525464] focus:outline-none focus:border-[#FFFFFF]"
                 />

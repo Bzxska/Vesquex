@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Clock, Download, Printer, RefreshCw, Search, Trash2, X } from 'lucide-react';
+import { Calendar, Check, Clock, Download, Printer, RefreshCw, Search, Trash2, Truck, X } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import {
   backfillPhoneOrderLookupsAdmin,
@@ -17,9 +17,24 @@ import {
 } from '../../utils/i18n';
 
 export function OrdersTab() {
-  const { lang, nowMs, adminOrders, user } = useStore();
+  const {
+    lang,
+    nowMs,
+    adminOrders,
+    hasMoreOrders,
+    loadingMoreOrders,
+    loadMoreOrders,
+    refreshAdminOrder,
+    removeAdminOrderLocal,
+    user,
+  } = useStore();
   const [statusFilter, setStatusFilter] = useState<'all' | OrderStatus>('all');
+  const [datePreset, setDatePreset] = useState<'all' | 'today' | '7d' | '30d'>('all');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [search, setSearch] = useState('');
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [bulkProgress, setBulkProgress] = useState<string | null>(null);
   const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
   const [nextStatus, setNextStatus] = useState<OrderStatus>('pending_verification');
   const [adminNotes, setAdminNotes] = useState('');
@@ -56,8 +71,30 @@ export function OrdersTab() {
   const filteredOrders = useMemo(() => {
     const q = search.trim().toLowerCase();
     const qDigits = normalizePhone(search);
+
+    let minMs = -Infinity;
+    let maxMs = Infinity;
+    if (datePreset === 'today') {
+      const start = new Date(nowMs);
+      start.setHours(0, 0, 0, 0);
+      minMs = start.getTime();
+    } else if (datePreset === '7d') {
+      minMs = nowMs - 7 * 24 * 60 * 60 * 1000;
+    } else if (datePreset === '30d') {
+      minMs = nowMs - 30 * 24 * 60 * 60 * 1000;
+    }
+    if (dateFrom) {
+      const parsedFrom = Date.parse(`${dateFrom}T00:00:00`);
+      if (Number.isFinite(parsedFrom)) minMs = Math.max(minMs, parsedFrom);
+    }
+    if (dateTo) {
+      const parsedTo = Date.parse(`${dateTo}T23:59:59.999`);
+      if (Number.isFinite(parsedTo)) maxMs = parsedTo;
+    }
+
     return adminOrders.filter((o) => {
       if (statusFilter !== 'all' && o.status !== statusFilter) return false;
+      if (o.createdAtMs < minMs || o.createdAtMs > maxMs) return false;
       if (!q) return true;
       return (
         o.orderNumber.toLowerCase().includes(q) ||
@@ -68,7 +105,37 @@ export function OrdersTab() {
         (qDigits.length >= 3 && normalizePhone(o.customerPhone).includes(qDigits))
       );
     });
-  }, [adminOrders, statusFilter, search]);
+  }, [adminOrders, statusFilter, datePreset, dateFrom, dateTo, nowMs, search]);
+
+  const selectedOrders = useMemo(
+    () => filteredOrders.filter((o) => selectedIds.has(o.id)),
+    [filteredOrders, selectedIds],
+  );
+
+  const allFilteredSelected =
+    filteredOrders.length > 0 && filteredOrders.every((o) => selectedIds.has(o.id));
+
+  const toggleSelectAllFiltered = () => {
+    setSelectedIds((prev) => {
+      if (allFilteredSelected) {
+        const next = new Set(prev);
+        for (const o of filteredOrders) next.delete(o.id);
+        return next;
+      }
+      const next = new Set(prev);
+      for (const o of filteredOrders) next.add(o.id);
+      return next;
+    });
+  };
+
+  const toggleSelectOne = (orderId: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(orderId)) next.delete(orderId);
+      else next.add(orderId);
+      return next;
+    });
+  };
 
   const activeOrder: Order | null = useMemo(
     () => adminOrders.find((o) => o.id === activeOrderId) ?? null,
@@ -113,6 +180,7 @@ export function OrdersTab() {
         adminNotes,
         lang,
       );
+      await refreshAdminOrder(activeOrder.id);
       const stockMsg =
         res.stockAction === 'deducted'
           ? tx(lang, 'Үлдэгдлээс хасагдлаа.', 'Stock deducted.')
@@ -135,10 +203,70 @@ export function OrdersTab() {
     }
   };
 
+  const handleBulkStatus = async (targetStatus: 'verified' | 'shipped') => {
+    if (!user?.email || selectedOrders.length === 0) return;
+    const eligible = selectedOrders.filter((o) => {
+      if (o.status === 'cancelled') return false;
+      if (targetStatus === 'verified') return o.status === 'pending_verification';
+      return o.status !== 'shipped';
+    });
+    const skipped = selectedOrders.length - eligible.length;
+    if (eligible.length === 0) {
+      setFeedback(
+        tx(
+          lang,
+          'Сонгосон захиалгуудад шилжүүлэх боломжтой захиалга алга (цуцлагдсан эсвэл аль хэдийн энэ төлөвт байна).',
+          'No eligible orders to update (already updated or cancelled).',
+        ),
+      );
+      return;
+    }
+
+    setSaving(true);
+    setFeedback(null);
+    let updatedCount = 0;
+    let failedCount = 0;
+    try {
+      for (let i = 0; i < eligible.length; i += 1) {
+        const order = eligible[i];
+        setBulkProgress(`${i + 1}/${eligible.length}`);
+        try {
+          await updateOrderStatusAdmin(
+            order.id,
+            targetStatus,
+            user.email,
+            order.adminNotes || '',
+            lang,
+          );
+          await refreshAdminOrder(order.id);
+          updatedCount += 1;
+        } catch {
+          failedCount += 1;
+        }
+      }
+      setSelectedIds(new Set());
+      setFeedback(
+        lang === 'mn'
+          ? `${updatedCount} захиалга "${statusLabels[targetStatus]}" төлөвт орлоо.${skipped > 0 ? ` ${skipped} алгассан.` : ''}${failedCount > 0 ? ` ${failedCount} алдаа гарсан.` : ''}`
+          : `Updated ${updatedCount} order(s) to "${statusLabels[targetStatus]}".${skipped > 0 ? ` ${skipped} skipped.` : ''}${failedCount > 0 ? ` ${failedCount} failed.` : ''}`,
+      );
+    } finally {
+      setBulkProgress(null);
+      setSaving(false);
+    }
+  };
+
   const handleDeleteOrder = async (orderId: string) => {
     setSaving(true);
     try {
       const res = await deleteOrderAdmin(orderId, lang);
+      removeAdminOrderLocal(orderId);
+      setSelectedIds((prev) => {
+        if (!prev.has(orderId)) return prev;
+        const next = new Set(prev);
+        next.delete(orderId);
+        return next;
+      });
       setActiveOrderId(null);
       setConfirmDeleteId(null);
       setFeedback(
@@ -218,8 +346,8 @@ export function OrdersTab() {
     }
   };
 
-  const handleExportCsv = () => {
-    const csv = exportOrdersToCsv(filteredOrders);
+  const handleExportCsv = (rows: Order[] = filteredOrders) => {
+    const csv = exportOrdersToCsv(rows);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -275,7 +403,7 @@ export function OrdersTab() {
 
           <button
             type="button"
-            onClick={handleExportCsv}
+            onClick={() => handleExportCsv(filteredOrders)}
             className="y2k-chamfer y2k-chrome-btn inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold transition-all cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
@@ -322,6 +450,131 @@ export function OrdersTab() {
         </div>
       </div>
 
+      {/* Date Range Filter Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 y2k-space-panel border border-white/15 px-3 py-2.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Calendar className="w-3.5 h-3.5 text-[#7D7F8E] mr-1" />
+          {(
+            [
+              { id: 'all', label: tx(lang, 'Бүх огноо', 'All dates') },
+              { id: 'today', label: tx(lang, 'Өнөөдөр', 'Today') },
+              { id: '7d', label: tx(lang, '7 хоног', '7 days') },
+              { id: '30d', label: tx(lang, '30 хоног', '30 days') },
+            ] as const
+          ).map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => {
+                setDatePreset(preset.id);
+                if (preset.id !== 'all') {
+                  setDateFrom('');
+                  setDateTo('');
+                }
+              }}
+              className={`px-2.5 py-1 text-[11px] font-medium border cursor-pointer transition-colors ${
+                datePreset === preset.id && !dateFrom && !dateTo
+                  ? 'border-[#FFFFFF] bg-white/15 text-[#FFFFFF] font-semibold'
+                  : 'border-white/10 text-[#9D9FAA] hover:text-[#FFFFFF]'
+              }`}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          <label className="inline-flex items-center gap-1.5 text-[#9D9FAA]">
+            <span>{tx(lang, 'Эхлэх', 'From')}</span>
+            <input
+              type="date"
+              value={dateFrom}
+              onChange={(e) => {
+                setDateFrom(e.target.value);
+                setDatePreset('all');
+              }}
+              className="px-2 py-1 bg-[#040407] border border-white/15 text-[#FFFFFF] font-mono focus:outline-none focus:border-[#FFFFFF]"
+            />
+          </label>
+          <label className="inline-flex items-center gap-1.5 text-[#9D9FAA]">
+            <span>{tx(lang, 'Дуусах', 'To')}</span>
+            <input
+              type="date"
+              value={dateTo}
+              onChange={(e) => {
+                setDateTo(e.target.value);
+                setDatePreset('all');
+              }}
+              className="px-2 py-1 bg-[#040407] border border-white/15 text-[#FFFFFF] font-mono focus:outline-none focus:border-[#FFFFFF]"
+            />
+          </label>
+          {(datePreset !== 'all' || dateFrom || dateTo) && (
+            <button
+              type="button"
+              onClick={() => {
+                setDatePreset('all');
+                setDateFrom('');
+                setDateTo('');
+              }}
+              className="px-2 py-1 border border-white/15 text-[#9D9FAA] hover:text-[#FFFFFF] cursor-pointer"
+            >
+              {tx(lang, 'Цэвэрлэх', 'Clear')}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Bulk Action Bar */}
+      {selectedOrders.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 bg-[#0E1A14] border border-[#1F4A33] text-xs">
+          <span className="font-semibold text-[#34D399]">
+            {tx(
+              lang,
+              `${selectedOrders.length} захиалга сонгосон`,
+              `${selectedOrders.length} order(s) selected`,
+            )}
+            {bulkProgress ? ` · ${bulkProgress}` : ''}
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void handleBulkStatus('verified')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white text-[#040407] font-bold hover:bg-[#E5E7EB] disabled:opacity-50 cursor-pointer"
+            >
+              <Check className="w-3.5 h-3.5" />
+              <span>{tx(lang, 'Баталгаажсан болгох', 'Mark Verified')}</span>
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void handleBulkStatus('shipped')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#34D399]/60 bg-[#0A1510] text-[#34D399] font-semibold hover:bg-[#13291F] disabled:opacity-50 cursor-pointer"
+            >
+              <Truck className="w-3.5 h-3.5" />
+              <span>{tx(lang, 'Илгээгдсэн болгох', 'Mark Shipped')}</span>
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => handleExportCsv(selectedOrders)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-white/25 bg-white/[0.04] text-[#FFFFFF] hover:border-[#FFFFFF] disabled:opacity-50 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>{tx(lang, 'Сонгосон CSV', 'Export Selected')}</span>
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => setSelectedIds(new Set())}
+              className="px-2.5 py-1.5 text-[#9D9FAA] hover:text-[#FFFFFF] cursor-pointer"
+            >
+              {tx(lang, 'Болих', 'Clear')}
+            </button>
+          </div>
+        </div>
+      )}
+
       {feedback && (
         <div className="p-3 bg-white/[0.06] border border-white/20 text-xs font-medium text-[#FFFFFF]">
           {feedback}
@@ -338,7 +591,16 @@ export function OrdersTab() {
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-b border-white/15 text-[#7D7F8E] bg-[#06060A]">
-                <th className="py-2.5 px-4">{tx(lang, 'Захиалга #', 'Order #')}</th>
+                <th className="py-2.5 pl-4 pr-2 w-8">
+                  <input
+                    type="checkbox"
+                    checked={allFilteredSelected}
+                    onChange={toggleSelectAllFiltered}
+                    aria-label={tx(lang, 'Бүх шүүсэн захиалга сонгох', 'Select all filtered orders')}
+                    className="w-3.5 h-3.5 accent-[#FFFFFF] cursor-pointer"
+                  />
+                </th>
+                <th className="py-2.5 px-3">{tx(lang, 'Захиалга #', 'Order #')}</th>
                 <th className="py-2.5 px-3">{tx(lang, 'Захиалагч', 'Customer')}</th>
                 <th className="py-2.5 px-3">{tx(lang, 'Шилжүүлэг', 'Transfer')}</th>
                 <th className="py-2.5 px-3">{tx(lang, 'Төлөв', 'Status')}</th>
@@ -348,8 +610,22 @@ export function OrdersTab() {
             </thead>
             <tbody className="divide-y divide-white/10">
               {filteredOrders.map((order) => (
-                <tr key={order.id} className="hover:bg-white/[0.04] transition-colors">
-                  <td className="py-3 px-4 font-mono font-semibold text-[#FFFFFF]">
+                <tr
+                  key={order.id}
+                  className={`transition-colors ${
+                    selectedIds.has(order.id) ? 'bg-white/[0.06]' : 'hover:bg-white/[0.04]'
+                  }`}
+                >
+                  <td className="py-3 pl-4 pr-2">
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.has(order.id)}
+                      onChange={() => toggleSelectOne(order.id)}
+                      aria-label={`${tx(lang, 'Захиалга сонгох', 'Select order')} ${order.orderNumber}`}
+                      className="w-3.5 h-3.5 accent-[#FFFFFF] cursor-pointer"
+                    />
+                  </td>
+                  <td className="py-3 px-3 font-mono font-semibold text-[#FFFFFF]">
                     <div>{order.orderNumber}</div>
                     <div className="text-[10px] font-normal text-[#7D7F8E]">
                       {formatLocalizedDate(order.createdAtMs, lang)}
@@ -414,6 +690,21 @@ export function OrdersTab() {
           </table>
         )}
       </div>
+
+      {hasMoreOrders && (
+        <div className="flex items-center justify-center">
+          <button
+            type="button"
+            disabled={loadingMoreOrders}
+            onClick={() => void loadMoreOrders()}
+            className="px-5 py-2.5 border border-white/20 bg-white/[0.04] text-xs font-semibold text-[#FFFFFF] hover:border-[#FFFFFF] disabled:opacity-50 transition-colors cursor-pointer"
+          >
+            {loadingMoreOrders
+              ? tx(lang, 'Хуучин захиалга ачаалж байна...', 'Loading older orders...')
+              : tx(lang, 'Өмнөх / хуучин захиалгууд татах', 'Load Older Orders')}
+          </button>
+        </div>
+      )}
 
       {/* Order Detail Drawer / Modal */}
       {activeOrder && (

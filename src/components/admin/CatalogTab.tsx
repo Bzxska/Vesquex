@@ -11,7 +11,6 @@ import {
 } from '../../lib/firestoreService';
 import { deleteProductImageByUrl, uploadProductImageToStorage } from '../../lib/storageService';
 import type {
-  AppLanguage,
   BottomSizeRow,
   CustomSizeChart,
   Product,
@@ -31,29 +30,21 @@ function toDatetimeLocal(ms: number | undefined): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-function createBlankProduct(
-  nextOrder: number,
-  defaultCategory: string,
-  lang: AppLanguage,
-): Product {
+function createBlankProduct(nextOrder: number, defaultCategory: string): Product {
   return {
     id: '',
     name: '',
     sku: '',
     category: defaultCategory || 'Hoodies',
-    price: 180000,
+    price: 0,
     description: '',
-    fabricSpec: tx(
-      lang,
-      '100% Самнасан хүнд хөвөн · 460 GSM',
-      '100% Combed Heavy Cotton · 460 GSM',
-    ),
+    fabricSpec: '',
     motifType: 'spike',
     garmentType: 'hoodie',
-    sizes: ['S', 'M', 'L', 'XL'],
+    sizes: [],
     colors: [],
-    sizeStock: { S: 5, M: 5, L: 5, XL: 5 },
-    stock: 20,
+    sizeStock: {},
+    stock: 0,
     active: true,
     featured: false,
     displayOrder: nextOrder,
@@ -64,10 +55,21 @@ function createBlankProduct(
 }
 
 export function CatalogTab() {
-  const { lang, nowMs, products, productCosts, usingSeedFallback, storeConfig } = useStore();
+  const {
+    lang,
+    nowMs,
+    products,
+    hasMoreProducts,
+    loadingMoreProducts,
+    loadMoreProducts,
+    productCosts,
+    usingSeedFallback,
+    storeConfig,
+  } = useStore();
   const [editing, setEditing] = useState<Product | null>(null);
+  const [priceDraft, setPriceDraft] = useState('');
   const [costPriceDraft, setCostPriceDraft] = useState('');
-  const [sizesInput, setSizesInput] = useState('S, M, L, XL');
+  const [sizesInput, setSizesInput] = useState('');
   const [removeBg, setRemoveBg] = useState(false);
   const [useCustomChart, setUseCustomChart] = useState(false);
   const [primaryUploadPct, setPrimaryUploadPct] = useState<number | null>(null);
@@ -123,9 +125,9 @@ export function CatalogTab() {
       : createBlankProduct(
           products.length + 1,
           storeConfig.categories[0]?.id || 'Hoodies',
-          lang,
         );
     setEditing(target);
+    setPriceDraft(p ? String(p.price) : '');
     setCostPriceDraft(
       target.id && Object.prototype.hasOwnProperty.call(productCosts, target.id)
         ? String(productCosts[target.id])
@@ -289,13 +291,14 @@ export function CatalogTab() {
         type: 'error',
         text: tx(
           lang,
-          'Даавууны үзүүлэлтийг оруулна уу (жишээ: 100% Хөвөн).',
+          'Даавууны үзүүлэлтийг дор хаяж 2 тэмдэгтээр оруулна уу.',
           'Please enter a fabric specification (at least 2 characters).',
         ),
       });
       return;
     }
-    if (!Number.isFinite(editing.price) || editing.price < 0) {
+    const parsedPrice = priceDraft.trim() === '' ? NaN : Number(priceDraft);
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
       setModalFeedback({
         type: 'error',
         text: tx(lang, 'Зарах үнэ 0 эсвэл түүнээс дээш тоо байх ёстой.', 'Selling price must be 0 or greater.'),
@@ -328,6 +331,7 @@ export function CatalogTab() {
         ...editing,
         name: cleanName,
         sku: cleanSku,
+        price: parsedPrice,
         fabricSpec: cleanFabric,
         id: editing.id || sanitizeDocId(`${cleanSku}-${cleanName}`),
         customSizeChart: useCustomChart ? editing.customSizeChart : undefined,
@@ -544,6 +548,25 @@ export function CatalogTab() {
         </div>
       )}
 
+      {(() => {
+        const inlineImageCount = products.filter(
+          (p) =>
+            p.imageUrl?.startsWith('data:') ||
+            p.hoverImageUrl?.startsWith('data:') ||
+            (p.colors ?? []).some((c) => c.imageUrl?.startsWith('data:')),
+        ).length;
+        if (inlineImageCount === 0) return null;
+        return (
+          <div className="p-3 bg-[#20190B] border border-[#FBBF24]/45 text-xs text-[#FBBF24]">
+            {tx(
+              lang,
+              `${inlineImageCount} бүтээгдэхүүн өмнөх хувилбараас өгөгдлийн сан дотор хадгалсан зурагтай байна. Илүү хурдан ачаалахын тулд тэдгээр зургийг дахин байршуулж Firebase Storage руу шилжүүлэхийг зөвлөж байна.`,
+              `${inlineImageCount} product(s) still have inline images stored inside Firestore documents. Re-upload those photos to move them to Firebase Storage for faster loading.`,
+            )}
+          </div>
+        );
+      })()}
+
       {/* Product Table */}
       <div className="y2k-space-panel border border-white/15 overflow-x-auto">
         <table className="w-full text-left border-collapse text-xs">
@@ -732,6 +755,21 @@ export function CatalogTab() {
         </table>
       </div>
 
+      {hasMoreProducts && (
+        <div className="flex items-center justify-center">
+          <button
+            type="button"
+            disabled={loadingMoreProducts}
+            onClick={() => void loadMoreProducts()}
+            className="px-5 py-2.5 border border-white/20 bg-white/[0.04] text-xs font-semibold text-[#FFFFFF] hover:border-[#FFFFFF] disabled:opacity-50 transition-colors cursor-pointer"
+          >
+            {loadingMoreProducts
+              ? tx(lang, 'Нэмэлт бүтээгдэхүүн ачаалж байна...', 'Loading more products...')
+              : tx(lang, 'Цааш нь нэмэлт бүтээгдэхүүн татах', 'Load More Products')}
+          </button>
+        </div>
+      )}
+
       {/* Category CRUD */}
       <div className="y2k-space-panel border border-white/15 p-5 flex flex-col gap-4">
         <div className="flex items-center justify-between">
@@ -744,11 +782,7 @@ export function CatalogTab() {
             type="text"
             value={newCatLabel}
             onChange={(e) => setNewCatLabel(e.target.value)}
-            placeholder={tx(
-              lang,
-              'Шинэ ангиллын нэр (жишээ нь: Малгай (Hat))',
-              'New category label (e.g. Hat (Малгай))',
-            )}
+            placeholder={tx(lang, 'Шинэ ангиллын нэр', 'New category label')}
             className="flex-1 px-3 py-2 bg-[#040407] border border-white/15 text-xs text-[#FFFFFF] placeholder:text-[#686A78] focus:outline-none focus:border-[#FFFFFF]"
           />
           <button
@@ -911,7 +945,7 @@ export function CatalogTab() {
                   maxLength={40}
                   value={editing.brand || ''}
                   onChange={(e) => setEditing({ ...editing, brand: e.target.value || undefined })}
-                  placeholder={tx(lang, 'Жишээ нь: Vesquex', 'e.g. Vesquex')}
+                  placeholder=""
                   className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
                 />
               </label>
@@ -924,8 +958,12 @@ export function CatalogTab() {
                   min={0}
                   max={50000000}
                   required
-                  value={editing.price}
-                  onChange={(e) => setEditing({ ...editing, price: Number(e.target.value) })}
+                  value={priceDraft}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setPriceDraft(raw);
+                    setEditing({ ...editing, price: raw === '' ? 0 : Number(raw) });
+                  }}
                   className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#FFFFFF]"
                 />
               </label>
@@ -937,7 +975,7 @@ export function CatalogTab() {
                   type="number"
                   min={0}
                   max={50000000}
-                  placeholder={tx(lang, 'Хямдралаас өмнөх үнэ', 'Previous higher price')}
+                  placeholder=""
                   value={editing.compareAtPrice ?? ''}
                   onChange={(e) => {
                     const val = e.target.value === '' ? undefined : Number(e.target.value);
@@ -954,7 +992,7 @@ export function CatalogTab() {
                   type="number"
                   min={0}
                   max={50000000}
-                  placeholder={tx(lang, 'Жишээ нь: 120000', 'e.g. 120000')}
+                  placeholder=""
                   value={costPriceDraft}
                   onChange={(e) => setCostPriceDraft(e.target.value)}
                   className="px-3 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#34D399]"
@@ -1231,7 +1269,7 @@ export function CatalogTab() {
                                 );
                                 setEditing({ ...editing, colors: next });
                               }}
-                              placeholder={tx(lang, 'Өнгөний нэр (жишээ: Хар)', 'Color name (e.g. Black)')}
+                              placeholder={tx(lang, 'Өнгөний нэр', 'Color name')}
                               className="flex-1 min-w-0 px-2.5 py-1.5 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
                             />
                           </div>
@@ -1245,7 +1283,7 @@ export function CatalogTab() {
                               );
                               setEditing({ ...editing, colors: next });
                             }}
-                            placeholder="#0E0E12"
+                            placeholder=""
                             className="sm:col-span-4 px-2.5 py-1.5 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#FFFFFF]"
                           />
                           <div className="sm:col-span-2 flex justify-end">
@@ -1365,7 +1403,7 @@ export function CatalogTab() {
                     maxLength={32}
                     value={editing.colorName || ''}
                     onChange={(e) => setEditing({ ...editing, colorName: e.target.value })}
-                    placeholder={tx(lang, 'Үндсэн өнгөний нэр (жишээ: Хар)', 'Main color name (e.g. Black)')}
+                    placeholder={tx(lang, 'Үндсэн өнгөний нэр', 'Main color name')}
                     className="flex-1 min-w-0 px-2.5 py-1.5 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
                   />
                 </div>
@@ -1374,7 +1412,7 @@ export function CatalogTab() {
                   maxLength={9}
                   value={editing.colorHex || ''}
                   onChange={(e) => setEditing({ ...editing, colorHex: e.target.value })}
-                  placeholder="#0E0E12"
+                  placeholder=""
                   className="sm:col-span-6 px-2.5 py-1.5 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#FFFFFF]"
                 />
               </div>
@@ -1521,26 +1559,13 @@ export function CatalogTab() {
                             : editing.garmentType === 'cap' || editing.garmentType === 'beanie'
                               ? 'accessories'
                               : 'tops',
-                        columns: [
-                          tx(lang, 'Өндөр (см)', 'Height (cm)'),
-                          tx(lang, 'Жин (кг)', 'Weight (kg)'),
-                          tx(lang, 'Цээж (см)', 'Chest (cm)'),
-                          tx(lang, 'Урт (см)', 'Length (cm)'),
-                        ],
-                        rows: (editing.sizes.length > 0 ? editing.sizes : ['S', 'M', 'L']).map((sz) => ({
-                          size: sz,
-                          heightRange: '165-175',
-                          weightRange: '55-68',
-                          values: ['', '', '', ''],
-                        })),
-                        tops: (editing.garmentType === 'tee'
-                          ? storeConfig.sizeCharts.tees
-                          : storeConfig.sizeCharts.tops
-                        ).map((r) => ({ ...r })),
-                        bottoms: storeConfig.sizeCharts.bottoms.map((r) => ({ ...r })),
-                        accessorySizeLabel: storeConfig.sizeCharts.accessorySizeLabel,
-                        accessoryRange: storeConfig.sizeCharts.accessoryRange,
-                        accessoryNote: storeConfig.sizeCharts.accessoryNote,
+                        columns: [],
+                        rows: [],
+                        tops: [],
+                        bottoms: [],
+                        accessorySizeLabel: '',
+                        accessoryRange: '',
+                        accessoryNote: '',
                       };
                       setEditing({ ...editing, customSizeChart: defaultChart });
                     }
@@ -1570,21 +1595,10 @@ export function CatalogTab() {
                         };
                         if (nextMode === 'custom') {
                           if (!nextChart.columns || nextChart.columns.length === 0) {
-                            nextChart.columns = [
-                              tx(lang, 'Цээж', 'Chest'),
-                              tx(lang, 'Мөр', 'Shoulder'),
-                              tx(lang, 'Урт', 'Length'),
-                              tx(lang, 'Ханцуй', 'Sleeve'),
-                            ];
+                            nextChart.columns = [];
                           }
                           if (!nextChart.rows || nextChart.rows.length === 0) {
-                            const colCount = nextChart.columns.length;
-                            nextChart.rows = (editing.sizes.length > 0 ? editing.sizes : ['S', 'M', 'L']).map((sz) => ({
-                              size: sz,
-                              heightRange: '165-175',
-                              weightRange: '55-68',
-                              values: Array(colCount).fill(''),
-                            }));
+                            nextChart.rows = [];
                           }
                         }
                         setEditing({
@@ -1626,7 +1640,7 @@ export function CatalogTab() {
                             const colCount = (editing.customSizeChart!.columns ?? []).length;
                             const rows = [
                               ...(editing.customSizeChart!.rows ?? []),
-                              { size: '', heightRange: '165-175', weightRange: '55-68', values: Array(colCount).fill('') },
+                              { size: '', heightRange: '', weightRange: '', values: Array(colCount).fill('') },
                             ];
                             setEditing({
                               ...editing,
@@ -1647,11 +1661,11 @@ export function CatalogTab() {
                         onClick={() => {
                           const newRow: BottomSizeRow = {
                             size: '',
-                            heightRange: '165-175',
-                            weightRange: '55-68',
-                            waistCm: '78',
-                            lengthCm: '102',
-                            thighCm: '64',
+                            heightRange: '',
+                            weightRange: '',
+                            waistCm: '',
+                            lengthCm: '',
+                            thighCm: '',
                           };
                           setEditing({
                             ...editing,
@@ -1674,12 +1688,12 @@ export function CatalogTab() {
                         onClick={() => {
                           const newRow: TopSizeRow = {
                             size: '',
-                            heightRange: '165-175',
-                            weightRange: '55-68',
-                            chestCm: '118',
-                            shoulderCm: '55',
-                            lengthCm: '70',
-                            sleeveCm: '60',
+                            heightRange: '',
+                            weightRange: '',
+                            chestCm: '',
+                            shoulderCm: '',
+                            lengthCm: '',
+                            sleeveCm: '',
                           };
                           setEditing({
                             ...editing,
@@ -1773,7 +1787,7 @@ export function CatalogTab() {
                                     value={row.heightRange ?? ''}
                                     onChange={(e) => updateRowField('heightRange', e.target.value)}
                                     className="w-20 px-1.5 py-1 bg-[#040407] border border-white/15 text-[#FFFFFF]"
-                                    placeholder="165-175"
+                                    placeholder=""
                                   />
                                 </td>
                                 <td className="py-1 pr-1">
@@ -1781,7 +1795,7 @@ export function CatalogTab() {
                                     value={row.weightRange ?? ''}
                                     onChange={(e) => updateRowField('weightRange', e.target.value)}
                                     className="w-16 px-1.5 py-1 bg-[#040407] border border-white/15 text-[#FFFFFF]"
-                                    placeholder="55-68"
+                                    placeholder=""
                                   />
                                 </td>
                                 {(editing.customSizeChart!.columns ?? []).map((_, cIdx) => (
