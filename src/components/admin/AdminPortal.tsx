@@ -1,7 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   BarChart3,
+  Check,
   ClipboardList,
+  Copy,
+  Eye,
   LogIn,
   LogOut,
   Package,
@@ -28,16 +31,31 @@ export function AdminPortal() {
     user,
     authReady,
     isAdmin,
+    adminRole,
+    canEditAdmin,
     authError,
     signInWithGoogle,
     signOutUser,
     adminOrders,
   } = useStore();
   const [section, setSection] = useState<AdminSection>('analytics');
+  const [copiedUid, setCopiedUid] = useState(false);
   const autoReleasedRef = useRef(false);
 
   useEffect(() => {
-    if (!authReady || !isAdmin || !user?.email || autoReleasedRef.current || adminOrders.length === 0) {
+    if (!canEditAdmin && section === 'admins') {
+      setSection('analytics');
+    }
+  }, [canEditAdmin, section]);
+
+  useEffect(() => {
+    if (
+      !authReady ||
+      !canEditAdmin ||
+      !user?.email ||
+      autoReleasedRef.current ||
+      adminOrders.length === 0
+    ) {
       return;
     }
     const now = Date.now();
@@ -52,7 +70,18 @@ export function AdminPortal() {
     void releaseExpiredReservationsAdmin(user.email, lang).catch(() => {
       // Non-blocking auto cleanup; manual button remains available in OrdersTab
     });
-  }, [authReady, isAdmin, user?.email, adminOrders, lang]);
+  }, [authReady, canEditAdmin, user?.email, adminOrders, lang]);
+
+  const handleCopyUid = async () => {
+    if (!user?.uid) return;
+    try {
+      await navigator.clipboard.writeText(user.uid);
+      setCopiedUid(true);
+      setTimeout(() => setCopiedUid(false), 1800);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
 
   if (!authReady) {
     return (
@@ -109,6 +138,22 @@ export function AdminPortal() {
                   </>
                 )}
               </p>
+              <div className="mt-3 pt-3 border-t border-[#52222A] flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-mono uppercase tracking-wider text-[#FF8A95]/80">
+                    {tx(lang, 'Таны Account ID (UID)', 'Your Account ID (UID)')}
+                  </p>
+                  <p className="font-mono text-[11px] text-[#FFFFFF] break-all">{user.uid}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyUid()}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-white/25 bg-black/30 text-[11px] text-[#FFFFFF] hover:border-white cursor-pointer shrink-0"
+                >
+                  {copiedUid ? <Check className="w-3.5 h-3.5 text-[#34D399]" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedUid ? tx(lang, 'Хууллаа', 'Copied') : tx(lang, 'ID хуулах', 'Copy ID')}</span>
+                </button>
+              </div>
             </div>
           )}
 
@@ -178,8 +223,17 @@ export function AdminPortal() {
       label: tx(lang, 'Дэлгүүр & Дроп', 'Storefront & Drops'),
       icon: <Settings className="w-4 h-4" />,
     },
-    { id: 'admins', label: tx(lang, 'Хандалт', 'Access'), icon: <Shield className="w-4 h-4" /> },
+    ...(canEditAdmin
+      ? [{ id: 'admins' as const, label: tx(lang, 'Хандалт', 'Access'), icon: <Shield className="w-4 h-4" /> }]
+      : []),
   ];
+
+  const roleBadgeLabel =
+    adminRole === 'owner'
+      ? tx(lang, 'Эзэмшигч', 'Owner')
+      : adminRole === 'admin'
+        ? tx(lang, 'Админ', 'Admin')
+        : tx(lang, 'Зөвхөн үзэх', 'View Only');
 
   return (
     <div className="relative overflow-hidden y2k-space-bg min-h-[75vh]">
@@ -193,6 +247,18 @@ export function AdminPortal() {
                 {tx(lang, 'Vesquex Студи', 'Vesquex Studio')}
               </p>
               <p className="text-xs font-semibold text-[#FFFFFF] truncate mt-0.5">{user.email}</p>
+              <span
+                className={`inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 text-[10px] font-mono border ${
+                  adminRole === 'owner'
+                    ? 'border-[#9C92FF]/50 bg-[#1B1738] text-[#C8C2FF]'
+                    : adminRole === 'admin'
+                      ? 'border-[#1F4A33] bg-[#0E1A14] text-[#34D399]'
+                      : 'border-white/20 bg-white/[0.06] text-[#C8CAD6]'
+                }`}
+              >
+                {!canEditAdmin && <Eye className="w-3 h-3" />}
+                {roleBadgeLabel}
+              </span>
             </div>
 
             <nav
@@ -238,13 +304,27 @@ export function AdminPortal() {
           </aside>
 
           {/* Main Workspace Content */}
-          <div className="lg:col-span-9 xl:col-span-10 min-w-0">
+          <div className="lg:col-span-9 xl:col-span-10 min-w-0 flex flex-col gap-5">
+            {!canEditAdmin && (
+              <div className="px-4 py-2.5 border border-white/20 bg-white/[0.05] text-xs text-[#E5E6F0] flex items-center gap-2">
+                <Eye className="w-4 h-4 text-[#C8CAD6] shrink-0" />
+                <span>
+                  {tx(
+                    lang,
+                    'Та зөвхөн үзэх эрхтэй байна. Мэдээллийг харах боломжтой боловч өөрчлөх, нэмэх, устгах боломжгүй.',
+                    'View-only access: you can browse analytics, orders, catalog, and settings, but cannot make changes.',
+                  )}
+                </span>
+              </div>
+            )}
             {section === 'analytics' && <AnalyticsTab />}
-            {section === 'profit' && <ProfitTab onOpenCatalog={() => setSection('catalog')} />}
+            {section === 'profit' && (
+              <ProfitTab onOpenCatalog={canEditAdmin ? () => setSection('catalog') : undefined} />
+            )}
             {section === 'orders' && <OrdersTab />}
             {section === 'catalog' && <CatalogTab />}
             {section === 'settings' && <SettingsTab />}
-            {section === 'admins' && <AdminsTab />}
+            {section === 'admins' && canEditAdmin && <AdminsTab />}
           </div>
         </div>
       </div>

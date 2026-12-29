@@ -63,6 +63,14 @@ export function isValidMongolianPhone(raw: string): boolean {
   return /^\d{8}$/.test(normalizePhone(raw));
 }
 
+export function normalizeInstagramUsername(raw: string): string {
+  return raw.trim().replace(/^@+/, '').toLowerCase();
+}
+
+export function isValidInstagramUsername(raw: string): boolean {
+  return /^[a-z0-9._]{1,30}$/.test(normalizeInstagramUsername(raw));
+}
+
 export function normalizeOrderNumber(raw: string): string {
   return raw
     .trim()
@@ -116,6 +124,22 @@ export async function buildPhoneLookupId(
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
   return `phn_${hex.slice(0, 32)}`;
+}
+
+export async function buildPhoneIgHash(
+  customerPhone: string,
+  instagramUsername: string,
+): Promise<string | null> {
+  const cleanPhone = normalizePhone(customerPhone);
+  const cleanIg = normalizeInstagramUsername(instagramUsername);
+  if (cleanPhone.length < 8 || !isValidInstagramUsername(cleanIg)) return null;
+  const input = `phone-ig::${cleanPhone}::${cleanIg}`;
+  const encoded = new TextEncoder().encode(input);
+  const hashBuffer = await globalThis.crypto.subtle.digest('SHA-256', encoded);
+  const hex = Array.from(new Uint8Array(hashBuffer))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+  return `ig_${hex.slice(0, 32)}`;
 }
 
 export async function buildPromoCustomerKey(
@@ -561,6 +585,7 @@ export function exportOrdersToCsv(orders: Order[]): string {
     'Customer Name',
     'Customer Email',
     'Customer Phone',
+    'Instagram',
     'City',
     'Postal Code',
     'Shipping Address',
@@ -581,6 +606,7 @@ export function exportOrdersToCsv(orders: Order[]): string {
     order.customerName,
     order.customerEmail,
     order.customerPhone,
+    order.instagramUsername ? `@${order.instagramUsername}` : '',
     order.city,
     order.postalCode,
     order.shippingAddress,

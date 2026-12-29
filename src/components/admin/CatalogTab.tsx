@@ -65,6 +65,7 @@ export function CatalogTab() {
     productCosts,
     usingSeedFallback,
     storeConfig,
+    canEditAdmin,
   } = useStore();
   const [editing, setEditing] = useState<Product | null>(null);
   const [priceDraft, setPriceDraft] = useState('');
@@ -266,7 +267,7 @@ export function CatalogTab() {
 
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editing) return;
+    if (!canEditAdmin || !editing) return;
     const cleanName = editing.name.trim();
     const existingSku = (editing.sku ?? '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
     const cleanSku =
@@ -388,6 +389,7 @@ export function CatalogTab() {
   };
 
   const handleQuickToggle = async (product: Product, field: 'active' | 'featured') => {
+    if (!canEditAdmin) return;
     try {
       await saveProductAdmin(
         { ...product, [field]: !product[field] },
@@ -403,6 +405,7 @@ export function CatalogTab() {
   };
 
   const handleReorderProduct = async (index: number, dir: -1 | 1) => {
+    if (!canEditAdmin) return;
     const swapIdx = index + dir;
     if (swapIdx < 0 || swapIdx >= products.length) return;
     const a = products[index];
@@ -420,6 +423,7 @@ export function CatalogTab() {
   };
 
   const handleDeleteProduct = async (product: Product) => {
+    if (!canEditAdmin) return;
     if (products.length <= 1) {
       setFeedback(
         tx(
@@ -447,6 +451,7 @@ export function CatalogTab() {
 
   // Category CRUD (max 20)
   const handleAddCategory = async () => {
+    if (!canEditAdmin) return;
     const label = newCatLabel.trim().slice(0, 60);
     if (!label) return;
     if (storeConfig.categories.length >= 20) {
@@ -480,6 +485,7 @@ export function CatalogTab() {
   };
 
   const handleSaveEditCategory = async (id: string) => {
+    if (!canEditAdmin) return;
     const label = editingCatLabel.trim().slice(0, 60);
     if (!label) return;
     const nextCategories = storeConfig.categories.map((c) =>
@@ -503,6 +509,7 @@ export function CatalogTab() {
   };
 
   const handleMoveCategory = async (idx: number, dir: -1 | 1) => {
+    if (!canEditAdmin) return;
     const next = [...storeConfig.categories];
     const swap = idx + dir;
     if (swap < 0 || swap >= next.length) return;
@@ -511,6 +518,7 @@ export function CatalogTab() {
   };
 
   const handleRemoveCategory = async (id: string) => {
+    if (!canEditAdmin) return;
     if (storeConfig.categories.length <= 1) {
       setFeedback(
         tx(
@@ -543,14 +551,16 @@ export function CatalogTab() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => openEditor(null)}
-            className="y2k-chamfer y2k-chrome-btn inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold transition-all cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>{tx(lang, 'Шинэ бүтээгдэхүүн', 'New Product')}</span>
-          </button>
+          {canEditAdmin && (
+            <button
+              type="button"
+              onClick={() => openEditor(null)}
+              className="y2k-chamfer y2k-chrome-btn inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold transition-all cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{tx(lang, 'Шинэ бүтээгдэхүүн', 'New Product')}</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -579,23 +589,27 @@ export function CatalogTab() {
               <tr key={p.id} className="hover:bg-[#13131B] transition-colors">
                 <td className="py-2.5 px-3 text-[#9899A6]">
                   <div className="inline-flex items-center gap-1">
-                    <button
-                      type="button"
-                      aria-label={tx(lang, `${p.name}-г дээш зөөх`, `Move ${p.name} up`)}
-                      onClick={() => void handleReorderProduct(idx, -1)}
-                      className="p-1 hover:bg-[#1C1C26] hover:text-[#F2F3F7] cursor-pointer"
-                    >
-                      <ArrowUp className="w-3 h-3" />
-                    </button>
+                    {canEditAdmin && (
+                      <button
+                        type="button"
+                        aria-label={tx(lang, `${p.name}-г дээш зөөх`, `Move ${p.name} up`)}
+                        onClick={() => void handleReorderProduct(idx, -1)}
+                        className="p-1 hover:bg-[#1C1C26] hover:text-[#F2F3F7] cursor-pointer"
+                      >
+                        <ArrowUp className="w-3 h-3" />
+                      </button>
+                    )}
                     <span className="font-mono w-5 text-center">{p.displayOrder ?? idx + 1}</span>
-                    <button
-                      type="button"
-                      aria-label={tx(lang, `${p.name}-г доош зөөх`, `Move ${p.name} down`)}
-                      onClick={() => void handleReorderProduct(idx, 1)}
-                      className="p-1 hover:bg-[#1C1C26] hover:text-[#F2F3F7] cursor-pointer"
-                    >
-                      <ArrowDown className="w-3 h-3" />
-                    </button>
+                    {canEditAdmin && (
+                      <button
+                        type="button"
+                        aria-label={tx(lang, `${p.name}-г доош зөөх`, `Move ${p.name} down`)}
+                        onClick={() => void handleReorderProduct(idx, 1)}
+                        className="p-1 hover:bg-[#1C1C26] hover:text-[#F2F3F7] cursor-pointer"
+                      >
+                        <ArrowDown className="w-3 h-3" />
+                      </button>
+                    )}
                   </div>
                 </td>
                 <td className="py-2.5 px-3">
@@ -678,8 +692,11 @@ export function CatalogTab() {
                   <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => void handleQuickToggle(p, 'active')}
-                      className={`px-2 py-0.5 text-[11px] font-mono border cursor-pointer ${
+                      disabled={!canEditAdmin}
+                      onClick={() => canEditAdmin && void handleQuickToggle(p, 'active')}
+                      className={`px-2 py-0.5 text-[11px] font-mono border ${
+                        canEditAdmin ? 'cursor-pointer' : 'cursor-default'
+                      } ${
                         p.active
                           ? 'border-[#1F4A33] bg-[#0E1A14] text-[#34D399]'
                           : 'border-[#232330] text-[#6B6C7A]'
@@ -689,9 +706,12 @@ export function CatalogTab() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => void handleQuickToggle(p, 'featured')}
+                      disabled={!canEditAdmin}
+                      onClick={() => canEditAdmin && void handleQuickToggle(p, 'featured')}
                       title={tx(lang, 'Нүүр хуудасны оддын сүлжээнд харуулах', 'Show in home stars preview')}
-                      className={`px-2 py-0.5 text-[11px] font-mono border cursor-pointer ${
+                      className={`px-2 py-0.5 text-[11px] font-mono border ${
+                        canEditAdmin ? 'cursor-pointer' : 'cursor-default'
+                      } ${
                         p.featured
                           ? 'y2k-chrome-btn border-[#FF4D5A] font-semibold'
                           : 'border-white/15 text-[#7D7F8E]'
@@ -716,30 +736,32 @@ export function CatalogTab() {
                       onClick={() => openEditor(p)}
                       className="px-2.5 py-1 border border-white/20 bg-white/[0.04] text-[#FFFFFF] hover:border-[#FFFFFF] cursor-pointer"
                     >
-                      {tx(lang, 'Засах', 'Edit')}
+                      {canEditAdmin ? tx(lang, 'Засах', 'Edit') : tx(lang, 'Харах', 'View')}
                     </button>
-                    <button
-                      type="button"
-                      disabled={products.length <= 1}
-                      onClick={() => void handleDeleteProduct(p)}
-                      title={
-                        products.length <= 1
-                          ? tx(
-                              lang,
-                              'Сүүлийн бүтээгдэхүүнийг устгах боломжгүй (дор хаяж 2 байж устгана)',
-                              'Cannot delete the last product (need at least 2)',
-                            )
-                          : tx(lang, `${p.name}-г устгах`, `Delete ${p.name}`)
-                      }
-                      aria-label={tx(lang, `${p.name}-г устгах`, `Delete ${p.name}`)}
-                      className={`p-1 ${
-                        products.length <= 1
-                          ? 'text-[#555766] cursor-not-allowed opacity-50'
-                          : 'text-[#FF6B78] hover:bg-[#1D0E12] cursor-pointer'
-                      }`}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    {canEditAdmin && (
+                      <button
+                        type="button"
+                        disabled={products.length <= 1}
+                        onClick={() => void handleDeleteProduct(p)}
+                        title={
+                          products.length <= 1
+                            ? tx(
+                                lang,
+                                'Сүүлийн бүтээгдэхүүнийг устгах боломжгүй (дор хаяж 2 байж устгана)',
+                                'Cannot delete the last product (need at least 2)',
+                              )
+                            : tx(lang, `${p.name}-г устгах`, `Delete ${p.name}`)
+                        }
+                        aria-label={tx(lang, `${p.name}-г устгах`, `Delete ${p.name}`)}
+                        className={`p-1 ${
+                          products.length <= 1
+                            ? 'text-[#555766] cursor-not-allowed opacity-50'
+                            : 'text-[#FF6B78] hover:bg-[#1D0E12] cursor-pointer'
+                        }`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 </td>
               </tr>
@@ -770,22 +792,24 @@ export function CatalogTab() {
             {tx(lang, 'Дэлгүүрийн ангиллууд', 'Store Categories')} ({storeConfig.categories.length}/20)
           </h3>
         </div>
-        <div className="flex gap-2 max-w-md">
-          <input
-            type="text"
-            value={newCatLabel}
-            onChange={(e) => setNewCatLabel(e.target.value)}
-            placeholder={tx(lang, 'Шинэ ангиллын нэр', 'New category label')}
-            className="flex-1 px-3 py-2 bg-[#040407] border border-white/15 text-xs text-[#FFFFFF] placeholder:text-[#686A78] focus:outline-none focus:border-[#FFFFFF]"
-          />
-          <button
-            type="button"
-            onClick={() => void handleAddCategory()}
-            className="y2k-chamfer y2k-chrome-btn px-4 py-2 text-xs font-bold cursor-pointer"
-          >
-            {tx(lang, 'Нэмэх', 'Add')}
-          </button>
-        </div>
+        {canEditAdmin && (
+          <div className="flex gap-2 max-w-md">
+            <input
+              type="text"
+              value={newCatLabel}
+              onChange={(e) => setNewCatLabel(e.target.value)}
+              placeholder={tx(lang, 'Шинэ ангиллын нэр', 'New category label')}
+              className="flex-1 px-3 py-2 bg-[#040407] border border-white/15 text-xs text-[#FFFFFF] placeholder:text-[#686A78] focus:outline-none focus:border-[#FFFFFF]"
+            />
+            <button
+              type="button"
+              onClick={() => void handleAddCategory()}
+              className="y2k-chamfer y2k-chrome-btn px-4 py-2 text-xs font-bold cursor-pointer"
+            >
+              {tx(lang, 'Нэмэх', 'Add')}
+            </button>
+          </div>
+        )}
         <div className="flex flex-col divide-y divide-[#181822] border border-[#1E1E29]">
           {storeConfig.categories.map((cat, idx) => (
             <div key={cat.id} className="px-3 py-2 flex items-center justify-between text-xs bg-[#09090D]">
@@ -821,7 +845,7 @@ export function CatalogTab() {
                 </div>
               )}
 
-              {editingCatId !== cat.id && (
+              {canEditAdmin && editingCatId !== cat.id && (
                 <div className="flex items-center gap-1 text-[#9899A6]">
                   <button
                     type="button"
@@ -886,13 +910,19 @@ export function CatalogTab() {
           >
             <form
               noValidate
-              onSubmit={handleSaveProduct}
+              onSubmit={(e) => {
+                if (!canEditAdmin) {
+                  e.preventDefault();
+                  return;
+                }
+                void handleSaveProduct(e);
+              }}
               className="relative bg-[#0E0E14] border border-[#232330] w-full max-w-3xl max-h-[92vh] overflow-y-auto p-5 sm:p-6 flex flex-col gap-4 text-xs text-[#F2F3F7] shadow-2xl"
             >
             <div className="flex items-center justify-between pb-3 border-b border-[#1E1E29]">
               <h3 className="font-display text-xl font-bold text-[#F2F3F7]">
                 {editing.id
-                  ? `${tx(lang, 'Засах', 'Edit')}: ${editing.name}`
+                  ? `${canEditAdmin ? tx(lang, 'Засах', 'Edit') : tx(lang, 'Харах', 'View')}: ${editing.name}`
                   : tx(lang, 'Шинэ бүтээгдэхүүн үүсгэх', 'Create New Product')}
               </h3>
               <button
@@ -904,6 +934,7 @@ export function CatalogTab() {
               </button>
             </div>
 
+            <fieldset disabled={!canEditAdmin} className="contents">
              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="flex flex-col gap-1 sm:col-span-2">
                 <span className="font-semibold text-[#9899A6]">{tx(lang, 'Нэр *', 'Name *')}</span>
@@ -2027,28 +2058,32 @@ export function CatalogTab() {
               </div>
             )}
 
+            </fieldset>
+
             <div className="flex items-center justify-end gap-2 pt-2 pb-1">
               <button
                 type="button"
                 onClick={() => setEditing(null)}
                 className="px-4 py-2 border border-white/20 bg-white/[0.04] text-[#9D9FAA] hover:text-[#FFFFFF] cursor-pointer"
               >
-                {tx(lang, 'Болих', 'Cancel')}
+                {canEditAdmin ? tx(lang, 'Болих', 'Cancel') : tx(lang, 'Хаах', 'Close')}
               </button>
-              <button
-                type="submit"
-                disabled={
-                  saving ||
-                  primaryUploadPct !== null ||
-                  hoverUploadPct !== null ||
-                  variantUploadIdx !== null
-                }
-                className="y2k-chamfer y2k-chrome-btn px-5 py-2 font-bold transition-all disabled:opacity-50 cursor-pointer"
-              >
-                {saving
-                  ? tx(lang, 'Хадгалж байна...', 'Saving...')
-                  : tx(lang, 'Бүтээгдэхүүн хадгалах', 'Save Product')}
-              </button>
+              {canEditAdmin && (
+                <button
+                  type="submit"
+                  disabled={
+                    saving ||
+                    primaryUploadPct !== null ||
+                    hoverUploadPct !== null ||
+                    variantUploadIdx !== null
+                  }
+                  className="y2k-chamfer y2k-chrome-btn px-5 py-2 font-bold transition-all disabled:opacity-50 cursor-pointer"
+                >
+                  {saving
+                    ? tx(lang, 'Хадгалж байна...', 'Saving...')
+                    : tx(lang, 'Бүтээгдэхүүн хадгалах', 'Save Product')}
+                </button>
+              )}
             </div>
             </form>
           </div>,

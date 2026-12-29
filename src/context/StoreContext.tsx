@@ -15,22 +15,24 @@ import {
 import { auth, db, googleProvider, isFirebaseConfigured, runFirestoreStartupProbe } from '../lib/firebase';
 import { buildFirestoreErrorInfo, OperationType } from '../lib/firestoreError';
 import {
-  checkIsAdmin,
   fetchOrderByIdAdmin,
   fetchOrdersPageAdmin,
   fetchProductCostsByIdsAdmin,
   fetchProductsPage,
+  getAdminRole,
   mapAdminDoc,
   mapOrderDoc,
   mapProductDoc,
   mapStoreConfigDoc,
   ORDER_PAGE_SIZE,
+  parseAdminRole,
   PRODUCT_PAGE_SIZE,
 } from '../lib/firestoreService';
-import { DEFAULT_STORE_CONFIG, SEED_PRODUCTS } from '../data/seedData';
+import { BOOTSTRAPPED_ADMINS, DEFAULT_STORE_CONFIG, SEED_PRODUCTS } from '../data/seedData';
 import type {
   AddedWindowFilter,
   AdminRecord,
+  AdminRole,
   AppLanguage,
   AppRoute,
   CartItem,
@@ -63,6 +65,9 @@ interface StoreContextValue {
   user: User | null;
   authReady: boolean;
   isAdmin: boolean;
+  adminRole: AdminRole | null;
+  canEditAdmin: boolean;
+  isOwner: boolean;
   authError: string | null;
   clearAuthError: () => void;
   signInWithGoogle: (loginHint?: string) => Promise<void>;
@@ -179,7 +184,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [route, setRoute] = useState<AppRoute>(() => parseRouteFromPath(window.location.pathname));
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [adminRole, setAdminRole] = useState<AdminRole | null>(null);
+  const isAdmin = adminRole !== null;
+  const canEditAdmin = adminRole === 'admin' || adminRole === 'owner';
+  const isOwner = adminRole === 'owner';
   const [authError, setAuthError] = useState<string | null>(null);
   const [firebaseOffline, setFirebaseOffline] = useState(false);
 
@@ -370,17 +378,43 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!isFirebaseConfigured) {
       setAuthReady(true);
-      setIsAdmin(false);
+      setAdminRole(null);
       return;
     }
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
-      const adminStatus = await checkIsAdmin(nextUser);
-      setIsAdmin(adminStatus);
+      const role = await getAdminRole(nextUser);
+      setAdminRole(role);
       setAuthReady(true);
     });
     return () => unsub();
   }, []);
+
+  // Live role sync on /admins/{uid} so grants, downgrades, and revocations apply instantly
+  useEffect(() => {
+    if (!isFirebaseConfigured || !authReady || !user || !user.emailVerified) {
+      return;
+    }
+    const email = (user.email ?? '').toLowerCase();
+    if (BOOTSTRAPPED_ADMINS.includes(email)) {
+      setAdminRole('owner');
+      return;
+    }
+    const unsubRole = onSnapshot(
+      doc(db, 'admins', user.uid),
+      (snap) => {
+        if (!snap.exists()) {
+          setAdminRole(null);
+          return;
+        }
+        setAdminRole(parseAdminRole(snap.data().role));
+      },
+      () => {
+        setAdminRole(null);
+      },
+    );
+    return () => unsubRole();
+  }, [authReady, user]);
 
   // Public real-time listener: /products first page (ordered by documentId for deterministic cursor pagination)
   useEffect(() => {
@@ -515,19 +549,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setHasMoreOrders(false);
       },
     );
-    const unsubAdmins = onSnapshot(
-      query(collection(db, 'admins'), limit(100)),
-      (snap) => {
-        setAdminRecords(snap.docs.map((d) => mapAdminDoc(d.id, d.data())));
-      },
-      (err) => {
-        console.error(
-          'Firestore Error: ',
-          JSON.stringify(buildFirestoreErrorInfo(err, OperationType.LIST, 'admins')),
-        );
-        setAdminRecords([]);
-      },
-    );
+    let unsubAdmins: (() => void) | null = null;
+    if (canEditAdmin) {
+      unsubAdmins = onSnapshot(
+        query(collection(db, 'admins'), limit(100)),
+        (snap) => {
+          setAdminRecords(snap.docs.map((d) => mapAdminDoc(d.id, d.data())));
+        },
+        (err) => {
+          console.error(
+            'Firestore Error: ',
+            JSON.stringify(buildFirestoreErrorInfo(err, OperationType.LIST, 'admins')),
+          );
+          setAdminRecords([]);
+        },
+      );
+    } else {
+      setAdminRecords([]);
+    }
     const unsubCosts = onSnapshot(
       query(collection(db, 'productCosts'), orderBy(documentId()), limit(PRODUCT_PAGE_SIZE)),
       (snap) => {
@@ -550,11 +589,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     );
     return () => {
       unsubOrders();
-      unsubAdmins();
+      if (unsubAdmins) unsubAdmins();
       unsubCosts();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authReady, user, isAdmin]);
+  }, [authReady, user, isAdmin, canEditAdmin]);
 
   const loadMoreProducts = useCallback(async () => {
     if (loadingMoreProducts || !hasMoreProducts || !lastProductDocRef.current) return;
@@ -880,6 +919,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       user,
       authReady,
       isAdmin,
+      adminRole,
+      canEditAdmin,
+      isOwner,
       authError,
       clearAuthError,
       signInWithGoogle,
@@ -955,6 +997,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       user,
       authReady,
       isAdmin,
+      adminRole,
+      canEditAdmin,
+      isOwner,
       authError,
       clearAuthError,
       signInWithGoogle,

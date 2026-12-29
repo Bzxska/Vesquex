@@ -12,7 +12,9 @@ import {
   calculateCheckoutTotals,
   formatMnt,
   formatShippingAddress,
+  isValidInstagramUsername,
   isValidMongolianPhone,
+  normalizeInstagramUsername,
   normalizePhone,
   validateAndApplyPromo,
 } from '../utils/commerce';
@@ -38,6 +40,7 @@ export function CheckoutModal() {
   const [customerName, setCustomerName] = useState(user?.displayName || '');
   const [customerEmail, setCustomerEmail] = useState(user?.email || '');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [instagramUsername, setInstagramUsername] = useState('');
 
   // Structured Mongolian Address
   const [regionId, setRegionId] = useState(MONGOLIA_REGIONS[0].id);
@@ -211,6 +214,8 @@ export function CheckoutModal() {
     const cleanName = customerName.trim();
     const cleanEmail = customerEmail.trim();
     const cleanPhone = normalizePhone(customerPhone);
+    const hasInstagram = instagramUsername.trim().length > 0;
+    const cleanInstagram = hasInstagram ? normalizeInstagramUsername(instagramUsername) : '';
     const resolvedBank =
       selectedBank === OTHER_BANK_VALUE ? customBankName.trim() : selectedBank.trim();
     const cleanSenderAccount = senderAccountName.trim();
@@ -243,6 +248,16 @@ export function CheckoutModal() {
           lang,
           'Утасны дугаар яг 8 оронтой тоо байх ёстой (Жишээ: 99112233).',
           'Phone number must be exactly 8 Mongolian digits (e.g. 99112233).',
+        ),
+      );
+      return;
+    }
+    if (hasInstagram && !isValidInstagramUsername(cleanInstagram)) {
+      setFormError(
+        tx(
+          lang,
+          'Хүчинтэй Instagram хэрэглэгчийн нэр оруулна уу (1–30 латин үсэг, тоо, цэг, доогуур зураас).',
+          'Please enter a valid Instagram username (1–30 letters, numbers, dots, or underscores).',
         ),
       );
       return;
@@ -295,6 +310,7 @@ export function CheckoutModal() {
         customerName: cleanName,
         customerEmail: cleanEmail,
         customerPhone: cleanPhone,
+        instagramUsername: cleanInstagram || undefined,
         shippingAddress: formattedAddress,
         city: currentRegion.name,
         postalCode: postalCode.trim() || '00000',
@@ -494,6 +510,12 @@ export function CheckoutModal() {
               <p className="text-xs text-[#9D9FAA]">
                 {tx(lang, 'Хүргэлтийн хаяг', 'Delivery Address')}: {receiptOrder.shippingAddress}
               </p>
+              {receiptOrder.instagramUsername && (
+                <p className="text-xs text-[#9D9FAA]">
+                  Instagram:{' '}
+                  <span className="font-mono text-[#FFFFFF]">@{receiptOrder.instagramUsername}</span>
+                </p>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
@@ -572,19 +594,41 @@ export function CheckoutModal() {
                     />
                   </div>
                 </div>
-                <div className="flex flex-col gap-1">
-                  <label htmlFor="co-email" className="text-xs font-semibold text-[#F2F3F7]">
-                    {tx(lang, 'И-мэйл хаяг *', 'Email Address *')}
-                  </label>
-                  <input
-                    id="co-email"
-                    type="email"
-                    required
-                    value={customerEmail}
-                    onChange={(e) => setCustomerEmail(e.target.value)}
-                    placeholder="name@example.mn"
-                    className="px-3 py-2.5 bg-[#070709] border border-[#232330] text-sm text-[#F2F3F7] placeholder:text-[#5B5C6B] focus:outline-none focus:border-[#FFFFFF]"
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="co-email" className="text-xs font-semibold text-[#F2F3F7]">
+                      {tx(lang, 'И-мэйл хаяг *', 'Email Address *')}
+                    </label>
+                    <input
+                      id="co-email"
+                      type="email"
+                      required
+                      value={customerEmail}
+                      onChange={(e) => setCustomerEmail(e.target.value)}
+                      placeholder="name@example.mn"
+                      className="px-3 py-2.5 bg-[#070709] border border-[#232330] text-sm text-[#F2F3F7] placeholder:text-[#5B5C6B] focus:outline-none focus:border-[#FFFFFF]"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="co-instagram" className="text-xs font-semibold text-[#F2F3F7]">
+                      {tx(lang, 'Instagram хаяг (заавал биш)', 'Instagram Username (optional)')}
+                    </label>
+                    <div className="flex items-center bg-[#070709] border border-[#232330] focus-within:border-[#FFFFFF]">
+                      <span className="pl-3 pr-1 font-mono text-sm text-[#7D7F8E] select-none">@</span>
+                      <input
+                        id="co-instagram"
+                        type="text"
+                        maxLength={31}
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        value={instagramUsername}
+                        onChange={(e) => setInstagramUsername(e.target.value)}
+                        placeholder={tx(lang, 'хэрэглэгчийн_нэр', 'username')}
+                        className="w-full py-2.5 pr-3 bg-transparent font-mono text-sm text-[#F2F3F7] placeholder:text-[#5B5C6B] focus:outline-none"
+                      />
+                    </div>
+                  </div>
                 </div>
               </fieldset>
 

@@ -27,6 +27,7 @@ export function OrdersTab() {
     refreshAdminOrder,
     removeAdminOrderLocal,
     user,
+    canEditAdmin,
   } = useStore();
   const [statusFilter, setStatusFilter] = useState<'all' | OrderStatus>('all');
   const [datePreset, setDatePreset] = useState<'all' | 'today' | '7d' | '30d'>('all');
@@ -96,10 +97,12 @@ export function OrdersTab() {
       if (statusFilter !== 'all' && o.status !== statusFilter) return false;
       if (o.createdAtMs < minMs || o.createdAtMs > maxMs) return false;
       if (!q) return true;
+      const qHandle = q.replace(/^@+/, '');
       return (
         o.orderNumber.toLowerCase().includes(q) ||
         o.customerName.toLowerCase().includes(q) ||
         o.customerEmail.toLowerCase().includes(q) ||
+        (Boolean(o.instagramUsername) && qHandle.length >= 1 && o.instagramUsername!.toLowerCase().includes(qHandle)) ||
         o.bankTransferRef.toLowerCase().includes(q) ||
         o.senderBankName.toLowerCase().includes(q) ||
         (qDigits.length >= 3 && normalizePhone(o.customerPhone).includes(qDigits))
@@ -169,7 +172,7 @@ export function OrdersTab() {
   };
 
   const handleUpdateStatus = async () => {
-    if (!activeOrder || !user?.email) return;
+    if (!canEditAdmin || !activeOrder || !user?.email) return;
     setSaving(true);
     setFeedback(null);
     try {
@@ -204,7 +207,7 @@ export function OrdersTab() {
   };
 
   const handleBulkStatus = async (targetStatus: 'verified' | 'shipped') => {
-    if (!user?.email || selectedOrders.length === 0) return;
+    if (!canEditAdmin || !user?.email || selectedOrders.length === 0) return;
     const eligible = selectedOrders.filter((o) => {
       if (o.status === 'cancelled') return false;
       if (targetStatus === 'verified') return o.status === 'pending_verification';
@@ -257,6 +260,7 @@ export function OrdersTab() {
   };
 
   const handleDeleteOrder = async (orderId: string) => {
+    if (!canEditAdmin) return;
     setSaving(true);
     try {
       const res = await deleteOrderAdmin(orderId, lang);
@@ -290,7 +294,7 @@ export function OrdersTab() {
   };
 
   const handleReleaseExpired = async () => {
-    if (!user?.email) return;
+    if (!canEditAdmin || !user?.email) return;
     setSaving(true);
     setFeedback(null);
     try {
@@ -320,6 +324,7 @@ export function OrdersTab() {
   };
 
   const handleSyncPhoneLookup = async () => {
+    if (!canEditAdmin) return;
     if (adminOrders.length === 0) {
       setFeedback(tx(lang, 'Синк хийх захиалга алга байна.', 'No orders available to sync.'));
       return;
@@ -374,32 +379,36 @@ export function OrdersTab() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-          <button
-            type="button"
-            disabled={saving || adminOrders.length === 0}
-            onClick={() => void handleSyncPhoneLookup()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-white/20 bg-white/[0.04] text-xs font-medium text-[#FFFFFF] hover:border-[#FFFFFF] disabled:opacity-40 transition-colors cursor-pointer"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            <span>{tx(lang, 'Утасны хайлт синк', 'Sync Phone Lookup')}</span>
-          </button>
+          {canEditAdmin && (
+            <>
+              <button
+                type="button"
+                disabled={saving || adminOrders.length === 0}
+                onClick={() => void handleSyncPhoneLookup()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-white/20 bg-white/[0.04] text-xs font-medium text-[#FFFFFF] hover:border-[#FFFFFF] disabled:opacity-40 transition-colors cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>{tx(lang, 'Утасны хайлт синк', 'Sync Phone Lookup')}</span>
+              </button>
 
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => void handleReleaseExpired()}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 border text-xs font-medium transition-colors cursor-pointer ${
-              expiredPendingCount > 0
-                ? 'border-[#FF4D5A] bg-[#1D0E12] text-[#FF8A95] hover:bg-[#2A1319]'
-                : 'border-white/20 bg-white/[0.04] text-[#FFFFFF] hover:border-[#FFFFFF]'
-            }`}
-          >
-            <Clock className="w-3.5 h-3.5" />
-            <span>
-              {tx(lang, 'Хугацаа дууссаныг цуцлах', 'Release Expired Stock')}
-              {expiredPendingCount > 0 ? ` (${expiredPendingCount})` : ''}
-            </span>
-          </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void handleReleaseExpired()}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 border text-xs font-medium transition-colors cursor-pointer ${
+                  expiredPendingCount > 0
+                    ? 'border-[#FF4D5A] bg-[#1D0E12] text-[#FF8A95] hover:bg-[#2A1319]'
+                    : 'border-white/20 bg-white/[0.04] text-[#FFFFFF] hover:border-[#FFFFFF]'
+                }`}
+              >
+                <Clock className="w-3.5 h-3.5" />
+                <span>
+                  {tx(lang, 'Хугацаа дууссаныг цуцлах', 'Release Expired Stock')}
+                  {expiredPendingCount > 0 ? ` (${expiredPendingCount})` : ''}
+                </span>
+              </button>
+            </>
+          )}
 
           <button
             type="button"
@@ -441,8 +450,8 @@ export function OrdersTab() {
             onChange={(e) => setSearch(e.target.value)}
             placeholder={tx(
               lang,
-              'Захиалгын #, утас, нэр, банк, утга...',
-              'Order #, phone, name, bank, memo...',
+              'Захиалгын #, утас, @instagram, нэр, банк...',
+              'Order #, phone, @instagram, name, bank...',
             )}
             aria-label={tx(lang, 'Захиалга хайх', 'Search orders')}
             className="w-full pl-9 pr-3 py-2 bg-[#040407] border border-white/15 text-xs text-[#FFFFFF] placeholder:text-[#686A78] focus:outline-none focus:border-[#FFFFFF]"
@@ -536,24 +545,28 @@ export function OrdersTab() {
             {bulkProgress ? ` · ${bulkProgress}` : ''}
           </span>
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => void handleBulkStatus('verified')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white text-[#040407] font-bold hover:bg-[#E5E7EB] disabled:opacity-50 cursor-pointer"
-            >
-              <Check className="w-3.5 h-3.5" />
-              <span>{tx(lang, 'Баталгаажсан болгох', 'Mark Verified')}</span>
-            </button>
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => void handleBulkStatus('shipped')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#34D399]/60 bg-[#0A1510] text-[#34D399] font-semibold hover:bg-[#13291F] disabled:opacity-50 cursor-pointer"
-            >
-              <Truck className="w-3.5 h-3.5" />
-              <span>{tx(lang, 'Илгээгдсэн болгох', 'Mark Shipped')}</span>
-            </button>
+            {canEditAdmin && (
+              <>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleBulkStatus('verified')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white text-[#040407] font-bold hover:bg-[#E5E7EB] disabled:opacity-50 cursor-pointer"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>{tx(lang, 'Баталгаажсан болгох', 'Mark Verified')}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleBulkStatus('shipped')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#34D399]/60 bg-[#0A1510] text-[#34D399] font-semibold hover:bg-[#13291F] disabled:opacity-50 cursor-pointer"
+                >
+                  <Truck className="w-3.5 h-3.5" />
+                  <span>{tx(lang, 'Илгээгдсэн болгох', 'Mark Shipped')}</span>
+                </button>
+              </>
+            )}
             <button
               type="button"
               disabled={saving}
@@ -636,6 +649,11 @@ export function OrdersTab() {
                     <div className="font-mono text-[11px] text-[#9D9FAA]">
                       {order.customerPhone} · {order.city}
                     </div>
+                    {order.instagramUsername && (
+                      <div className="font-mono text-[11px] text-[#C8C2FF]">
+                        @{order.instagramUsername}
+                      </div>
+                    )}
                   </td>
                   <td className="py-3 px-3">
                     <div className="text-[#FFFFFF]">{order.senderBankName}</div>
@@ -769,6 +787,18 @@ export function OrdersTab() {
                   <p className="font-semibold text-[#FFFFFF]">{tx(lang, 'Хүлээн авагч', 'Recipient')}</p>
                   <p className="text-[#9D9FAA]">{activeOrder.customerName}</p>
                   <p className="font-mono text-[#9D9FAA]">{activeOrder.customerPhone}</p>
+                  {activeOrder.instagramUsername && (
+                    <p className="font-mono">
+                      <a
+                        href={`https://instagram.com/${encodeURIComponent(activeOrder.instagramUsername)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[#C8C2FF] hover:underline"
+                      >
+                        @{activeOrder.instagramUsername}
+                      </a>
+                    </p>
+                  )}
                   <p className="text-[#9D9FAA]">{activeOrder.customerEmail}</p>
                 </div>
                 <div>
@@ -887,87 +917,99 @@ export function OrdersTab() {
             </div>
 
             {/* Status Update Form */}
-            <div className="bg-[#06060A] border border-white/15 p-4 flex flex-col gap-3">
-              <p className="text-xs font-semibold text-[#FFFFFF]">
-                {tx(lang, 'Төлөв ба үлдэгдэл шинэчлэх', 'Status & Stock Update')}
-              </p>
-              <select
-                value={nextStatus}
-                onChange={(e) => setNextStatus(e.target.value as OrderStatus)}
-                aria-label={tx(lang, 'Шинэ захиалгын төлөв', 'New order status')}
-                className="px-3 py-2 bg-[#040407] border border-white/15 text-xs text-[#FFFFFF] focus:outline-none focus:border-[#FFFFFF]"
-              >
-                <option value="pending_verification">
-                  {tx(lang, 'Шалгаж байна (үлдэгдэл нөөцөлнө)', 'Pending Verification (reserves stock)')}
-                </option>
-                <option value="verified">
-                  {tx(lang, 'Баталгаажсан (нөөцлөлт баталгаажна)', 'Verified (confirms deduction)')}
-                </option>
-                <option value="shipped">
-                  {tx(lang, 'Илгээгдсэн', 'Shipped')}
-                </option>
-                <option value="cancelled">
-                  {tx(lang, 'Цуцлагдсан (үлдэгдэл сэргээнэ)', 'Cancelled (restores stock)')}
-                </option>
-              </select>
-              <textarea
-                rows={2}
-                maxLength={300}
-                value={adminNotes}
-                onChange={(e) => setAdminNotes(e.target.value)}
-                placeholder={tx(
-                  lang,
-                  'Дотоод админ тэмдэглэл (дээд тал нь 300 тэмдэгт)...',
-                  'Internal admin notes (max 300 chars)...',
-                )}
-                className="px-3 py-2 bg-[#040407] border border-white/15 text-xs text-[#FFFFFF] placeholder:text-[#686A78] focus:outline-none focus:border-[#FFFFFF]"
-              />
-              <div className="flex items-center justify-between gap-3">
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => void handleUpdateStatus()}
-                  className="y2k-chamfer y2k-chrome-btn px-4 py-2 text-xs font-bold transition-all cursor-pointer"
+            {canEditAdmin ? (
+              <div className="bg-[#06060A] border border-white/15 p-4 flex flex-col gap-3">
+                <p className="text-xs font-semibold text-[#FFFFFF]">
+                  {tx(lang, 'Төлөв ба үлдэгдэл шинэчлэх', 'Status & Stock Update')}
+                </p>
+                <select
+                  value={nextStatus}
+                  onChange={(e) => setNextStatus(e.target.value as OrderStatus)}
+                  aria-label={tx(lang, 'Шинэ захиалгын төлөв', 'New order status')}
+                  className="px-3 py-2 bg-[#040407] border border-white/15 text-xs text-[#FFFFFF] focus:outline-none focus:border-[#FFFFFF]"
                 >
-                  {saving
-                    ? tx(lang, 'Шинэчилж байна...', 'Updating...')
-                    : tx(lang, 'Төлөв хадгалах', 'Save Status')}
-                </button>
-
-                {confirmDeleteId === activeOrder.id ? (
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={saving}
-                      onClick={() => void handleDeleteOrder(activeOrder.id)}
-                      className="px-3 py-1.5 bg-[#FF4D5E] text-[#070709] text-xs font-semibold cursor-pointer"
-                    >
-                      {tx(lang, 'Устгахыг батлах', 'Confirm Delete')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDeleteId(null)}
-                      className="px-2.5 py-1.5 border border-[#232330] text-xs text-[#9899A6] cursor-pointer"
-                    >
-                      {tx(lang, 'Болих', 'Cancel')}
-                    </button>
-                  </div>
-                ) : (
+                  <option value="pending_verification">
+                    {tx(lang, 'Шалгаж байна (үлдэгдэл нөөцөлнө)', 'Pending Verification (reserves stock)')}
+                  </option>
+                  <option value="verified">
+                    {tx(lang, 'Баталгаажсан (нөөцлөлт баталгаажна)', 'Verified (confirms deduction)')}
+                  </option>
+                  <option value="shipped">
+                    {tx(lang, 'Илгээгдсэн', 'Shipped')}
+                  </option>
+                  <option value="cancelled">
+                    {tx(lang, 'Цуцлагдсан (үлдэгдэл сэргээнэ)', 'Cancelled (restores stock)')}
+                  </option>
+                </select>
+                <textarea
+                  rows={2}
+                  maxLength={300}
+                  value={adminNotes}
+                  onChange={(e) => setAdminNotes(e.target.value)}
+                  placeholder={tx(
+                    lang,
+                    'Дотоод админ тэмдэглэл (дээд тал нь 300 тэмдэгт)...',
+                    'Internal admin notes (max 300 chars)...',
+                  )}
+                  className="px-3 py-2 bg-[#040407] border border-white/15 text-xs text-[#FFFFFF] placeholder:text-[#686A78] focus:outline-none focus:border-[#FFFFFF]"
+                />
+                <div className="flex items-center justify-between gap-3">
                   <button
                     type="button"
-                    onClick={() => setConfirmDeleteId(activeOrder.id)}
-                    className="inline-flex items-center gap-1 text-xs text-[#FF4D5E] hover:underline cursor-pointer"
+                    disabled={saving}
+                    onClick={() => void handleUpdateStatus()}
+                    className="y2k-chamfer y2k-chrome-btn px-4 py-2 text-xs font-bold transition-all cursor-pointer"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>
-                      {activeOrder.stockDeducted
-                        ? tx(lang, 'Устгах (үлдэгдэл сэргээнэ)', 'Delete Order (restores stock)')
-                        : tx(lang, 'Захиалга устгах', 'Delete Order')}
-                    </span>
+                    {saving
+                      ? tx(lang, 'Шинэчилж байна...', 'Updating...')
+                      : tx(lang, 'Төлөв хадгалах', 'Save Status')}
                   </button>
+
+                  {confirmDeleteId === activeOrder.id ? (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => void handleDeleteOrder(activeOrder.id)}
+                        className="px-3 py-1.5 bg-[#FF4D5E] text-[#070709] text-xs font-semibold cursor-pointer"
+                      >
+                        {tx(lang, 'Устгахыг батлах', 'Confirm Delete')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="px-2.5 py-1.5 border border-[#232330] text-xs text-[#9899A6] cursor-pointer"
+                      >
+                        {tx(lang, 'Болих', 'Cancel')}
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(activeOrder.id)}
+                      className="inline-flex items-center gap-1 text-xs text-[#FF4D5E] hover:underline cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>
+                        {activeOrder.stockDeducted
+                          ? tx(lang, 'Устгах (үлдэгдэл сэргээнэ)', 'Delete Order (restores stock)')
+                          : tx(lang, 'Захиалга устгах', 'Delete Order')}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="bg-[#06060A] border border-white/15 p-4 flex flex-col gap-2 text-xs">
+                <p className="font-semibold text-[#FFFFFF]">
+                  {tx(lang, 'Төлөв ба тэмдэглэл (зөвхөн үзэх)', 'Status & Notes (Read-only)')}
+                </p>
+                <p className="text-[#C8CAD6] font-mono">{statusLabels[activeOrder.status]}</p>
+                {activeOrder.adminNotes && (
+                  <p className="text-[#9D9FAA] whitespace-pre-wrap">{activeOrder.adminNotes}</p>
                 )}
               </div>
-            </div>
+            )}
           </div>
         </div>
       )}

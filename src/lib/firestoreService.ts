@@ -26,6 +26,7 @@ import { handleFirestoreError, OperationType } from './firestoreError';
 import { BOOTSTRAPPED_ADMINS, DEFAULT_STORE_CONFIG, SEED_PRODUCTS } from '../data/seedData';
 import type {
   AdminRecord,
+  AdminRole,
   AppLanguage,
   Order,
   OrderItem,
@@ -39,6 +40,7 @@ import type {
 import {
   buildItemsSummary,
   buildOrderLookupId,
+  buildPhoneIgHash,
   buildPhoneLookupId,
   buildPromoCustomerKey,
   calculateCheckoutTotals,
@@ -47,6 +49,8 @@ import {
   generateOrderNumber,
   getSizeStock,
   isProductLive,
+  isValidInstagramUsername,
+  normalizeInstagramUsername,
   normalizePhone,
   sanitizeDocId,
   validateAndApplyPromo,
@@ -152,6 +156,10 @@ export function mapOrderDoc(id: string, data: DocumentData): Order {
     customerName: String(data.customerName ?? ''),
     customerEmail: String(data.customerEmail ?? ''),
     customerPhone: String(data.customerPhone ?? ''),
+    instagramUsername:
+      typeof data.instagramUsername === 'string' && data.instagramUsername
+        ? data.instagramUsername
+        : undefined,
     shippingAddress: String(data.shippingAddress ?? ''),
     city: String(data.city ?? ''),
     postalCode: String(data.postalCode ?? '00000'),
@@ -291,19 +299,29 @@ export function mapStoreConfigDoc(data: DocumentData | undefined): StoreConfig {
   };
 }
 
-export async function checkIsAdmin(user: User | null): Promise<boolean> {
-  if (!user || !user.emailVerified) return false;
+export function parseAdminRole(value: unknown): AdminRole | null {
+  if (value === 'owner' || value === 'admin' || value === 'viewer') return value;
+  return null;
+}
+
+export async function getAdminRole(user: User | null): Promise<AdminRole | null> {
+  if (!user || !user.emailVerified) return null;
   const email = (user.email ?? '').toLowerCase();
   if (BOOTSTRAPPED_ADMINS.includes(email)) {
-    return true;
+    return 'owner';
   }
-  if (!isFirebaseConfigured) return false;
+  if (!isFirebaseConfigured) return null;
   try {
     const snap = await getDoc(doc(db, 'admins', user.uid));
-    return snap.exists();
+    if (!snap.exists()) return null;
+    return parseAdminRole(snap.data().role);
   } catch {
-    return false;
+    return null;
   }
+}
+
+export async function checkIsAdmin(user: User | null): Promise<boolean> {
+  return (await getAdminRole(user)) !== null;
 }
 
 export interface PromoUsageSnapshot {
@@ -386,6 +404,7 @@ export interface CreateOrderInput {
   customerName: string;
   customerEmail: string;
   customerPhone: string;
+  instagramUsername?: string;
   shippingAddress: string;
   city: string;
   postalCode?: string;
@@ -426,6 +445,15 @@ export async function createBankTransferOrder(input: CreateOrderInput): Promise<
 
   const nowMs = Date.now();
   const cleanPhone = normalizePhone(input.customerPhone);
+  const rawInstagram = (input.instagramUsername ?? '').trim();
+  const cleanInstagram = rawInstagram ? normalizeInstagramUsername(rawInstagram) : '';
+  if (rawInstagram && !isValidInstagramUsername(cleanInstagram)) {
+    throw new Error(
+      lang === 'en'
+        ? 'Please enter a valid Instagram username (1–30 letters, numbers, dots, or underscores).'
+        : 'Хүчинтэй Instagram хэрэглэгчийн нэр оруулна уу (1–30 латин үсэг, тоо, цэг, доогуур зураас).',
+    );
+  }
   const cleanName = input.customerName.trim().slice(0, 100);
   const cleanEmail = input.customerEmail.trim().slice(0, 150);
   const userId = input.user && input.user.emailVerified ? input.user.uid : 'guest';
@@ -504,6 +532,7 @@ export async function createBankTransferOrder(input: CreateOrderInput): Promise<
       customerName: cleanName,
       customerEmail: cleanEmail,
       customerPhone: cleanPhone,
+      ...(cleanInstagram ? { instagramUsername: cleanInstagram } : {}),
       shippingAddress: input.shippingAddress.trim().slice(0, 300),
       city: input.city.trim().slice(0, 80),
       postalCode: (input.postalCode?.trim() || '00000').slice(0, 24),
@@ -529,6 +558,7 @@ export async function createBankTransferOrder(input: CreateOrderInput): Promise<
 
   const customerKey = await buildPromoCustomerKey(cleanPhone, cleanEmail);
   const phoneLookupId = await buildPhoneLookupId(cleanPhone, lang);
+  const phoneIgHash = cleanInstagram ? await buildPhoneIgHash(cleanPhone, cleanInstagram) : null;
   const uniqueProductIds = Array.from(new Set(input.items.map((i) => i.productId)));
 
   let lastOrderId = generateOrderId(nowMs);
@@ -740,6 +770,7 @@ export async function createBankTransferOrder(input: CreateOrderInput): Promise<
           customerName: cleanName,
           customerEmail: cleanEmail,
           customerPhone: cleanPhone,
+          ...(cleanInstagram ? { instagramUsername: cleanInstagram } : {}),
           shippingAddress: input.shippingAddress.trim().slice(0, 300),
           city: input.city.trim().slice(0, 80),
           postalCode: (input.postalCode?.trim() || '00000').slice(0, 24),
@@ -801,6 +832,7 @@ export async function createBankTransferOrder(input: CreateOrderInput): Promise<
           itemsCount,
           itemsSummary: safeItemsSummary,
           total: totals.total,
+          ...(phoneIgHash ? { igHash: phoneIgHash } : {}),
           expiresAtMs: Math.round(expiresAtMs),
           createdAtMs: Math.round(attemptNowMs),
           updatedAtMs: Math.round(attemptNowMs),
@@ -866,6 +898,7 @@ export async function createBankTransferOrder(input: CreateOrderInput): Promise<
           customerName: cleanName,
           customerEmail: cleanEmail,
           customerPhone: cleanPhone,
+          ...(cleanInstagram ? { instagramUsername: cleanInstagram } : {}),
           shippingAddress: input.shippingAddress.trim().slice(0, 300),
           city: input.city.trim().slice(0, 80),
           postalCode: (input.postalCode?.trim() || '00000').slice(0, 24),
@@ -1004,6 +1037,7 @@ function mapPhoneOrderEntry(raw: unknown): OrderStatusLookup | null {
     itemsCount: Number(d.itemsCount ?? 0),
     itemsSummary: Array.isArray(d.itemsSummary) ? d.itemsSummary.map(String) : [],
     total: Number(d.total ?? 0),
+    igHash: typeof d.igHash === 'string' && d.igHash ? d.igHash : undefined,
     expiresAtMs:
       typeof d.expiresAtMs === 'number' && Number.isFinite(d.expiresAtMs)
         ? d.expiresAtMs
@@ -1017,9 +1051,12 @@ export async function lookupOrdersByPhoneRemote(
   customerPhone: string,
   fallbackOrders: Order[] = [],
   lang: AppLanguage = 'mn',
+  instagramUsername = '',
 ): Promise<OrderStatusLookup[]> {
   const cleanPhone = normalizePhone(customerPhone);
   const phoneLookupId = await buildPhoneLookupId(cleanPhone, lang);
+  const cleanIg = instagramUsername.trim() ? normalizeInstagramUsername(instagramUsername) : '';
+  const targetIgHash = cleanIg ? await buildPhoneIgHash(cleanPhone, cleanIg) : null;
   const byNumber = new Map<string, OrderStatusLookup>();
 
   if (isFirebaseConfigured) {
@@ -1040,6 +1077,9 @@ export async function lookupOrdersByPhoneRemote(
 
   for (const local of fallbackOrders) {
     if (normalizePhone(local.customerPhone) !== cleanPhone) continue;
+    const localIgHash = local.instagramUsername
+      ? await buildPhoneIgHash(cleanPhone, local.instagramUsername)
+      : null;
     const summary: OrderStatusLookup = {
       orderId: local.id,
       orderNumber: local.orderNumber,
@@ -1047,6 +1087,7 @@ export async function lookupOrdersByPhoneRemote(
       itemsCount: local.itemsCount,
       itemsSummary: buildItemsSummary(local.items),
       total: local.total,
+      igHash: localIgHash ?? undefined,
       expiresAtMs: local.expiresAtMs,
       createdAtMs: local.createdAtMs,
       updatedAtMs: local.updatedAtMs,
@@ -1057,7 +1098,10 @@ export async function lookupOrdersByPhoneRemote(
     }
   }
 
-  return Array.from(byNumber.values()).sort((a, b) => b.createdAtMs - a.createdAtMs);
+  const allMatches = Array.from(byNumber.values()).sort((a, b) => b.createdAtMs - a.createdAtMs);
+  if (!cleanIg) return allMatches;
+  if (!targetIgHash) return [];
+  return allMatches.filter((entry) => entry.igHash === targetIgHash);
 }
 
 export interface StatusUpdateResult {
@@ -1220,6 +1264,9 @@ export async function updateOrderStatusAdmin(
           ? (phoneSnap.data().orders as Record<string, unknown>[])
           : [];
       const nowStampMs = Date.now();
+      const igHash = order.instagramUsername
+        ? await buildPhoneIgHash(order.customerPhone, order.instagramUsername)
+        : null;
       const updatedEntry: Record<string, unknown> = {
         orderId: order.id,
         orderNumber: order.orderNumber,
@@ -1227,6 +1274,7 @@ export async function updateOrderStatusAdmin(
         itemsCount: Math.max(1, order.itemsCount),
         itemsSummary: safeSummary,
         total: order.total,
+        ...(igHash ? { igHash } : {}),
         createdAtMs: Math.round(order.createdAtMs || nowStampMs),
         updatedAtMs: Math.round(nowStampMs),
       };
@@ -1387,23 +1435,29 @@ export async function backfillPhoneOrderLookupsAdmin(orders: Order[]): Promise<n
         .slice()
         .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0))
         .slice(0, 20);
-      const entries = sorted.map((order) => {
-        const rawSummary = buildItemsSummary(order.items).slice(0, 10);
-        const entry: Record<string, unknown> = {
-          orderId: order.id,
-          orderNumber: order.orderNumber,
-          status: order.status,
-          itemsCount: Math.max(1, order.itemsCount),
-          itemsSummary: rawSummary.length > 0 ? rawSummary : ['Vesquex Order'],
-          total: order.total,
-          createdAtMs: Math.round(order.createdAtMs || Date.now()),
-          updatedAtMs: Math.round(order.updatedAtMs || order.createdAtMs || Date.now()),
-        };
-        if (order.status === 'pending_verification' && order.expiresAtMs) {
-          entry.expiresAtMs = Math.round(order.expiresAtMs);
-        }
-        return entry;
-      });
+      const entries = await Promise.all(
+        sorted.map(async (order) => {
+          const rawSummary = buildItemsSummary(order.items).slice(0, 10);
+          const igHash = order.instagramUsername
+            ? await buildPhoneIgHash(phone, order.instagramUsername)
+            : null;
+          const entry: Record<string, unknown> = {
+            orderId: order.id,
+            orderNumber: order.orderNumber,
+            status: order.status,
+            itemsCount: Math.max(1, order.itemsCount),
+            itemsSummary: rawSummary.length > 0 ? rawSummary : ['Vesquex Order'],
+            total: order.total,
+            ...(igHash ? { igHash } : {}),
+            createdAtMs: Math.round(order.createdAtMs || Date.now()),
+            updatedAtMs: Math.round(order.updatedAtMs || order.createdAtMs || Date.now()),
+          };
+          if (order.status === 'pending_verification' && order.expiresAtMs) {
+            entry.expiresAtMs = Math.round(order.expiresAtMs);
+          }
+          return entry;
+        }),
+      );
       await setDoc(doc(db, 'phoneOrders', phoneLookupId), {
         lastOrderId: sorted[0].id,
         orders: entries,
@@ -1750,12 +1804,19 @@ export async function saveStoreConfigAdmin(config: StoreConfig): Promise<void> {
 export async function addAdminUser(
   uid: string,
   email: string,
-  role: 'admin' | 'owner',
+  role: AdminRole,
 ): Promise<void> {
   const cleanUid = sanitizeDocId(uid);
+  const cleanEmail = email.trim().toLowerCase().slice(0, 150);
+  if (!cleanUid || cleanUid.length > 128) {
+    throw new Error('Invalid Firebase Auth UID.');
+  }
+  if (cleanEmail.length < 5 || !cleanEmail.includes('@')) {
+    throw new Error('Please enter a valid email address.');
+  }
   try {
     await setDoc(doc(db, 'admins', cleanUid), {
-      email: email.trim().toLowerCase().slice(0, 150),
+      email: cleanEmail,
       role,
       addedAt: serverTimestamp(),
     });
@@ -1764,19 +1825,30 @@ export async function addAdminUser(
   }
 }
 
-export async function removeAdminUser(uid: string): Promise<void> {
+export async function updateAdminRole(uid: string, role: AdminRole): Promise<void> {
+  const cleanUid = sanitizeDocId(uid);
   try {
-    await deleteDoc(doc(db, 'admins', uid));
+    await updateDoc(doc(db, 'admins', cleanUid), { role });
   } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `admins/${uid}`);
+    handleFirestoreError(error, OperationType.UPDATE, `admins/${cleanUid}`);
+  }
+}
+
+export async function removeAdminUser(uid: string): Promise<void> {
+  const cleanUid = sanitizeDocId(uid);
+  try {
+    await deleteDoc(doc(db, 'admins', cleanUid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `admins/${cleanUid}`);
   }
 }
 
 export function mapAdminDoc(uid: string, data: DocumentData): AdminRecord {
+  const parsedRole = parseAdminRole(data.role) ?? 'viewer';
   return {
     uid,
     email: String(data.email ?? ''),
-    role: data.role === 'owner' ? 'owner' : 'admin',
+    role: parsedRole,
     addedAtMs: data.addedAt ? timestampToMs(data.addedAt) : undefined,
   };
 }

@@ -49,7 +49,7 @@ function isoToDatetimeLocal(iso: string | undefined): string {
 }
 
 export function SettingsTab() {
-  const { lang, storeConfig } = useStore();
+  const { lang, storeConfig, canEditAdmin } = useStore();
   const [draft, setDraft] = useState<StoreConfig>(storeConfig);
   const [saving, setSaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'pending' | 'saving' | 'saved' | 'invalid' | 'error'>('idle');
@@ -93,6 +93,7 @@ export function SettingsTab() {
 
   const persistConfig = useCallback(
     async (cfg: StoreConfig, showToastMessage = false) => {
+      if (!canEditAdmin) return false;
       const validationErr = getConfigValidationError(cfg, lang);
       if (validationErr) {
         setSaveStatus('invalid');
@@ -131,11 +132,15 @@ export function SettingsTab() {
         setSaving(false);
       }
     },
-    [lang],
+    [canEditAdmin, lang],
   );
 
   // Debounced auto-save whenever draft diverges from last persisted Firestore state
   useEffect(() => {
+    if (!canEditAdmin) {
+      isDirtyRef.current = false;
+      return;
+    }
     const draftJson = serializeConfig(draft);
     if (draftJson === lastSyncedJsonRef.current) {
       isDirtyRef.current = false;
@@ -167,7 +172,7 @@ export function SettingsTab() {
         autoSaveTimerRef.current = null;
       }
     };
-  }, [draft, lang, persistConfig]);
+  }, [canEditAdmin, draft, lang, persistConfig]);
 
   const promoCodesKey = draft.promoCodes.map((p) => p.code).join(',');
   useEffect(() => {
@@ -424,7 +429,16 @@ export function SettingsTab() {
   };
 
   return (
-    <form onSubmit={handleSaveAll} className="flex flex-col gap-6 text-xs text-[#F2F3F7]">
+    <form
+      onSubmit={(e) => {
+        if (!canEditAdmin) {
+          e.preventDefault();
+          return;
+        }
+        void handleSaveAll(e);
+      }}
+      className="flex flex-col gap-6 text-xs text-[#F2F3F7]"
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="font-display text-2xl font-bold text-[#FFFFFF]">
@@ -468,35 +482,39 @@ export function SettingsTab() {
             <Download className="w-3.5 h-3.5" />
             <span>{tx(lang, 'Экспорт (JSON)', 'Export JSON')}</span>
           </button>
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 border border-white/20 bg-white/[0.04] text-xs text-[#FFFFFF] hover:border-[#FFFFFF] cursor-pointer"
-          >
-            <Upload className="w-3.5 h-3.5" />
-            <span>{tx(lang, 'Импорт (JSON)', 'Import JSON')}</span>
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="application/json,.json"
-            className="hidden"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = '';
-              void handleImportConfig(file);
-            }}
-          />
-          <button
-            type="submit"
-            disabled={saving}
-            className="y2k-chamfer y2k-chrome-btn inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold transition-all cursor-pointer"
-          >
-            <Save className="w-3.5 h-3.5" />
-            <span>
-              {saving ? tx(lang, 'Хадгалж байна...', 'Saving...') : tx(lang, 'Тохиргоо хадгалах', 'Save Settings')}
-            </span>
-          </button>
+          {canEditAdmin && (
+            <>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-3 py-2 border border-white/20 bg-white/[0.04] text-xs text-[#FFFFFF] hover:border-[#FFFFFF] cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>{tx(lang, 'Импорт (JSON)', 'Import JSON')}</span>
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="application/json,.json"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  void handleImportConfig(file);
+                }}
+              />
+              <button
+                type="submit"
+                disabled={saving}
+                className="y2k-chamfer y2k-chrome-btn inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold transition-all cursor-pointer"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>
+                  {saving ? tx(lang, 'Хадгалж байна...', 'Saving...') : tx(lang, 'Тохиргоо хадгалах', 'Save Settings')}
+                </span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -506,6 +524,7 @@ export function SettingsTab() {
         </div>
       )}
 
+      <fieldset disabled={!canEditAdmin} className="contents">
       {/* 1. Bank & Shipping */}
       <section className="bg-[#0E0E14] border border-[#232330] p-5 flex flex-col gap-4">
         <h3 className="text-sm font-semibold text-[#F2F3F7]">
@@ -1128,19 +1147,22 @@ export function SettingsTab() {
           ))}
         </div>
 
-        <div className="pt-2 flex justify-end border-t border-white/10">
-          <button
-            type="submit"
-            disabled={saving}
-            className="y2k-chamfer y2k-chrome-btn inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold transition-all cursor-pointer"
-          >
-            <Save className="w-3.5 h-3.5" />
-            <span>
-              {saving ? tx(lang, 'Хадгалж байна...', 'Saving...') : tx(lang, 'Өөрчлөлтийг хадгалах', 'Save Changes')}
-            </span>
-          </button>
-        </div>
+        {canEditAdmin && (
+          <div className="pt-2 flex justify-end border-t border-white/10">
+            <button
+              type="submit"
+              disabled={saving}
+              className="y2k-chamfer y2k-chrome-btn inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold transition-all cursor-pointer"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>
+                {saving ? tx(lang, 'Хадгалж байна...', 'Saving...') : tx(lang, 'Өөрчлөлтийг хадгалах', 'Save Changes')}
+              </span>
+            </button>
+          </div>
+        )}
       </section>
+      </fieldset>
     </form>
   );
 }

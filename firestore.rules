@@ -36,10 +36,35 @@ service cloud.firestore {
         ];
     }
 
+    function adminDocPath() {
+      return /databases/$(database)/documents/admins/$(request.auth.uid);
+    }
+
+    function adminRole() {
+      return get(adminDocPath()).data.role;
+    }
+
+    function hasAdminAccess() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(adminDocPath()) &&
+        adminRole() in ['viewer', 'admin', 'owner']
+      );
+    }
+
     function isAdmin() {
       return isBootstrappedAdmin() || (
         isVerifiedUser() &&
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        exists(adminDocPath()) &&
+        adminRole() in ['admin', 'owner']
+      );
+    }
+
+    function isOwner() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(adminDocPath()) &&
+        adminRole() == 'owner'
       );
     }
 
@@ -141,6 +166,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'orderNumber', 'userId', 'customerName', 'customerEmail', 'customerPhone',
+          'instagramUsername',
           'shippingAddress', 'city', 'postalCode', 'items', 'itemsCount',
           'subtotal', 'shippingFee', 'total', 'paymentMethod',
           'bankTransferRef', 'senderBankName', 'senderAccountName',
@@ -153,6 +179,7 @@ service cloud.firestore {
         isNonEmptyString(data.customerName, 2, 100) &&
         isNonEmptyString(data.customerEmail, 5, 150) &&
         isNonEmptyString(data.customerPhone, 5, 40) &&
+        (!('instagramUsername' in data) || (isNonEmptyString(data.instagramUsername, 1, 30) && data.instagramUsername.matches('^[a-zA-Z0-9._]+$'))) &&
         isNonEmptyString(data.shippingAddress, 5, 300) &&
         isNonEmptyString(data.city, 2, 80) &&
         isNonEmptyString(data.postalCode, 2, 24) &&
@@ -230,7 +257,7 @@ service cloud.firestore {
           'orderId', 'orderNumber', 'status', 'itemsCount', 'itemsSummary', 'total', 'createdAtMs', 'updatedAtMs'
         ]) &&
         data.orders[0].keys().hasOnly([
-          'orderId', 'orderNumber', 'status', 'itemsCount', 'itemsSummary', 'total', 'expiresAtMs', 'createdAtMs', 'updatedAtMs'
+          'orderId', 'orderNumber', 'status', 'itemsCount', 'itemsSummary', 'total', 'igHash', 'expiresAtMs', 'createdAtMs', 'updatedAtMs'
         ]) &&
         isValidId(data.orders[0].orderId) &&
         isNonEmptyString(data.orders[0].orderNumber, 4, 32) && data.orders[0].orderNumber.matches('^[A-Z0-9\\-]+$') &&
@@ -239,6 +266,7 @@ service cloud.firestore {
         data.orders[0].itemsSummary is list && data.orders[0].itemsSummary.size() >= 1 && data.orders[0].itemsSummary.size() <= 10 &&
         data.orders[0].itemsSummary[0] is string && data.orders[0].itemsSummary[0].size() <= 140 &&
         isValidNumberRange(data.orders[0].total, 0, 505000000) &&
+        (!('igHash' in data.orders[0]) || (data.orders[0].igHash is string && data.orders[0].igHash.size() <= 80)) &&
         (!('expiresAtMs' in data.orders[0]) || isValidIntRange(data.orders[0].expiresAtMs, 0, 9999999999999)) &&
         isValidIntRange(data.orders[0].createdAtMs, 0, 9999999999999) &&
         isValidIntRange(data.orders[0].updatedAtMs, 0, 9999999999999) &&
@@ -311,7 +339,7 @@ service cloud.firestore {
       return data.keys().hasAll(['email', 'role', 'addedAt']) &&
         data.keys().hasOnly(['email', 'role', 'addedAt']) &&
         isNonEmptyString(data.email, 5, 150) &&
-        data.role in ['admin', 'owner'] &&
+        data.role in ['viewer', 'admin', 'owner'] &&
         data.addedAt is timestamp;
     }
 
@@ -348,9 +376,9 @@ service cloud.firestore {
     match /orders/{orderId} {
       allow get: if isValidId(orderId) && (
         (isVerifiedUser() && existing().userId == request.auth.uid) ||
-        isAdmin()
+        hasAdminAccess()
       );
-      allow list: if (isVerifiedUser() && existing().userId == request.auth.uid) || isAdmin();
+      allow list: if (isVerifiedUser() && existing().userId == request.auth.uid) || hasAdminAccess();
       allow create: if isValidId(orderId) &&
         isValidOrder(incoming()) &&
         incoming().status == 'pending_verification' &&
@@ -437,7 +465,7 @@ service cloud.firestore {
 
     // Collection 4: /orderNumbers/{orderNumber} (Collision Lock)
     match /orderNumbers/{orderNumber} {
-      allow get: if isValidId(orderNumber) && isAdmin();
+      allow get: if isValidId(orderNumber) && hasAdminAccess();
       allow list: if false;
       allow create: if isValidId(orderNumber) &&
         orderNumber.size() >= 4 &&
@@ -524,19 +552,28 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create: if isValidId(adminId) &&
         isValidAdminRecord(incoming()) &&
-        incoming().addedAt == request.time &&
-        isAdmin();
+        incoming().addedAt == request.time && (
+          isOwner() || (isAdmin() && incoming().role in ['viewer', 'admin'])
+        );
       allow update: if isValidId(adminId) &&
         isValidAdminRecord(incoming()) &&
         incoming().addedAt == existing().addedAt &&
-        isAdmin();
-      allow delete: if isValidId(adminId) && isAdmin();
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'role']) && (
+          isOwner() || (
+            isAdmin() &&
+            existing().role in ['viewer', 'admin'] &&
+            incoming().role in ['viewer', 'admin']
+          )
+        );
+      allow delete: if isValidId(adminId) && (
+        isOwner() || (isAdmin() && existing().role in ['viewer', 'admin'])
+      );
     }
 
-    // Collection 8: /productCosts/{productId} (Admin-only private cost price)
+    // Collection 8: /productCosts/{productId} (Admin & Viewer private cost price; admin-only writes)
     match /productCosts/{productId} {
-      allow get: if isValidId(productId) && isAdmin();
-      allow list: if isAdmin();
+      allow get: if isValidId(productId) && hasAdminAccess();
+      allow list: if hasAdminAccess();
       allow create: if isValidId(productId) &&
         isValidProductCost(incoming()) &&
         incoming().updatedAt == request.time &&

@@ -108,6 +108,7 @@ export interface Order {
   customerName: string;
   customerEmail: string;
   customerPhone: string;
+  instagramUsername?: string;
   shippingAddress: string;
   city: string;
   postalCode: string;
@@ -139,6 +140,7 @@ export interface OrderStatusLookup {
   itemsCount: number;
   itemsSummary: string[];
   total: number;
+  igHash?: string;
   expiresAtMs?: number;
   createdAtMs: number;
   updatedAtMs: number;
@@ -196,10 +198,12 @@ export interface StoreConfig {
   updatedAtMs?: number;
 }
 
+export type AdminRole = 'viewer' | 'admin' | 'owner';
+
 export interface AdminRecord {
   uid: string;
   email: string;
-  role: 'admin' | 'owner';
+  role: AdminRole;
   addedAtMs?: number;
 }
 

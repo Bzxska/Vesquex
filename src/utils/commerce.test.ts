@@ -9,6 +9,9 @@ import {
   computeAdminProfitSummary,
   deriveProductStock,
   exportOrdersToCsv,
+  buildPhoneIgHash,
+  isValidInstagramUsername,
+  normalizeInstagramUsername,
   formatShippingAddress,
   generateOrderNumber,
   getProductColorOptions,
@@ -193,7 +196,7 @@ test('formatShippingAddress combines Mongolian hierarchy under 300 chars', () =>
   assert.ok(addr.length <= 300);
 });
 
-test('exportOrdersToCsv emits 17 RFC-4180 columns', () => {
+test('exportOrdersToCsv emits 18 RFC-4180 columns including Instagram handle', () => {
   const sampleOrder: Order = {
     id: 'ord_1_abcd',
     orderNumber: 'ZYV-261214-AA11',
@@ -201,6 +204,7 @@ test('exportOrdersToCsv emits 17 RFC-4180 columns', () => {
     customerName: 'Bat-Erdene "Bataa"',
     customerEmail: 'bataa@example.mn',
     customerPhone: '99112233',
+    instagramUsername: 'vesquex.mn',
     shippingAddress: 'Улаанбаатар, Сүхбаатар дүүрэг, 1-р хороо',
     city: 'Улаанбаатар',
     postalCode: '00000',
@@ -231,8 +235,23 @@ test('exportOrdersToCsv emits 17 RFC-4180 columns', () => {
   const csv = exportOrdersToCsv([sampleOrder]);
   const lines = csv.split('\r\n');
   assert.equal(lines.length, 2);
-  assert.equal(lines[0].split(',').length, 17);
+  assert.equal(lines[0].split(',').length, 18);
   assert.ok(lines[1].includes('""Bataa""'));
+  assert.ok(lines[1].includes('@vesquex.mn'));
+});
+
+test('normalizeInstagramUsername, isValidInstagramUsername, and buildPhoneIgHash validate handles', async () => {
+  assert.equal(normalizeInstagramUsername('  @Vesquex.MN_01 '), 'vesquex.mn_01');
+  assert.equal(isValidInstagramUsername('@vesquex.mn_01'), true);
+  assert.equal(isValidInstagramUsername('   '), false);
+  assert.equal(isValidInstagramUsername('bad handle'), false);
+  assert.equal(isValidInstagramUsername('https://instagram.com/user'), false);
+  assert.equal(isValidInstagramUsername('a'.repeat(31)), false);
+  const h1 = await buildPhoneIgHash('+976 9911-2233', '@Vesquex.MN');
+  const h2 = await buildPhoneIgHash('99112233', 'vesquex.mn');
+  assert.ok(h1 && h1.startsWith('ig_'));
+  assert.equal(h1, h2);
+  assert.equal(await buildPhoneIgHash('99112233', ''), null);
 });
 
 test('computeAdminAnalytics excludes cancelled orders from revenue and identifies low stock <= 3', () => {

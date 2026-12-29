@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { LogIn, LogOut, PackageSearch, Shield, User as UserIcon, X } from 'lucide-react';
+import { Check, Copy, LogIn, LogOut, PackageSearch, Shield, User as UserIcon, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { tx } from '../utils/i18n';
 
@@ -13,6 +13,7 @@ export function AccountModal() {
     user,
     authReady,
     isAdmin,
+    adminRole,
     authError,
     clearAuthError,
     signInWithGoogle,
@@ -23,6 +24,7 @@ export function AccountModal() {
 
   const [pending, setPending] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const [copiedUid, setCopiedUid] = useState(false);
 
   useEffect(() => {
     setAvatarFailed(false);
@@ -81,6 +83,24 @@ export function AccountModal() {
     .trim()
     .charAt(0)
     .toUpperCase();
+
+  const handleCopyUid = async () => {
+    if (!user?.uid) return;
+    try {
+      await navigator.clipboard.writeText(user.uid);
+      setCopiedUid(true);
+      setTimeout(() => setCopiedUid(false), 1800);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
+
+  const roleText =
+    adminRole === 'owner'
+      ? tx(lang, 'Эзэмшигч', 'Studio Owner')
+      : adminRole === 'admin'
+        ? tx(lang, 'Студийн админ', 'Studio Admin')
+        : tx(lang, 'Харагч (зөвхөн үзэх)', 'Admin Viewer');
 
   return (
     <div
@@ -150,13 +170,30 @@ export function AccountModal() {
                     {isAdmin && (
                       <>
                         <span aria-hidden="true">·</span>
-                        <span className="text-[#FF6B74] font-medium">
-                          {tx(lang, 'Студийн админ', 'Studio Admin')}
+                        <span className={adminRole === 'viewer' ? 'text-[#C8CAD6] font-medium' : 'text-[#FF6B74] font-medium'}>
+                          {roleText}
                         </span>
                       </>
                     )}
                   </div>
                 </div>
+              </div>
+
+              <div className="px-3.5 py-2.5 bg-[#06060A] border border-white/10 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-mono uppercase tracking-wider text-[#7D7F8E]">
+                    {tx(lang, 'Account ID (UID)', 'Account ID (UID)')}
+                  </p>
+                  <p className="text-[11px] font-mono text-[#C8CAD6] truncate">{user.uid}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyUid()}
+                  className="inline-flex items-center gap-1 px-2 py-1 border border-white/15 bg-white/[0.04] text-[11px] text-[#FFFFFF] hover:border-white/40 shrink-0 cursor-pointer"
+                >
+                  {copiedUid ? <Check className="w-3 h-3 text-[#34D399]" /> : <Copy className="w-3 h-3" />}
+                  <span>{copiedUid ? tx(lang, 'Хууллаа', 'Copied') : tx(lang, 'Хуулах', 'Copy')}</span>
+                </button>
               </div>
 
               <div className="flex flex-col gap-2.5">

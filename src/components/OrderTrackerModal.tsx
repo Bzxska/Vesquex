@@ -3,12 +3,17 @@ import { Check, Clock, Edit3, LogIn, LogOut, Search, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { MONGOLIAN_BANKS } from '../data/mongoliaLocations';
 import {
-  lookupOrderStatusRemote,
   lookupOrdersByPhoneRemote,
   updateCustomerTransferMetadata,
 } from '../lib/firestoreService';
 import type { AppLanguage, Order, OrderStatus, OrderStatusLookup } from '../types/vesquex';
-import { formatMnt, isValidMongolianPhone, normalizePhone } from '../utils/commerce';
+import {
+  formatMnt,
+  isValidInstagramUsername,
+  isValidMongolianPhone,
+  normalizeInstagramUsername,
+  normalizePhone,
+} from '../utils/commerce';
 import { formatLocalizedDateTime, localizeSeedText, tx } from '../utils/i18n';
 
 const STEPS: { status: OrderStatus; key: string; mn: string; en: string }[] = [
@@ -113,7 +118,7 @@ export function OrderTrackerModal() {
   } = useStore();
 
   const [tab, setTab] = useState<'lookup' | 'history'>('lookup');
-  const [orderNumberInput, setOrderNumberInput] = useState('');
+  const [igInput, setIgInput] = useState('');
   const [phoneInput, setPhoneInput] = useState('');
   const [lookupLoading, setLookupLoading] = useState(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
@@ -161,36 +166,39 @@ export function OrderTrackerModal() {
       return;
     }
 
+    const hasIg = igInput.trim().length > 0;
+    const cleanIg = hasIg ? normalizeInstagramUsername(igInput) : '';
+    if (hasIg && !isValidInstagramUsername(cleanIg)) {
+      setLookupError(
+        tx(
+          lang,
+          'Хүчинтэй Instagram хэрэглэгчийн нэр оруулна уу (1–30 латин үсэг, тоо, цэг, доогуур зураас).',
+          'Please enter a valid Instagram username (1–30 letters, numbers, dots, or underscores).',
+        ),
+      );
+      return;
+    }
+
     setLookupLoading(true);
     try {
       const fallbackPool = isAdmin ? [...mergedOrders, ...adminOrders] : mergedOrders;
-      const trimmedOrderNum = orderNumberInput.trim();
-      if (trimmedOrderNum) {
-        const res = await lookupOrderStatusRemote(trimmedOrderNum, cleanPhone, fallbackPool, lang);
-        if (!res) {
-          setLookupError(
-            tx(
-              lang,
-              'Захиалгын дугаар болон утасны дугаарт тохирох мэдээлэл олдсонгүй.',
-              'No matching order was found for that order number and phone number.',
-            ),
-          );
-        } else {
-          setLookupResults([res]);
-        }
+      const results = await lookupOrdersByPhoneRemote(cleanPhone, fallbackPool, lang, cleanIg);
+      if (results.length === 0) {
+        setLookupError(
+          hasIg
+            ? tx(
+                lang,
+                'Энэ утасны дугаар болон Instagram хаягт тохирох захиалга олдсонгүй.',
+                'No matching orders were found for that phone number and Instagram username.',
+              )
+            : tx(
+                lang,
+                'Энэ утасны дугаарт бүртгэлтэй захиалга олдсонгүй.',
+                'No orders found for this phone number.',
+              ),
+        );
       } else {
-        const results = await lookupOrdersByPhoneRemote(cleanPhone, fallbackPool, lang);
-        if (results.length === 0) {
-          setLookupError(
-            tx(
-              lang,
-              'Энэ утасны дугаарт бүртгэлтэй захиалга олдсонгүй.',
-              'No orders found for this phone number.',
-            ),
-          );
-        } else {
-          setLookupResults(results);
-        }
+        setLookupResults(results);
       }
     } catch (err: unknown) {
       setLookupError(
@@ -315,17 +323,24 @@ export function OrderTrackerModal() {
                   />
                 </div>
                 <div className="sm:col-span-4 flex flex-col gap-1">
-                  <label htmlFor="trk-order-num" className="text-xs font-semibold text-[#9D9FAA]">
-                    {tx(lang, 'Захиалгын дугаар (заавал биш)', 'Order Number (optional)')}
+                  <label htmlFor="trk-ig" className="text-xs font-semibold text-[#9D9FAA]">
+                    {tx(lang, 'Instagram хаяг (заавал биш)', 'Instagram Username (optional)')}
                   </label>
-                  <input
-                    id="trk-order-num"
-                    type="text"
-                    value={orderNumberInput}
-                    onChange={(e) => setOrderNumberInput(e.target.value)}
-                    placeholder="ZYV-261214-A7K2"
-                    className="px-3 py-2.5 bg-[#040407] border border-white/15 font-mono text-xs uppercase text-[#FFFFFF] placeholder:text-[#686A78] focus:outline-none focus:border-[#FF4D5A]"
-                  />
+                  <div className="flex items-center bg-[#040407] border border-white/15 focus-within:border-[#FF4D5A]">
+                    <span className="pl-3 pr-1 font-mono text-xs text-[#7D7F8E] select-none">@</span>
+                    <input
+                      id="trk-ig"
+                      type="text"
+                      maxLength={31}
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      value={igInput}
+                      onChange={(e) => setIgInput(e.target.value)}
+                      placeholder={tx(lang, 'хэрэглэгчийн_нэр', 'username')}
+                      className="w-full py-2.5 pr-3 bg-transparent font-mono text-xs text-[#FFFFFF] placeholder:text-[#686A78] focus:outline-none"
+                    />
+                  </div>
                 </div>
                 <div className="sm:col-span-3 flex items-end">
                   <button
