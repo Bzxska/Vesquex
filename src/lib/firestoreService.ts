@@ -36,6 +36,9 @@ import type {
   ProductColorVariant,
   PromoCode,
   StoreConfig,
+  TextFontChoice,
+  TextOffsetOverride,
+  TextStyleOverride,
 } from '../types/vesquex';
 import {
   buildItemsSummary,
@@ -292,8 +295,46 @@ export function mapStoreConfigDoc(data: DocumentData | undefined): StoreConfig {
         }
       : DEFAULT_STORE_CONFIG.sizeCharts,
     siteContent: rawSiteContent,
-    textOffsets: data.textOffsets,
-    textStyles: data.textStyles,
+    textOffsets:
+      data.textOffsets && typeof data.textOffsets === 'object'
+        ? Object.fromEntries(
+            Object.entries(data.textOffsets as Record<string, unknown>)
+              .slice(0, 120)
+              .map(([key, val]) => {
+                const raw = val && typeof val === 'object' ? (val as Record<string, unknown>) : {};
+                const x = Number(raw.x);
+                const y = Number(raw.y);
+                const clean: TextOffsetOverride = {};
+                if (Number.isFinite(x)) clean.x = Math.max(-240, Math.min(240, Math.round(x)));
+                if (Number.isFinite(y)) clean.y = Math.max(-240, Math.min(240, Math.round(y)));
+                return [key, clean];
+              }),
+          )
+        : undefined,
+    textStyles:
+      data.textStyles && typeof data.textStyles === 'object'
+        ? Object.fromEntries(
+            Object.entries(data.textStyles as Record<string, unknown>)
+              .slice(0, 120)
+              .map(([key, val]) => {
+                const raw = val && typeof val === 'object' ? (val as Record<string, unknown>) : {};
+                const clean: TextStyleOverride = {};
+                if (
+                  raw.font === 'default' ||
+                  raw.font === 'display' ||
+                  raw.font === 'sans' ||
+                  raw.font === 'mono'
+                ) {
+                  clean.font = raw.font as TextFontChoice;
+                }
+                const scale = Number(raw.scale);
+                if (Number.isFinite(scale) && scale > 0) {
+                  clean.scale = Math.max(0.6, Math.min(1.8, Number(scale.toFixed(2))));
+                }
+                return [key, clean];
+              }),
+          )
+        : undefined,
     customTexts: data.customTexts,
     updatedAtMs: data.updatedAt ? timestampToMs(data.updatedAt) : undefined,
   };

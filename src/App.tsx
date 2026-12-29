@@ -34,6 +34,9 @@ const AccountModal = lazy(() =>
 const FilterDrawer = lazy(() =>
   import('./components/FilterDrawer').then((m) => ({ default: m.FilterDrawer })),
 );
+const LiveTextEditorDock = lazy(() =>
+  import('./components/LiveTextEditorDock').then((m) => ({ default: m.LiveTextEditorDock })),
+);
 
 function RouteLoadingFallback() {
   return (
@@ -54,6 +57,8 @@ function VesquexShell() {
     isTrackerOpen,
     isAccountOpen,
     isFilterDrawerOpen,
+    isTextEditMode,
+    canEditAdmin,
   } = useStore();
 
   return (
@@ -89,6 +94,7 @@ function VesquexShell() {
         {isTrackerOpen && <OrderTrackerModal />}
         {isAccountOpen && <AccountModal />}
         {isFilterDrawerOpen && <FilterDrawer />}
+        {isTextEditMode && canEditAdmin && <LiveTextEditorDock />}
       </Suspense>
       <MobileBottomNav />
     </div>

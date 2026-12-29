@@ -2,6 +2,7 @@ import React from 'react';
 import { LogIn, LogOut } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { tx } from '../utils/i18n';
+import { EditableText } from './EditableText';
 import { SpaceBackdrop } from './SpaceBackdrop';
 
 export function Footer() {
@@ -45,7 +46,11 @@ export function Footer() {
           </p>
           <p className="mt-1 text-xs text-[#9FA4B8]">
             {new Date().getFullYear()}{' '}
-            {content.footerCopyright || tx(lang, '@Vesquex Mongolia.', '@Vesquex Mongolia.')}
+            <EditableText
+              k="footerCopyright"
+              label={tx(lang, 'Хөл: Зохиогчийн эрх', 'Footer Copyright')}
+              fallback="@Vesquex Mongolia."
+            />
           </p>
         </div>
 

@@ -10,6 +10,7 @@ import {
   Package,
   Settings,
   Shield,
+  Type,
   Wallet,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
@@ -37,6 +38,7 @@ export function AdminPortal() {
     signInWithGoogle,
     signOutUser,
     adminOrders,
+    enterTextEditMode,
   } = useStore();
   const [section, setSection] = useState<AdminSection>('analytics');
   const [copiedUid, setCopiedUid] = useState(false);
@@ -250,7 +252,7 @@ export function AdminPortal() {
               <span
                 className={`inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 text-[10px] font-mono border ${
                   adminRole === 'owner'
-                    ? 'border-[#9C92FF]/50 bg-[#1B1738] text-[#C8C2FF]'
+                    ? 'border-[#FF4D5A]/55 bg-[#210A11] text-[#FF8590]'
                     : adminRole === 'admin'
                       ? 'border-[#1F4A33] bg-[#0E1A14] text-[#34D399]'
                       : 'border-white/20 bg-white/[0.06] text-[#C8CAD6]'
@@ -292,6 +294,17 @@ export function AdminPortal() {
                 </button>
               ))}
             </nav>
+
+            {canEditAdmin && (
+              <button
+                type="button"
+                onClick={() => enterTextEditMode('/')}
+                className="inline-flex items-center gap-2 px-3 py-2 border border-[#FF4D5A]/55 bg-[#1B0910] text-xs font-semibold text-[#FFFFFF] hover:border-[#FF4D5A] hover:bg-[#2A0D16] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Type className="w-3.5 h-3.5 text-[#FF4D5A] shrink-0" />
+                <span>{tx(lang, 'Шууд текст засах', 'Edit Site Text')}</span>
+              </button>
+            )}
 
             <button
               type="button"

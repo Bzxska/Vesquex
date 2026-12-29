@@ -174,6 +174,18 @@ export interface StoreSizeCharts {
   accessoryNote: string;
 }
 
+export type TextFontChoice = 'default' | 'display' | 'sans' | 'mono';
+
+export interface TextStyleOverride {
+  font?: TextFontChoice;
+  scale?: number;
+}
+
+export interface TextOffsetOverride {
+  x?: number;
+  y?: number;
+}
+
 export interface StoreConfig {
   bankName: string;
   bankNameEn?: string;
@@ -191,9 +203,8 @@ export interface StoreConfig {
   sizeCharts: StoreSizeCharts;
   siteContent: Record<string, string>;
   siteContentEn?: Record<string, string>;
-  // Preserved optional legacy fields from existing Firestore docs
-  textOffsets?: Record<string, unknown>;
-  textStyles?: Record<string, unknown>;
+  textOffsets?: Record<string, TextOffsetOverride>;
+  textStyles?: Record<string, TextStyleOverride>;
   customTexts?: Record<string, unknown>;
   updatedAtMs?: number;
 }

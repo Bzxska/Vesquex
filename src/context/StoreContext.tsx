@@ -27,6 +27,7 @@ import {
   ORDER_PAGE_SIZE,
   parseAdminRole,
   PRODUCT_PAGE_SIZE,
+  saveStoreConfigAdmin,
 } from '../lib/firestoreService';
 import { BOOTSTRAPPED_ADMINS, DEFAULT_STORE_CONFIG, SEED_PRODUCTS } from '../data/seedData';
 import type {
@@ -41,6 +42,8 @@ import type {
   PriceFilter,
   Product,
   StoreConfig,
+  TextOffsetOverride,
+  TextStyleOverride,
 } from '../types/vesquex';
 import {
   getCartItemKey,
@@ -138,6 +141,30 @@ interface StoreContextValue {
   activeFilterCount: number;
   resetCollectionFilters: () => void;
   firebaseOffline: boolean;
+  isTextEditMode: boolean;
+  selectedTextKey: string | null;
+  selectedTextMeta: { label: string; fallback: string; multiline?: boolean } | null;
+  textEditorDraft: {
+    siteContent: Record<string, string>;
+    textStyles: Record<string, TextStyleOverride>;
+    textOffsets: Record<string, TextOffsetOverride>;
+  };
+  textEditorDirty: boolean;
+  textEditorSaving: boolean;
+  textEditorFeedback: { type: 'success' | 'error'; text: string } | null;
+  clearTextEditorFeedback: () => void;
+  enterTextEditMode: (targetRoute?: Exclude<AppRoute, '/admin'>) => void;
+  exitTextEditMode: (returnToAdmin?: boolean) => void;
+  selectTextKey: (
+    key: string,
+    meta: { label: string; fallback: string; multiline?: boolean },
+  ) => void;
+  clearSelectedTextKey: () => void;
+  updateTextDraft: (key: string, value: string) => void;
+  updateTextStyleDraft: (key: string, patch: Partial<TextStyleOverride>) => void;
+  updateTextOffsetDraft: (key: string, x: number, y: number) => void;
+  resetTextFieldDraft: (key: string) => void;
+  saveTextEditorDraft: () => Promise<void>;
 }
 
 const StoreContext = createContext<StoreContextValue | null>(null);
@@ -233,6 +260,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [selectedSize, setSelectedSize] = useState<string>('ALL');
   const [selectedBrand, setSelectedBrand] = useState<string>('ALL');
   const [inStockOnly, setInStockOnly] = useState<boolean>(false);
+
+  // Live inline text editor state (active only for verified admins/owners)
+  const [isTextEditMode, setIsTextEditMode] = useState(false);
+  const [selectedTextKey, setSelectedTextKey] = useState<string | null>(null);
+  const [selectedTextMeta, setSelectedTextMeta] = useState<{
+    label: string;
+    fallback: string;
+    multiline?: boolean;
+  } | null>(null);
+  const [textEditorDraft, setTextEditorDraft] = useState<{
+    siteContent: Record<string, string>;
+    textStyles: Record<string, TextStyleOverride>;
+    textOffsets: Record<string, TextOffsetOverride>;
+  }>({ siteContent: {}, textStyles: {}, textOffsets: {} });
+  const [textEditorDirty, setTextEditorDirty] = useState(false);
+  const [textEditorSaving, setTextEditorSaving] = useState(false);
+  const [textEditorFeedback, setTextEditorFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
 
   const activeFilterCount = useMemo(() => {
     let count = 0;
@@ -913,6 +960,172 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const clearAuthError = useCallback(() => setAuthError(null), []);
 
+  // Automatically leave live text edit mode if admin edit privileges are revoked
+  useEffect(() => {
+    if (!canEditAdmin && isTextEditMode) {
+      setIsTextEditMode(false);
+      setSelectedTextKey(null);
+      setSelectedTextMeta(null);
+    }
+  }, [canEditAdmin, isTextEditMode]);
+
+  const clearTextEditorFeedback = useCallback(() => setTextEditorFeedback(null), []);
+
+  const enterTextEditMode = useCallback(
+    (targetRoute: Exclude<AppRoute, '/admin'> = '/') => {
+      if (!canEditAdmin) return;
+      setTextEditorDraft({
+        siteContent: { ...rawStoreConfig.siteContent },
+        textStyles: { ...(rawStoreConfig.textStyles ?? {}) },
+        textOffsets: { ...(rawStoreConfig.textOffsets ?? {}) },
+      });
+      setTextEditorDirty(false);
+      setTextEditorFeedback(null);
+      setSelectedTextKey(null);
+      setSelectedTextMeta(null);
+      setIsTextEditMode(true);
+      navigate(targetRoute);
+    },
+    [canEditAdmin, rawStoreConfig, navigate],
+  );
+
+  const exitTextEditMode = useCallback(
+    (returnToAdmin = false) => {
+      setIsTextEditMode(false);
+      setSelectedTextKey(null);
+      setSelectedTextMeta(null);
+      setTextEditorFeedback(null);
+      setTextEditorDirty(false);
+      if (returnToAdmin) {
+        navigate('/admin');
+      }
+    },
+    [navigate],
+  );
+
+  const selectTextKey = useCallback(
+    (key: string, meta: { label: string; fallback: string; multiline?: boolean }) => {
+      setSelectedTextKey(key);
+      setSelectedTextMeta(meta);
+      setTextEditorFeedback(null);
+    },
+    [],
+  );
+
+  const clearSelectedTextKey = useCallback(() => {
+    setSelectedTextKey(null);
+    setSelectedTextMeta(null);
+  }, []);
+
+  const updateTextDraft = useCallback((key: string, value: string) => {
+    setTextEditorDraft((prev) => ({
+      ...prev,
+      siteContent: {
+        ...prev.siteContent,
+        [key]: value.slice(0, 400),
+      },
+    }));
+    setTextEditorDirty(true);
+  }, []);
+
+  const updateTextStyleDraft = useCallback((key: string, patch: Partial<TextStyleOverride>) => {
+    setTextEditorDraft((prev) => {
+      const nextEntry: TextStyleOverride = {
+        ...(prev.textStyles[key] ?? {}),
+        ...patch,
+      };
+      if (nextEntry.font === 'default') delete nextEntry.font;
+      if (typeof nextEntry.scale === 'number') {
+        const clamped = Math.max(0.6, Math.min(1.8, Number(nextEntry.scale.toFixed(2))));
+        if (Math.abs(clamped - 1) <= 0.005) {
+          delete nextEntry.scale;
+        } else {
+          nextEntry.scale = clamped;
+        }
+      }
+      const nextStyles = { ...prev.textStyles };
+      if (Object.keys(nextEntry).length === 0) {
+        delete nextStyles[key];
+      } else {
+        nextStyles[key] = nextEntry;
+      }
+      return { ...prev, textStyles: nextStyles };
+    });
+    setTextEditorDirty(true);
+  }, []);
+
+  const updateTextOffsetDraft = useCallback((key: string, x: number, y: number) => {
+    const cx = Math.max(-240, Math.min(240, Math.round(x)));
+    const cy = Math.max(-240, Math.min(240, Math.round(y)));
+    setTextEditorDraft((prev) => {
+      const nextOffsets = { ...prev.textOffsets };
+      if (cx === 0 && cy === 0) {
+        delete nextOffsets[key];
+      } else {
+        nextOffsets[key] = { x: cx, y: cy };
+      }
+      return { ...prev, textOffsets: nextOffsets };
+    });
+    setTextEditorDirty(true);
+  }, []);
+
+  const resetTextFieldDraft = useCallback((key: string) => {
+    setTextEditorDraft((prev) => {
+      const nextContent = { ...prev.siteContent };
+      if (key in DEFAULT_STORE_CONFIG.siteContent) {
+        nextContent[key] = DEFAULT_STORE_CONFIG.siteContent[key];
+      } else {
+        delete nextContent[key];
+      }
+      const nextStyles = { ...prev.textStyles };
+      delete nextStyles[key];
+      const nextOffsets = { ...prev.textOffsets };
+      delete nextOffsets[key];
+      return {
+        siteContent: nextContent,
+        textStyles: nextStyles,
+        textOffsets: nextOffsets,
+      };
+    });
+    setTextEditorDirty(true);
+  }, []);
+
+  const saveTextEditorDraft = useCallback(async () => {
+    if (!canEditAdmin || textEditorSaving) return;
+    setTextEditorSaving(true);
+    setTextEditorFeedback(null);
+    const updatedConfig: StoreConfig = {
+      ...rawStoreConfig,
+      siteContent: textEditorDraft.siteContent,
+      textStyles: textEditorDraft.textStyles,
+      textOffsets: textEditorDraft.textOffsets,
+    };
+    try {
+      if (isFirebaseConfigured) {
+        await saveStoreConfigAdmin(updatedConfig);
+      } else {
+        setRawStoreConfig(updatedConfig);
+      }
+      setTextEditorDirty(false);
+      setTextEditorFeedback({
+        type: 'success',
+        text: lang === 'en' ? 'Saved to live storefront.' : 'Бүх бичвэр хадгалагдлаа.',
+      });
+    } catch (err) {
+      setTextEditorFeedback({
+        type: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : lang === 'en'
+              ? 'Failed to save changes.'
+              : 'Хадгалах үед алдаа гарлаа.',
+      });
+    } finally {
+      setTextEditorSaving(false);
+    }
+  }, [canEditAdmin, textEditorSaving, rawStoreConfig, textEditorDraft, lang]);
+
   const value: StoreContextValue = useMemo(
     () => ({
       lang,
@@ -992,6 +1205,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       activeFilterCount,
       resetCollectionFilters,
       firebaseOffline,
+      isTextEditMode,
+      selectedTextKey,
+      selectedTextMeta,
+      textEditorDraft,
+      textEditorDirty,
+      textEditorSaving,
+      textEditorFeedback,
+      clearTextEditorFeedback,
+      enterTextEditMode,
+      exitTextEditMode,
+      selectTextKey,
+      clearSelectedTextKey,
+      updateTextDraft,
+      updateTextStyleDraft,
+      updateTextOffsetDraft,
+      resetTextFieldDraft,
+      saveTextEditorDraft,
     }),
     [
       lang,
@@ -1059,6 +1289,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       activeFilterCount,
       resetCollectionFilters,
       firebaseOffline,
+      isTextEditMode,
+      selectedTextKey,
+      selectedTextMeta,
+      textEditorDraft,
+      textEditorDirty,
+      textEditorSaving,
+      textEditorFeedback,
+      clearTextEditorFeedback,
+      enterTextEditMode,
+      exitTextEditMode,
+      selectTextKey,
+      clearSelectedTextKey,
+      updateTextDraft,
+      updateTextStyleDraft,
+      updateTextOffsetDraft,
+      resetTextFieldDraft,
+      saveTextEditorDraft,
     ],
   );
 

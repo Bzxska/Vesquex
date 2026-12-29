@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Download, Plus, Save, Trash2, Upload } from 'lucide-react';
+import { Download, Plus, Save, Trash2, Type, Upload } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import {
   fetchPromoUsageMapAdmin,
@@ -49,7 +49,7 @@ function isoToDatetimeLocal(iso: string | undefined): string {
 }
 
 export function SettingsTab() {
-  const { lang, storeConfig, canEditAdmin } = useStore();
+  const { lang, storeConfig, canEditAdmin, enterTextEditMode } = useStore();
   const [draft, setDraft] = useState<StoreConfig>(storeConfig);
   const [saving, setSaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'pending' | 'saving' | 'saved' | 'invalid' | 'error'>('idle');
@@ -1091,7 +1091,26 @@ export function SettingsTab() {
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-1 bg-[#06060A] p-1 border border-white/15">
+          <div className="flex flex-wrap items-center gap-2">
+            {canEditAdmin && (
+              <button
+                type="button"
+                onClick={() =>
+                  enterTextEditMode(
+                    contentTab === 'collection'
+                      ? '/collection'
+                      : contentTab === 'sizing'
+                        ? '/sizing'
+                        : '/',
+                  )
+                }
+                className="y2k-chamfer y2k-chrome-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold transition-all cursor-pointer whitespace-nowrap"
+              >
+                <Type className="w-3.5 h-3.5" />
+                <span>{tx(lang, 'Шууд вэб дээр засах', 'Edit Live on Site')}</span>
+              </button>
+            )}
+            <div className="flex flex-wrap gap-1 bg-[#06060A] p-1 border border-white/15">
             {(
               [
                 { id: 'home', label: tx(lang, 'Нүүр хуудас', 'Home') },
@@ -1114,6 +1133,7 @@ export function SettingsTab() {
                 {tab.label}
               </button>
             ))}
+            </div>
           </div>
         </div>
 

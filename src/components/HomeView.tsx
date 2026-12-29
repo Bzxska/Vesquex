@@ -5,6 +5,7 @@ import { formatMnt, getSizeStock, isProductLive, isProductSoldOut } from '../uti
 import { tx } from '../utils/i18n';
 import { AtelierWhiteBackdrop } from './AtelierWhiteBackdrop';
 import { ConstellationShowcase } from './ConstellationShowcase';
+import { EditableText } from './EditableText';
 import { OrbitalDropCountdown } from './OrbitalDropCountdown';
 import { SpaceBackdrop } from './SpaceBackdrop';
 
@@ -169,7 +170,11 @@ export function HomeView() {
           </div>
 
           <p className="text-xs font-mono tracking-[0.22em] uppercase text-[#C9CBD6] mb-5">
-            {content.heroEyebrow || tx(lang, 'Олон улсын захиалга · Өвлийн Капсул', 'Curated Import · Winter Capsule')}
+            <EditableText
+              k="heroEyebrow"
+              label={tx(lang, 'Эхлэл: Дээд бичвэр', 'Hero Eyebrow')}
+              fallback={tx(lang, 'Олон улсын захиалга · Өвлийн Капсул', 'Curated Import · Winter Capsule')}
+            />
           </p>
 
           <div className="relative inline-flex items-center justify-center max-w-full px-6 sm:px-14 md:px-20 py-5 sm:py-7 my-1">
@@ -274,7 +279,11 @@ export function HomeView() {
                 textWrap: 'balance',
               }}
             >
-              {content.heroHeadline || 'Vesquex Mongolia'}
+              <EditableText
+                k="heroHeadline"
+                label={tx(lang, 'Эхлэл: Үндсэн гарчиг', 'Hero Headline')}
+                fallback="Vesquex Mongolia"
+              />
             </h1>
           </div>
 
@@ -285,12 +294,16 @@ export function HomeView() {
           </div>
 
           <p className="mt-5 text-sm sm:text-base text-[#B6B8C6] leading-relaxed max-w-xl">
-            {content.heroSubcopy ||
-              tx(
+            <EditableText
+              k="heroSubcopy"
+              label={tx(lang, 'Эхлэл: Дэлгэрэнгүй тайлбар', 'Hero Subcopy')}
+              multiline
+              fallback={tx(
                 lang,
                 '“Хувцас бол зүгээр нэг өмсгөл биш — таны хэн болохыг чимээгүйгээр өгүүлэх хэв маяг.”',
                 '“Clothing is more than what you wear — it is the quiet language of who you are.”',
               )}
+            />
           </p>
 
           <div className="mt-8 flex items-center justify-center">
@@ -300,9 +313,12 @@ export function HomeView() {
               className="y2k-chamfer y2k-chrome-btn inline-flex items-center gap-2 px-7 py-3.5 text-sm font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span>
-                {productsLoaded
-                  ? `${content.heroPrimaryCta || tx(lang, 'Бүх загвар үзэх', 'Shop Collection')} (${activeProducts.length})`
-                  : content.heroPrimaryCta || tx(lang, 'Бүх загвар үзэх', 'Shop Collection')}
+                <EditableText
+                  k="heroPrimaryCta"
+                  label={tx(lang, 'Эхлэл: Үндсэн товч', 'Hero Button')}
+                  fallback={tx(lang, 'Бүх загвар үзэх', 'Shop Collection')}
+                />
+                {productsLoaded ? ` (${activeProducts.length})` : ''}
               </span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -320,10 +336,18 @@ export function HomeView() {
         {/* Streamlined Centered Header + 4–10 Day Orbital Transit Twist */}
         <div className="relative z-10 max-w-4xl w-full mx-auto px-4 sm:px-6 pt-12 sm:pt-14 pb-8 flex flex-col items-center text-center">
           <p className="text-[11px] font-mono text-[#6B6D7A] font-semibold mb-2 uppercase tracking-[0.18em]">
-            {content.featuredEyebrow || tx(lang, 'Студийн шууд худалдаа', 'Direct Studio Dispatch')}
+            <EditableText
+              k="featuredEyebrow"
+              label={tx(lang, 'Оддын хэсэг: Дээд бичвэр', 'Featured Eyebrow')}
+              fallback={tx(lang, 'Студийн шууд худалдаа', 'Direct Studio Dispatch')}
+            />
           </p>
           <h2 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#050507]">
-            {content.featuredHeading || tx(lang, 'Онцлох Оддын Сүлжээ', 'Featured Constellation')}
+            <EditableText
+              k="featuredHeading"
+              label={tx(lang, 'Оддын хэсэг: Гарчиг', 'Featured Heading')}
+              fallback={tx(lang, 'Онцлох Оддын Сүлжээ', 'Featured Constellation')}
+            />
           </h2>
 
           {/* Signature Twist: Chamfered Architectural 4–10 Day Shipping Trajectory */}
@@ -342,7 +366,11 @@ export function HomeView() {
                 </span>
                 <span className="text-[#D4D6E0]" aria-hidden="true">·</span>
                 <span className="font-display font-bold text-[#050507] tabular-nums">
-                  {content.featuredShippingText || tx(lang, '4–10 хоногт хүргэнэ', '4–10 days delivery')}
+                  <EditableText
+                    k="featuredShippingText"
+                    label={tx(lang, 'Хүргэлтийн хугацаа', 'Featured Shipping Text')}
+                    fallback={tx(lang, '4–10 хоногт хүргэнэ', '4–10 days delivery')}
+                  />
                 </span>
               </div>
             </div>
@@ -357,7 +385,13 @@ export function HomeView() {
               onClick={() => navigate('/collection')}
               className="y2k-chamfer y2k-obsidian-btn inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <span>{content.featuredExploreLink || tx(lang, 'Бүх загварыг үзэх', 'Explore full catalog')}</span>
+              <span>
+                <EditableText
+                  k="featuredExploreLink"
+                  label={tx(lang, 'Бүх загварыг үзэх товч', 'Explore Catalog Button')}
+                  fallback={tx(lang, 'Бүх загварыг үзэх', 'Explore full catalog')}
+                />
+              </span>
               <ArrowRight className="w-3.5 h-3.5 text-[#FF4D5A]" aria-hidden="true" />
             </button>
           </div>
@@ -541,20 +575,38 @@ export function HomeView() {
                   <path d="M12 1L14.3 9.7L23 12L14.3 14.3L12 23L9.7 14.3L1 12L9.7 9.7L12 1Z" />
                 </svg>
                 <p className="text-[10px] font-mono text-[#FF8C96] uppercase tracking-[0.22em]">
-                  {content.sizingSectionEyebrow || tx(lang, 'ХЭМЖЭЭ', 'Sizing')}
+                  <EditableText
+                    k="sizingSectionEyebrow"
+                    label={tx(lang, 'Хэмжээ хэсэг: Дээд бичвэр', 'Sizing Eyebrow')}
+                    fallback={tx(lang, 'ХЭМЖЭЭ', 'Sizing')}
+                  />
                 </p>
                 <h2 className="mt-1 font-display text-lg sm:text-2xl font-bold tracking-tight text-[#FFFFFF]">
-                  {content.sizingSectionHeading || tx(lang, 'Таарах хэмжээгээ ол.', 'Find your exact fit.')}
+                  <EditableText
+                    k="sizingSectionHeading"
+                    label={tx(lang, 'Хэмжээ хэсэг: Гарчиг', 'Sizing Heading')}
+                    fallback={tx(lang, 'Таарах хэмжээгээ ол.', 'Find your exact fit.')}
+                  />
                 </h2>
                 <p className="mt-1 text-xs text-[#B6B8C6]">
-                  {content.sizingSectionBody || tx(lang, 'Өндөр, жингээр шууд тооцно.', 'Matched by height & weight.')}
+                  <EditableText
+                    k="sizingSectionBody"
+                    label={tx(lang, 'Хэмжээ хэсэг: Тайлбар', 'Sizing Description')}
+                    fallback={tx(lang, 'Өндөр, жингээр шууд тооцно.', 'Matched by height & weight.')}
+                  />
                 </p>
                 <button
                   type="button"
                   onClick={() => navigate('/sizing')}
                   className="mt-3.5 y2k-chamfer y2k-chrome-btn inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <span>{content.sizingSectionCta || tx(lang, 'Тооцоолуур', 'Calculator')}</span>
+                  <span>
+                    <EditableText
+                      k="sizingSectionCta"
+                      label={tx(lang, 'Хэмжээ хэсэг: Товч', 'Sizing Button')}
+                      fallback={tx(lang, 'Тооцоолуур', 'Calculator')}
+                    />
+                  </span>
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               </div>
@@ -572,7 +624,11 @@ export function HomeView() {
                     <path d="M12 1L14.2 9.8L23 12L14.2 14.2L12 23L9.8 14.2L1 12L9.8 9.8L12 1Z" />
                   </svg>
                   <p className="text-[10px] font-mono text-[#9D9FAA] uppercase tracking-[0.16em]">
-                    {content.card02Eyebrow || tx(lang, '01. Хүргэлт', '01. Shipping')}
+                    <EditableText
+                      k="card02Eyebrow"
+                      label={tx(lang, 'Стандарт 01: Гарчиг', 'Standard 01 Label')}
+                      fallback={tx(lang, '01. Хүргэлт', '01. Shipping')}
+                    />
                   </p>
                   <p className="mt-1 text-sm sm:text-base font-bold text-[#FFFFFF] leading-snug">
                     {content.card02Title ||
@@ -603,7 +659,11 @@ export function HomeView() {
                     <path d="M12 1L14.2 9.8L23 12L14.2 14.2L12 23L9.8 14.2L1 12L9.8 9.8L12 1Z" />
                   </svg>
                   <p className="text-[10px] font-mono text-[#9D9FAA] uppercase tracking-[0.16em]">
-                    {content.card03Eyebrow || tx(lang, '02. Буцаалт', '02. Returns')}
+                    <EditableText
+                      k="card03Eyebrow"
+                      label={tx(lang, 'Стандарт 02: Гарчиг', 'Standard 02 Label')}
+                      fallback={tx(lang, '02. Буцаалт', '02. Returns')}
+                    />
                   </p>
                   <p className="mt-1 text-sm sm:text-base font-bold text-[#FFFFFF] leading-snug">
                     {content.returnPolicyTitle === 'Буцаалт болон солих боломжгүй (No Refund Policy)' ||

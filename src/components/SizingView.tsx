@@ -4,6 +4,7 @@ import { useStore } from '../context/StoreContext';
 import { formatMnt, isProductLive, resolveProductColorImage } from '../utils/commerce';
 import { tx } from '../utils/i18n';
 import { calculateRecommendedSize, getEffectiveSizeChartData } from '../utils/sizing';
+import { EditableText } from './EditableText';
 import { GarmentVisual } from './GarmentVisual';
 import { SpaceBackdrop } from './SpaceBackdrop';
 
@@ -113,15 +114,22 @@ export function SizingView() {
         <SpaceBackdrop variant="dark" className="opacity-70" />
         <div className="relative z-10 max-w-3xl mx-auto px-4 sm:px-6 pt-10 pb-8 text-center">
           <p className="text-xs font-mono text-[#9D9FAA] uppercase tracking-wider mb-1.5">
-            {storeConfig.siteContent.sizingPageEyebrow ||
-              tx(
+            <EditableText
+              k="sizingPageEyebrow"
+              label={tx(lang, 'Хэмжээ: Дээд бичвэр', 'Sizing Eyebrow')}
+              fallback={tx(
                 lang,
                 'Vesquex Тооцоолуур · Өндөр ба Жингийн Тохиргоо',
                 'Vesquex Calculator · Height & Weight Spec',
               )}
+            />
           </p>
           <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-[#FFFFFF]">
-            {storeConfig.siteContent.sizingPageHeading || tx(lang, 'Хэмжээний тооцоолуур', 'Sizing Calculator')}
+            <EditableText
+              k="sizingPageHeading"
+              label={tx(lang, 'Хэмжээ: Үндсэн гарчиг', 'Sizing Heading')}
+              fallback={tx(lang, 'Хэмжээний тооцоолуур', 'Sizing Calculator')}
+            />
           </h1>
         </div>
       </section>
@@ -137,7 +145,11 @@ export function SizingView() {
           <div className="flex flex-col gap-5">
             <div>
               <h2 className="font-display text-xl sm:text-2xl font-bold text-[#050507]">
-                {storeConfig.siteContent.sizingCardTitle || tx(lang, 'Таарах хэмжээгээ олох', 'Find Your Fit')}
+                <EditableText
+                  k="sizingCardTitle"
+                  label={tx(lang, 'Тооцоолуурын гарчиг', 'Calculator Title')}
+                  fallback={tx(lang, 'Таарах хэмжээгээ олох', 'Find Your Fit')}
+                />
               </h2>
               <p className="mt-1 text-xs text-[#5C5E6B]">
                 {tx(

@@ -3,6 +3,7 @@ import { Shield, ShoppingBag, User } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import type { AppRoute } from '../types/vesquex';
 import { tx } from '../utils/i18n';
+import { EditableText } from './EditableText';
 
 export function Header() {
   const {
@@ -90,24 +91,24 @@ export function Header() {
           aria-label={tx(lang, 'Үндсэн цэс', 'Primary navigation')}
         >
           <button type="button" onClick={() => go('/')} className={linkClass(route === '/' && !isTrackerOpen && !isAccountOpen)}>
-            {content.navHomeLabel || tx(lang, 'Нүүр', 'Home')}
+            <EditableText k="navHomeLabel" label={tx(lang, 'Цэс: Нүүр', 'Nav: Home')} fallback={tx(lang, 'Нүүр', 'Home')} />
           </button>
           <button
             type="button"
             onClick={() => go('/collection')}
             className={linkClass(route === '/collection' && !isTrackerOpen && !isAccountOpen)}
           >
-            {content.navCollectionLabel || tx(lang, 'Бүх загвар', 'Collection')}
+            <EditableText k="navCollectionLabel" label={tx(lang, 'Цэс: Бүх загвар', 'Nav: Collection')} fallback={tx(lang, 'Бүх загвар', 'Collection')} />
           </button>
           <button
             type="button"
             onClick={() => go('/sizing')}
             className={linkClass(route === '/sizing' && !isTrackerOpen && !isAccountOpen)}
           >
-            {content.navSizingLabel || tx(lang, 'Хэмжээ', 'Sizing')}
+            <EditableText k="navSizingLabel" label={tx(lang, 'Цэс: Хэмжээ', 'Nav: Sizing')} fallback={tx(lang, 'Хэмжээ', 'Sizing')} />
           </button>
           <button type="button" onClick={openTrack} className={linkClass(isTrackerOpen)}>
-            {content.navTrackOrderLabel || tx(lang, 'Захиалга шалгах', 'Track Order')}
+            <EditableText k="navTrackOrderLabel" label={tx(lang, 'Цэс: Захиалга шалгах', 'Nav: Track Order')} fallback={tx(lang, 'Захиалга шалгах', 'Track Order')} />
           </button>
           {!showAdminBar && (
             <button type="button" onClick={openAccount} className={linkClass(isAccountOpen)}>
@@ -170,7 +171,13 @@ export function Header() {
               className="y2k-chamfer y2k-chrome-btn inline-flex items-center gap-1.5 h-8 sm:h-9 px-3 sm:px-4 text-xs font-bold tracking-wide transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF4D5A]"
             >
               <ShoppingBag className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>{content.bagButtonLabel || tx(lang, 'Сагс', 'Bag')}</span>
+              <span>
+                <EditableText
+                  k="bagButtonLabel"
+                  label={tx(lang, 'Товч: Сагс', 'Button: Bag')}
+                  fallback={tx(lang, 'Сагс', 'Bag')}
+                />
+              </span>
               <span className="font-mono tabular-nums">({cartCount})</span>
             </button>
           </div>

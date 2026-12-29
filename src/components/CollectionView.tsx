@@ -16,6 +16,7 @@ import { formatMnt, getDiscountPercent, getSizeStock, isProductLive, isProductSo
 import { tx } from '../utils/i18n';
 import { renderCategoryLabel } from './CategoryLabel';
 import { AtelierWhiteBackdrop } from './AtelierWhiteBackdrop';
+import { EditableText } from './EditableText';
 import { GarmentVisual, MotifGlyph } from './GarmentVisual';
 import { SpaceBackdrop } from './SpaceBackdrop';
 
@@ -497,12 +498,19 @@ export function CollectionView() {
         <div className="relative z-10 max-w-[1600px] mx-auto px-4 sm:px-6 pt-9 pb-7 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
           <div>
             <p className="text-xs font-mono text-[#9D9FAA] uppercase tracking-wider mb-1.5 tabular-nums">
-              {productsLoaded
-                ? `${storeConfig.siteContent.collectionEyebrow || tx(lang, 'Vesquex Архив', 'Vesquex Archive')} · ${filteredProducts.length} ${tx(lang, 'загвар', 'styles')}`
-                : storeConfig.siteContent.collectionEyebrow || tx(lang, 'Vesquex Архив', 'Vesquex Archive')}
+              <EditableText
+                k="collectionEyebrow"
+                label={tx(lang, 'Цуглуулга: Дээд бичвэр', 'Collection Eyebrow')}
+                fallback={tx(lang, 'Vesquex Архив', 'Vesquex Archive')}
+              />
+              {productsLoaded ? ` · ${filteredProducts.length} ${tx(lang, 'загвар', 'styles')}` : ''}
             </p>
             <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-[#FFFFFF]">
-              {storeConfig.siteContent.collectionHeading || tx(lang, 'Бүх загвар', 'Collection')}
+              <EditableText
+                k="collectionHeading"
+                label={tx(lang, 'Цуглуулга: Гарчиг', 'Collection Heading')}
+                fallback={tx(lang, 'Бүх загвар', 'Collection')}
+              />
             </h1>
           </div>
 
@@ -616,8 +624,11 @@ export function CollectionView() {
               >
                 <SlidersHorizontal className="w-4 h-4 text-[#D91E36]" aria-hidden="true" />
                 <span>
-                  {storeConfig.siteContent.collectionFilterBtnLabel ||
-                    tx(lang, 'Шүүлтүүр ба Ангилал', 'Filters & Categories')}
+                  <EditableText
+                    k="collectionFilterBtnLabel"
+                    label={tx(lang, 'Цуглуулга: Шүүлтүүр товч', 'Filter Button Label')}
+                    fallback={tx(lang, 'Шүүлтүүр ба Ангилал', 'Filters & Categories')}
+                  />
                 </span>
                 {activeFilterCount > 0 && (
                   <span className="font-mono text-[11px] font-bold text-[#D91E36] tabular-nums">
@@ -686,20 +697,27 @@ export function CollectionView() {
           ) : filteredProducts.length === 0 ? (
             <div className="mt-8 py-16 text-center border border-[#DEDFE7] bg-white">
               <p className="text-base font-semibold text-[#050507]">
-                {storeConfig.siteContent.collectionEmptyTitle ||
-                  tx(
+                <EditableText
+                  k="collectionEmptyTitle"
+                  label={tx(lang, 'Хоосон үеийн гарчиг', 'Empty State Title')}
+                  fallback={tx(
                     lang,
                     'Сонгосон шүүлтүүрт тохирох загвар олдсонгүй.',
                     'No garments match the active filters.',
                   )}
+                />
               </p>
               <p className="mt-1 text-sm text-[#5C5E6B]">
-                {storeConfig.siteContent.collectionEmptyBody ||
-                  tx(
+                <EditableText
+                  k="collectionEmptyBody"
+                  label={tx(lang, 'Хоосон үеийн тайлбар', 'Empty State Body')}
+                  multiline
+                  fallback={tx(
                     lang,
                     'Хайлтын үг, хэмжээ эсвэл ангиллын шүүлтүүрээ цэвэрлээд дахин үзнэ үү.',
                     'Try clearing your search, size, or category filter.',
                   )}
+                />
               </p>
               <button
                 type="button"
