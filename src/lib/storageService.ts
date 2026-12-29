@@ -1,13 +1,25 @@
 import {
   deleteObject,
   getDownloadURL,
+  getStorage,
   ref,
   uploadBytesResumable,
+  type FirebaseStorage,
 } from 'firebase/storage';
-import { isFirebaseConfigured, storage } from './firebase';
+import { app, firebaseConfig, isFirebaseConfigured } from './firebase';
 import type { AppLanguage } from '../types/vesquex';
 import { sanitizeDocId } from '../utils/commerce';
 import { compressProductImageFile, compressProductImageToBlob } from '../utils/imageProcessing';
+
+let cachedStorage: FirebaseStorage | null = null;
+function getStorageInstance(): FirebaseStorage {
+  if (!cachedStorage) {
+    cachedStorage = firebaseConfig.storageBucket
+      ? getStorage(app, `gs://${firebaseConfig.storageBucket.replace(/^gs:\/\//, '')}`)
+      : getStorage(app);
+  }
+  return cachedStorage;
+}
 
 export interface ProductImageUploadOptions {
   removeBackground?: boolean;
@@ -92,7 +104,7 @@ export async function uploadProductImageToStorage(
       const folder = sanitizeDocId(productIdHint || 'draft');
       const uniqueSuffix = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
       const path = `products/${folder}/${uniqueSuffix}.${extension}`;
-      const storageRef = ref(storage, path);
+      const storageRef = ref(getStorageInstance(), path);
 
       await new Promise<void>((resolve, reject) => {
         const task = uploadBytesResumable(storageRef, blob, {
@@ -163,7 +175,7 @@ export async function deleteProductImageByUrl(url: string | undefined): Promise<
     url.includes('firebasestorage.googleapis.com') || url.includes('.firebasestorage.app');
   if (!isStorageUrl) return;
   try {
-    const fileRef = ref(storage, url);
+    const fileRef = ref(getStorageInstance(), url);
     await deleteObject(fileRef);
   } catch {
     // Best-effort cleanup so failed deletes never block product edits

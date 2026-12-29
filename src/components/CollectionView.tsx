@@ -154,6 +154,7 @@ export function CollectionView() {
     lang,
     nowMs,
     products,
+    productsLoaded,
     hasMoreProducts,
     loadingMoreProducts,
     loadMoreProducts,
@@ -496,7 +497,9 @@ export function CollectionView() {
         <div className="relative z-10 max-w-[1600px] mx-auto px-4 sm:px-6 pt-9 pb-7 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
           <div>
             <p className="text-xs font-mono text-[#9D9FAA] uppercase tracking-wider mb-1.5 tabular-nums">
-              {`${storeConfig.siteContent.collectionEyebrow || tx(lang, 'Vesquex Архив', 'Vesquex Archive')} · ${filteredProducts.length} ${tx(lang, 'загвар', 'styles')}`}
+              {productsLoaded
+                ? `${storeConfig.siteContent.collectionEyebrow || tx(lang, 'Vesquex Архив', 'Vesquex Archive')} · ${filteredProducts.length} ${tx(lang, 'загвар', 'styles')}`
+                : storeConfig.siteContent.collectionEyebrow || tx(lang, 'Vesquex Архив', 'Vesquex Archive')}
             </p>
             <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-[#FFFFFF]">
               {storeConfig.siteContent.collectionHeading || tx(lang, 'Бүх загвар', 'Collection')}
@@ -656,13 +659,31 @@ export function CollectionView() {
                 </span>
               )}
               <span className="font-mono text-[11px] text-[#6A6C7A] tabular-nums">
-                {tx(lang, `${filteredProducts.length} загвар`, `${filteredProducts.length} items`)}
+                {productsLoaded
+                  ? tx(lang, `${filteredProducts.length} загвар`, `${filteredProducts.length} items`)
+                  : tx(lang, 'Ачаалж байна...', 'Loading...')}
               </span>
             </div>
           </div>
 
           {/* Empty State or Selected Collection Architecture */}
-          {filteredProducts.length === 0 ? (
+          {!productsLoaded ? (
+            <div
+              className="mt-6 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4"
+              aria-busy="true"
+              aria-label={tx(lang, 'Загварууд ачаалж байна', 'Loading garments')}
+            >
+              {Array.from({ length: 10 }).map((_, idx) => (
+                <div key={idx} className="flex flex-col gap-2 animate-pulse">
+                  <div
+                    className={`${idx % 2 === 0 ? 'aspect-[4/5]' : 'aspect-square'} w-full bg-[#ECEEF4] border border-[#E0E2EC]`}
+                  />
+                  <div className="h-3 w-2/3 bg-[#ECEEF4]" />
+                  <div className="h-3 w-1/3 bg-[#ECEEF4]" />
+                </div>
+              ))}
+            </div>
+          ) : filteredProducts.length === 0 ? (
             <div className="mt-8 py-16 text-center border border-[#DEDFE7] bg-white">
               <p className="text-base font-semibold text-[#050507]">
                 {storeConfig.siteContent.collectionEmptyTitle ||

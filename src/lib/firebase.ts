@@ -1,7 +1,14 @@
 import { initializeApp, getApps, getApp, type FirebaseApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, type Auth } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore, type Firestore } from 'firebase/firestore';
-import { getStorage, type FirebaseStorage } from 'firebase/storage';
+import {
+  doc,
+  getDocFromServer,
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  type Firestore,
+} from 'firebase/firestore';
 import rawConfig from '../../firebase-applet-config.json';
 
 export interface VesquexFirebaseConfig {
@@ -52,25 +59,45 @@ export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 // Always bind explicitly to the named Vesquex Firestore database ID (never omit firestoreDatabaseId).
-export const db: Firestore = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+// Enable IndexedDB persistent cache so repeat visits load products & config instantly while syncing live updates.
+function createFirestoreInstance(): Firestore {
+  if (typeof window === 'undefined') {
+    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  }
+  try {
+    return initializeFirestore(
+      app,
+      {
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+        }),
+      },
+      firebaseConfig.firestoreDatabaseId,
+    );
+  } catch {
+    // Fallback if already initialized or if IndexedDB is blocked (e.g., private browsing).
+    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  }
+}
 
-export const storage: FirebaseStorage = firebaseConfig.storageBucket
-  ? getStorage(app, `gs://${firebaseConfig.storageBucket.replace(/^gs:\/\//, '')}`)
-  : getStorage(app);
+export const db: Firestore = createFirestoreInstance();
 
 let probeStarted = false;
 export function runFirestoreStartupProbe(onOfflineDetected?: (offline: boolean) => void): void {
   if (probeStarted || !isFirebaseConfigured) return;
   probeStarted = true;
-  void getDocFromServer(doc(db, 'test', 'connection'))
-    .then(() => {
-      onOfflineDetected?.(false);
-    })
-    .catch((err: unknown) => {
-      const message = err instanceof Error ? err.message : String(err);
-      if (message.toLowerCase().includes('the client is offline')) {
-        onOfflineDetected?.(true);
-      }
-      // Permission-denied errors on the probe doc are explicitly ignored.
-    });
+  // Defer slightly so the initial products & storeConfig listeners get priority on the connection.
+  window.setTimeout(() => {
+    void getDocFromServer(doc(db, 'test', 'connection'))
+      .then(() => {
+        onOfflineDetected?.(false);
+      })
+      .catch((err: unknown) => {
+        const message = err instanceof Error ? err.message : String(err);
+        if (message.toLowerCase().includes('the client is offline')) {
+          onOfflineDetected?.(true);
+        }
+        // Permission-denied errors on the probe doc are explicitly ignored.
+      });
+  }, 1500);
 }

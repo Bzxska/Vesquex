@@ -15,6 +15,7 @@ export function HomeView() {
     lang,
     nowMs,
     products,
+    productsLoaded,
     storeConfig,
     navigate,
     setSelectedProduct,
@@ -299,7 +300,9 @@ export function HomeView() {
               className="y2k-chamfer y2k-chrome-btn inline-flex items-center gap-2 px-7 py-3.5 text-sm font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span>
-                {`${content.heroPrimaryCta || tx(lang, 'Бүх загвар үзэх', 'Shop Collection')} (${activeProducts.length})`}
+                {productsLoaded
+                  ? `${content.heroPrimaryCta || tx(lang, 'Бүх загвар үзэх', 'Shop Collection')} (${activeProducts.length})`
+                  : content.heroPrimaryCta || tx(lang, 'Бүх загвар үзэх', 'Shop Collection')}
               </span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -378,7 +381,30 @@ export function HomeView() {
         </div>
 
         {/* Full-Horizontal Scattered Constellation */}
-        {visibleArchive.length === 0 ? (
+        {!productsLoaded ? (
+          <div className="relative z-10 w-full">
+            <div className="h-16 sm:h-24 w-full y2k-white-to-black" aria-hidden="true" />
+            <div
+              className="relative w-full overflow-hidden y2k-starfield-bg px-4 sm:px-6 py-12"
+              aria-busy="true"
+              aria-label={tx(lang, 'Бүтээгдэхүүн ачаалж байна', 'Loading products')}
+            >
+              <SpaceBackdrop variant="dense" className="opacity-70" />
+              <div className="relative z-10 max-w-5xl mx-auto grid grid-cols-2 md:grid-cols-3 gap-4 sm:gap-6">
+                {Array.from({ length: 6 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="border border-white/15 bg-white/[0.04] p-2.5 animate-pulse"
+                  >
+                    <div className="aspect-[4/3] w-full bg-white/10" />
+                    <div className="mt-3 h-3.5 w-3/4 mx-auto bg-white/10" />
+                    <div className="mt-2 h-3 w-1/3 mx-auto bg-white/10" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        ) : visibleArchive.length === 0 ? (
           <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 pb-14">
             <div className="py-12 text-center border border-[#DEDFE7] bg-white text-sm text-[#5C5E6B]">
               {tx(
@@ -400,7 +426,7 @@ export function HomeView() {
       </section>
 
       {/* Atmospheric Transition Gradient into Band 3 */}
-      {visibleArchive.length > 0 ? (
+      {!productsLoaded || visibleArchive.length > 0 ? (
         <div className="h-16 sm:h-24 w-full y2k-crimson-horizon" aria-hidden="true" />
       ) : (
         <div className="h-16 sm:h-24 w-full y2k-white-to-black" aria-hidden="true" />

@@ -73,6 +73,7 @@ interface StoreContextValue {
   signInWithGoogle: (loginHint?: string) => Promise<void>;
   signOutUser: () => Promise<void>;
   products: Product[];
+  productsLoaded: boolean;
   hasMoreProducts: boolean;
   loadingMoreProducts: boolean;
   loadMoreProducts: () => Promise<void>;
@@ -191,13 +192,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [authError, setAuthError] = useState<string | null>(null);
   const [firebaseOffline, setFirebaseOffline] = useState(false);
 
-  const [rawProducts, setRawProducts] = useState<Product[]>(SEED_PRODUCTS);
+  const [rawProducts, setRawProducts] = useState<Product[]>(() =>
+    isFirebaseConfigured ? [] : SEED_PRODUCTS,
+  );
   const [extraProducts, setExtraProducts] = useState<Product[]>([]);
   const [hasMoreProducts, setHasMoreProducts] = useState(false);
   const [loadingMoreProducts, setLoadingMoreProducts] = useState(false);
   const lastProductDocRef = useRef<QueryDocumentSnapshot<DocumentData> | null>(null);
   const hasLoadedExtraProductsRef = useRef(false);
-  const [usingSeedFallback, setUsingSeedFallback] = useState(true);
+  const [usingSeedFallback, setUsingSeedFallback] = useState(!isFirebaseConfigured);
   const [rawStoreConfig, setRawStoreConfig] = useState<StoreConfig>(DEFAULT_STORE_CONFIG);
   const [customerOrders, setCustomerOrders] = useState<Order[]>([]);
   const [guestSessionOrders, setGuestSessionOrders] = useState<Order[]>(loadGuestSessionOrders);
@@ -431,6 +434,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       query(collection(db, 'products'), orderBy(documentId()), limit(PRODUCT_PAGE_SIZE)),
       (snap) => {
         if (snap.empty) {
+          if (snap.metadata.fromCache) {
+            return;
+          }
           setRawProducts([]);
           setExtraProducts([]);
           hasLoadedExtraProductsRef.current = false;
@@ -458,9 +464,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           'Firestore Error: ',
           JSON.stringify(buildFirestoreErrorInfo(err, OperationType.LIST, 'products')),
         );
-        setRawProducts(SEED_PRODUCTS);
         setHasMoreProducts(false);
-        setUsingSeedFallback(true);
+        setUsingSeedFallback(false);
         setProductsLoaded(true);
       },
     );
@@ -927,6 +932,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       signInWithGoogle,
       signOutUser,
       products,
+      productsLoaded,
       hasMoreProducts,
       loadingMoreProducts,
       loadMoreProducts,
@@ -1005,6 +1011,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       signInWithGoogle,
       signOutUser,
       products,
+      productsLoaded,
       hasMoreProducts,
       loadingMoreProducts,
       loadMoreProducts,

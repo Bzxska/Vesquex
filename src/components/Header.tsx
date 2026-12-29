@@ -124,14 +124,14 @@ export function Header() {
               onClick={() => go('/admin')}
               aria-label={tx(lang, 'Админ самбар', 'Admin portal')}
               aria-current={route === '/admin' ? 'page' : undefined}
-              className={`inline-flex items-center gap-1.5 h-9 px-2.5 sm:px-3.5 rounded-lg border text-[13px] font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9C92FF] ${
+              className={`inline-flex items-center gap-1.5 h-8 sm:h-9 px-2.5 sm:px-3.5 border text-xs font-bold tracking-wide transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF4D5A] ${
                 route === '/admin'
-                  ? 'bg-[#221E47] border-[#9C92FF]/80 text-[#FFFFFF]'
-                  : 'bg-[#131129] border-white/20 text-[#F1F1FA] hover:bg-[#1B1838] hover:border-white/40'
+                  ? 'bg-[#210A11] border-[#FF4D5A] text-[#FFFFFF] shadow-[0_0_18px_-6px_rgba(255,77,90,0.65)]'
+                  : 'bg-[#0B080C]/90 border-white/22 text-[#F5F6FA] hover:bg-[#190B10] hover:border-[#FF4D5A]/75 hover:text-[#FFFFFF]'
               }`}
             >
               <Shield
-                className={`w-3.5 h-3.5 shrink-0 ${route === '/admin' ? 'text-[#C4BEFF]' : 'text-[#9B99C8]'}`}
+                className={`w-3.5 h-3.5 shrink-0 ${route === '/admin' ? 'text-[#FF6B74]' : 'text-[#FF4D5A]'}`}
                 aria-hidden="true"
               />
               <span>{tx(lang, 'Админ', 'Admin')}</span>
@@ -141,10 +141,10 @@ export function Header() {
               type="button"
               onClick={openAccount}
               aria-label={tx(lang, 'Хэрэглэгчийн бүртгэл', 'User account')}
-              className={`inline-flex items-center gap-2 h-9 pl-1.5 pr-1.5 sm:pr-3.5 rounded-lg border text-[13px] font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9C92FF] ${
+              className={`inline-flex items-center gap-2 h-8 sm:h-9 pl-1.5 pr-1.5 sm:pr-3 border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF4D5A] ${
                 isAccountOpen
-                  ? 'bg-[#1A1736] border-[#FFFFFF] text-[#FFFFFF]'
-                  : 'bg-[#0E0C20] border-white/75 text-[#FFFFFF] hover:bg-[#161331] hover:border-[#FFFFFF]'
+                  ? 'bg-[#190B10] border-[#FF4D5A] text-[#FFFFFF]'
+                  : 'bg-[#070609]/90 border-white/30 text-[#F5F6FA] hover:bg-[#140D11] hover:border-white/75'
               }`}
             >
               {user?.photoURL && !avatarFailed ? (
@@ -153,11 +153,11 @@ export function Header() {
                   alt=""
                   referrerPolicy="no-referrer"
                   onError={() => setAvatarFailed(true)}
-                  className="w-6 h-6 rounded-full object-cover shrink-0 ring-1 ring-white/20"
+                  className="w-5 h-5 sm:w-6 sm:h-6 rounded-full object-cover shrink-0 ring-1 ring-white/25"
                 />
               ) : (
-                <span className="w-6 h-6 rounded-full bg-[#24204A] border border-white/20 flex items-center justify-center shrink-0">
-                  <User className="w-3.5 h-3.5 text-[#D8D5FF]" aria-hidden="true" />
+                <span className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-[#1F0F15] border border-[#FF4D5A]/35 flex items-center justify-center shrink-0">
+                  <User className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#FF8590]" aria-hidden="true" />
                 </span>
               )}
               <span className="hidden sm:inline max-w-[116px] truncate">{adminShortName}</span>
@@ -167,11 +167,11 @@ export function Header() {
               type="button"
               onClick={() => setCartOpen(true)}
               aria-label={tx(lang, `Сагс нээх (${cartCount} ширхэг)`, `Open shopping bag (${cartCount} items)`)}
-              className="inline-flex items-center gap-1.5 h-9 px-2.5 sm:px-4 rounded-lg bg-gradient-to-br from-[#9C92FF] via-[#B8B1FF] to-[#D4CEFF] hover:brightness-105 active:scale-[0.98] text-[#0B0A16] text-[13px] font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFFFFF]"
+              className="y2k-chamfer y2k-chrome-btn inline-flex items-center gap-1.5 h-8 sm:h-9 px-3 sm:px-4 text-xs font-bold tracking-wide transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF4D5A]"
             >
               <ShoppingBag className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>{content.bagButtonLabel || tx(lang, 'Сагс', 'Bag')}</span>
-              <span className="tabular-nums">({cartCount})</span>
+              <span className="font-mono tabular-nums">({cartCount})</span>
             </button>
           </div>
         ) : (

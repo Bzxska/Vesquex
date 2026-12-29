@@ -10,7 +10,7 @@ import { SpaceBackdrop } from './SpaceBackdrop';
 type ChartKind = 'tops' | 'tees' | 'bottoms' | 'accessories' | 'custom';
 
 export function SizingView() {
-  const { lang, nowMs, products, storeConfig, sizingTargetProductId, addToCart } = useStore();
+  const { lang, nowMs, products, productsLoaded, storeConfig, sizingTargetProductId, addToCart } = useStore();
   const activeProducts = useMemo(
     () => products.filter((p) => isProductLive(p, nowMs)),
     [products, nowMs],
@@ -157,17 +157,24 @@ export function SizingView() {
                   id="sizing-product"
                   value={selectedProductId}
                   onChange={(e) => setSelectedProductId(e.target.value)}
-                  className="w-full px-3 py-2.5 bg-white/90 border border-[#D4D6E0] text-sm text-[#050507] focus:outline-none focus:border-[#050507]"
+                  disabled={!productsLoaded && activeProducts.length === 0}
+                  className="w-full px-3 py-2.5 bg-white/90 border border-[#D4D6E0] text-sm text-[#050507] focus:outline-none focus:border-[#050507] disabled:opacity-60"
                 >
-                  {activeProducts.map((p) => {
-                    const catLabel =
-                      storeConfig.categories.find((c) => c.id === p.category)?.label ?? p.category;
-                    return (
-                      <option key={p.id} value={p.id}>
-                        {p.name} ({catLabel}) — {formatMnt(p.price)}
-                      </option>
-                    );
-                  })}
+                  {!productsLoaded && activeProducts.length === 0 ? (
+                    <option value="">
+                      {tx(lang, 'Загварууд ачаалж байна...', 'Loading garments...')}
+                    </option>
+                  ) : (
+                    activeProducts.map((p) => {
+                      const catLabel =
+                        storeConfig.categories.find((c) => c.id === p.category)?.label ?? p.category;
+                      return (
+                        <option key={p.id} value={p.id}>
+                          {p.name} ({catLabel}) — {formatMnt(p.price)}
+                        </option>
+                      );
+                    })
+                  )}
                 </select>
               </div>
 

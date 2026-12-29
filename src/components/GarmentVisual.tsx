@@ -142,6 +142,7 @@ export const GarmentVisual = React.memo(function GarmentVisual({
 }: GarmentVisualProps) {
   const [imgFailed, setImgFailed] = useState(false);
   const [secondaryFailed, setSecondaryFailed] = useState(false);
+  const [secondaryRequested, setSecondaryRequested] = useState(false);
 
   useEffect(() => {
     setImgFailed(false);
@@ -149,6 +150,7 @@ export const GarmentVisual = React.memo(function GarmentVisual({
 
   useEffect(() => {
     setSecondaryFailed(false);
+    setSecondaryRequested(false);
   }, [secondaryImageUrl]);
 
   const hasPrimary = Boolean(imageUrl && !imgFailed);
@@ -160,6 +162,12 @@ export const GarmentVisual = React.memo(function GarmentVisual({
     <div
       className="relative w-full h-full overflow-hidden vsq-garment-stage flex items-center justify-center select-none"
       aria-label={!hasPrimary ? name : undefined}
+      onMouseEnter={() => {
+        if (hasSecondary && !secondaryRequested) setSecondaryRequested(true);
+      }}
+      onFocus={() => {
+        if (hasSecondary && !secondaryRequested) setSecondaryRequested(true);
+      }}
     >
       {/* Hover Chromatic Aura Shift */}
       <div
@@ -209,7 +217,7 @@ export const GarmentVisual = React.memo(function GarmentVisual({
         </div>
       )}
 
-      {hasSecondary && (
+      {hasSecondary && secondaryRequested && (
         <div
           aria-hidden="true"
           className={`absolute inset-0 z-20 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none ${
@@ -219,7 +227,6 @@ export const GarmentVisual = React.memo(function GarmentVisual({
           <img
             src={secondaryImageUrl}
             alt=""
-            loading="lazy"
             decoding="async"
             referrerPolicy="no-referrer"
             onError={() => setSecondaryFailed(true)}
