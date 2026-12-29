@@ -1,14 +1,6 @@
 import { initializeApp, getApps, getApp, type FirebaseApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, type Auth } from 'firebase/auth';
-import {
-  doc,
-  getDocFromServer,
-  getFirestore,
-  initializeFirestore,
-  persistentLocalCache,
-  persistentMultipleTabManager,
-  type Firestore,
-} from 'firebase/firestore';
+import { doc, getDocFromServer, getFirestore, type Firestore } from 'firebase/firestore';
 import rawConfig from '../../firebase-applet-config.json';
 
 export interface VesquexFirebaseConfig {
@@ -59,28 +51,7 @@ export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 // Always bind explicitly to the named Vesquex Firestore database ID (never omit firestoreDatabaseId).
-// Enable IndexedDB persistent cache so repeat visits load products & config instantly while syncing live updates.
-function createFirestoreInstance(): Firestore {
-  if (typeof window === 'undefined') {
-    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
-  }
-  try {
-    return initializeFirestore(
-      app,
-      {
-        localCache: persistentLocalCache({
-          tabManager: persistentMultipleTabManager(),
-        }),
-      },
-      firebaseConfig.firestoreDatabaseId,
-    );
-  } catch {
-    // Fallback if already initialized or if IndexedDB is blocked (e.g., private browsing).
-    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
-  }
-}
-
-export const db: Firestore = createFirestoreInstance();
+export const db: Firestore = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 
 let probeStarted = false;
 export function runFirestoreStartupProbe(onOfflineDetected?: (offline: boolean) => void): void {

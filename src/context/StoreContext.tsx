@@ -481,9 +481,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       query(collection(db, 'products'), orderBy(documentId()), limit(PRODUCT_PAGE_SIZE)),
       (snap) => {
         if (snap.empty) {
-          if (snap.metadata.fromCache) {
-            return;
-          }
           setRawProducts([]);
           setExtraProducts([]);
           hasLoadedExtraProductsRef.current = false;

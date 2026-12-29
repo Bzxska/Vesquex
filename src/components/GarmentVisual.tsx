@@ -192,7 +192,7 @@ export const GarmentVisual = React.memo(function GarmentVisual({
           <img
             src={imageUrl}
             alt={name}
-            loading="lazy"
+            loading={imageUrl?.startsWith('data:') ? 'eager' : 'lazy'}
             decoding="async"
             referrerPolicy="no-referrer"
             onError={() => setImgFailed(true)}
