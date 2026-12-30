@@ -20,6 +20,7 @@ import {
   CONFIG_CACHE_TTL_MS,
   isQuotaExceededError,
   PRODUCTS_CACHE_TTL_MS,
+  PRODUCTS_VERSIONED_MAX_AGE_MS,
   readCachedProducts,
   readCachedStoreConfig,
   subscribeCatalogMutations,
@@ -483,93 +484,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [authReady, user, route]);
 
   const productsFetchInFlightRef = useRef(false);
-  const fetchProductsInitial = useCallback(async (force = false) => {
-    if (!isFirebaseConfigured) {
-      setRawProducts(SEED_PRODUCTS);
-      setExtraProducts([]);
-      setHasMoreProducts(false);
-      lastProductDocRef.current = null;
-      setUsingSeedFallback(true);
-      setProductsLoaded(true);
-      return;
-    }
-    if (productsFetchInFlightRef.current && !force) return;
+  const catalogVersionRef = useRef<number | undefined>(undefined);
 
-    let hadCachedData = false;
-    if (!force) {
-      const cached = await readCachedProducts();
-      if (cached) {
-        hadCachedData = true;
-        setRawProducts(cached.products);
-        setHasMoreProducts(cached.hasMore);
-        setUsingSeedFallback(false);
-        setProductsLoaded(true);
-        if (Date.now() - cached.savedAt < PRODUCTS_CACHE_TTL_MS) {
-          return;
-        }
-      }
-    }
-
-    productsFetchInFlightRef.current = true;
-    try {
-      const snap = await getDocs(
-        query(collection(db, 'products'), orderBy(documentId()), limit(PRODUCT_PAGE_SIZE)),
-      );
-      setFirebaseQuotaExceeded(false);
-      if (snap.empty) {
-        setRawProducts([]);
-        setExtraProducts([]);
-        hasLoadedExtraProductsRef.current = false;
-        setHasMoreProducts(false);
-        lastProductDocRef.current = null;
-        setUsingSeedFallback(false);
-        setProductsLoaded(true);
-        void writeCachedProducts([], false);
-        return;
-      }
-      const list = snap.docs
-        .map((d) => mapProductDoc(d.id, d.data()))
-        .sort((a, b) => (a.displayOrder ?? 999) - (b.displayOrder ?? 999) || a.name.localeCompare(b.name));
-      const more = snap.docs.length >= PRODUCT_PAGE_SIZE;
-      setRawProducts(list);
-      if (!hasLoadedExtraProductsRef.current) {
-        lastProductDocRef.current = snap.docs[snap.docs.length - 1] ?? null;
-        setHasMoreProducts(more);
-      } else if (!lastProductDocRef.current) {
-        lastProductDocRef.current = snap.docs[snap.docs.length - 1] ?? null;
-      }
-      setUsingSeedFallback(false);
-      setProductsLoaded(true);
-      void writeCachedProducts(list, more);
-    } catch (err) {
-      console.error(
-        'Firestore Error: ',
-        JSON.stringify(buildFirestoreErrorInfo(err, OperationType.LIST, 'products')),
-      );
-      if (isQuotaExceededError(err)) {
-        setFirebaseQuotaExceeded(true);
-      }
-      if (!hadCachedData) {
-        setHasMoreProducts(false);
-        setUsingSeedFallback(false);
-        setProductsLoaded(true);
-      }
-    } finally {
-      productsFetchInFlightRef.current = false;
-    }
-  }, []);
-
-  const fetchStoreConfigInitial = useCallback(async (force = false) => {
+  const fetchStoreConfigInitial = useCallback(async (force = false): Promise<StoreConfig | null> => {
     if (!isFirebaseConfigured) {
       setRawStoreConfig(DEFAULT_STORE_CONFIG);
-      return;
+      return DEFAULT_STORE_CONFIG;
     }
+    let cachedConfig: StoreConfig | null = null;
     if (!force) {
       const cached = await readCachedStoreConfig();
       if (cached) {
+        cachedConfig = cached.config;
+        catalogVersionRef.current = cached.config.catalogVersion;
         setRawStoreConfig(cached.config);
         if (Date.now() - cached.savedAt < CONFIG_CACHE_TTL_MS) {
-          return;
+          return cached.config;
         }
       }
     }
@@ -577,8 +507,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const snap = await getDoc(doc(db, 'storeConfig', 'main'));
       setFirebaseQuotaExceeded(false);
       const mapped = mapStoreConfigDoc(snap.exists() ? snap.data() : undefined);
+      catalogVersionRef.current = mapped.catalogVersion;
       setRawStoreConfig(mapped);
       void writeCachedStoreConfig(mapped);
+      return mapped;
     } catch (err) {
       console.error(
         'Firestore Error: ',
@@ -587,26 +519,148 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (isQuotaExceededError(err)) {
         setFirebaseQuotaExceeded(true);
       }
+      return cachedConfig;
     }
   }, []);
 
+  const fetchProductsInitial = useCallback(
+    async (force = false, knownConfig?: StoreConfig | null) => {
+      if (!isFirebaseConfigured) {
+        setRawProducts(SEED_PRODUCTS);
+        setExtraProducts([]);
+        setHasMoreProducts(false);
+        lastProductDocRef.current = null;
+        setUsingSeedFallback(true);
+        setProductsLoaded(true);
+        return;
+      }
+      if (productsFetchInFlightRef.current && !force) return;
+
+      const liveCatalogVersion = knownConfig?.catalogVersion ?? catalogVersionRef.current;
+
+      let hadCachedData = false;
+      if (!force) {
+        const cached = await readCachedProducts();
+        if (cached) {
+          hadCachedData = true;
+          setRawProducts(cached.products);
+          setHasMoreProducts(cached.hasMore);
+          setUsingSeedFallback(false);
+          setProductsLoaded(true);
+
+          const ageMs = Date.now() - cached.savedAt;
+          const versionMatches =
+            typeof liveCatalogVersion === 'number' &&
+            typeof cached.catalogVersion === 'number' &&
+            liveCatalogVersion === cached.catalogVersion &&
+            ageMs < PRODUCTS_VERSIONED_MAX_AGE_MS;
+          const unversionedFresh =
+            typeof liveCatalogVersion !== 'number' && ageMs < PRODUCTS_CACHE_TTL_MS;
+
+          if (versionMatches || unversionedFresh) {
+            return;
+          }
+        }
+      }
+
+      productsFetchInFlightRef.current = true;
+      try {
+        const snap = await getDocs(
+          query(collection(db, 'products'), orderBy(documentId()), limit(PRODUCT_PAGE_SIZE)),
+        );
+        setFirebaseQuotaExceeded(false);
+        const versionToSave = knownConfig?.catalogVersion ?? catalogVersionRef.current;
+        if (snap.empty) {
+          setRawProducts([]);
+          setExtraProducts([]);
+          hasLoadedExtraProductsRef.current = false;
+          setHasMoreProducts(false);
+          lastProductDocRef.current = null;
+          setUsingSeedFallback(false);
+          setProductsLoaded(true);
+          void writeCachedProducts([], false, versionToSave);
+          return;
+        }
+        const list = snap.docs
+          .map((d) => mapProductDoc(d.id, d.data()))
+          .sort((a, b) => (a.displayOrder ?? 999) - (b.displayOrder ?? 999) || a.name.localeCompare(b.name));
+        const more = snap.docs.length >= PRODUCT_PAGE_SIZE;
+        setRawProducts(list);
+        if (!hasLoadedExtraProductsRef.current) {
+          lastProductDocRef.current = snap.docs[snap.docs.length - 1] ?? null;
+          setHasMoreProducts(more);
+        } else if (!lastProductDocRef.current) {
+          lastProductDocRef.current = snap.docs[snap.docs.length - 1] ?? null;
+        }
+        setUsingSeedFallback(false);
+        setProductsLoaded(true);
+        void writeCachedProducts(list, more, versionToSave);
+      } catch (err) {
+        console.error(
+          'Firestore Error: ',
+          JSON.stringify(buildFirestoreErrorInfo(err, OperationType.LIST, 'products')),
+        );
+        if (isQuotaExceededError(err)) {
+          setFirebaseQuotaExceeded(true);
+        }
+        if (!hadCachedData) {
+          setHasMoreProducts(false);
+          setUsingSeedFallback(false);
+          setProductsLoaded(true);
+        }
+      } finally {
+        productsFetchInFlightRef.current = false;
+      }
+    },
+    [],
+  );
+
   const refreshCatalog = useCallback(
     async (force = true) => {
-      await Promise.all([fetchProductsInitial(force), fetchStoreConfigInitial(force)]);
+      const liveCfg = await fetchStoreConfigInitial(force);
+      await fetchProductsInitial(force, liveCfg);
     },
     [fetchProductsInitial, fetchStoreConfigInitial],
   );
 
-  // Initial cached one-time load for /products and /storeConfig/main (avoids burning read units on every refresh)
+  // Smart versioned initial load: hydrate cache immediately, check storeConfig.catalogVersion (1 read unit after 2m),
+  // and skip /products list query completely (0 read units) when catalogVersion matches!
   useEffect(() => {
-    void fetchProductsInitial(false);
-    void fetchStoreConfigInitial(false);
+    let cancelled = false;
+    void (async () => {
+      const hydrateProducts = readCachedProducts().then((cached) => {
+        if (!cancelled && cached) {
+          setRawProducts(cached.products);
+          setHasMoreProducts(cached.hasMore);
+          setUsingSeedFallback(false);
+          setProductsLoaded(true);
+        }
+      });
+      const liveCfg = await fetchStoreConfigInitial(false);
+      await hydrateProducts;
+      if (!cancelled) {
+        await fetchProductsInitial(false, liveCfg);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [fetchProductsInitial, fetchStoreConfigInitial]);
 
   // Keep local state and browser cache synced immediately after admin mutations or checkout stock changes
   useEffect(() => {
     return subscribeCatalogMutations((event) => {
       if (event.type === 'product_saved') {
+        let nextVersion = catalogVersionRef.current;
+        if (event.bumpedCatalogVersion) {
+          nextVersion = (catalogVersionRef.current ?? 0) + 1;
+          catalogVersionRef.current = nextVersion;
+          setRawStoreConfig((prevCfg) => {
+            const updatedCfg = { ...prevCfg, catalogVersion: nextVersion };
+            void writeCachedStoreConfig(updatedCfg);
+            return updatedCfg;
+          });
+        }
         setRawProducts((prev) => {
           const exists = prev.some((p) => p.id === event.product.id);
           const next = exists
@@ -615,7 +669,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           const sorted = next.sort(
             (a, b) => (a.displayOrder ?? 999) - (b.displayOrder ?? 999) || a.name.localeCompare(b.name),
           );
-          void writeCachedProducts(sorted, hasMoreProducts);
+          void writeCachedProducts(sorted, hasMoreProducts, nextVersion);
           return sorted;
         });
         setExtraProducts((prev) =>
@@ -626,9 +680,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       if (event.type === 'product_deleted') {
+        let nextVersion = catalogVersionRef.current;
+        if (event.bumpedCatalogVersion) {
+          nextVersion = (catalogVersionRef.current ?? 0) + 1;
+          catalogVersionRef.current = nextVersion;
+          setRawStoreConfig((prevCfg) => {
+            const updatedCfg = { ...prevCfg, catalogVersion: nextVersion };
+            void writeCachedStoreConfig(updatedCfg);
+            return updatedCfg;
+          });
+        }
         setRawProducts((prev) => {
           const next = prev.filter((p) => p.id !== event.productId);
-          void writeCachedProducts(next, hasMoreProducts);
+          void writeCachedProducts(next, hasMoreProducts, nextVersion);
           return next;
         });
         setExtraProducts((prev) => prev.filter((p) => p.id !== event.productId));
@@ -652,19 +716,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       if (event.type === 'config_saved') {
-        setRawStoreConfig(event.config);
-        void writeCachedStoreConfig(event.config);
+        const preservedVersion = event.config.catalogVersion ?? catalogVersionRef.current;
+        const nextCfg =
+          preservedVersion !== undefined
+            ? { ...event.config, catalogVersion: preservedVersion }
+            : event.config;
+        catalogVersionRef.current = nextCfg.catalogVersion;
+        setRawStoreConfig(nextCfg);
+        void writeCachedStoreConfig(nextCfg);
       }
     });
   }, [fetchProductsInitial, hasMoreProducts]);
 
-  // Authenticated customer orders: one-time fetch ONLY when the customer opens AccountModal
+  // Authenticated customer orders: one-time fetch when the customer opens AccountModal or OrderTrackerModal
   useEffect(() => {
     if (!isFirebaseConfigured || !authReady || !user || !user.emailVerified) {
       setCustomerOrders([]);
       return;
     }
-    if (!isAccountOpen) return;
+    if (!isAccountOpen && !isTrackerOpen) return;
     let cancelled = false;
     const q = query(collection(db, 'orders'), where('userId', '==', user.uid), limit(30));
     void getDocs(q)
@@ -688,7 +758,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [authReady, user, isAccountOpen]);
+  }, [authReady, user, isAccountOpen, isTrackerOpen]);
 
   // Admin orders, admins & private product costs: ONLY active while viewing /admin
   useEffect(() => {
@@ -1345,7 +1415,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       resetCollectionFilters,
       firebaseOffline,
       firebaseQuotaExceeded,
-      firebaseQuotaExceeded,
       isTextEditMode,
       selectedTextKey,
       selectedTextMeta,
@@ -1431,6 +1500,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       activeFilterCount,
       resetCollectionFilters,
       firebaseOffline,
+      firebaseQuotaExceeded,
       isTextEditMode,
       selectedTextKey,
       selectedTextMeta,

@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Minus, Plus, Ruler, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import { fetchProductMediaCached, mergeProductWithMedia } from '../lib/firestoreService';
+import type { ProductMedia } from '../types/vesquex';
 import {
   formatMnt,
   getDiscountPercent,
@@ -32,32 +34,63 @@ export function ProductDetailModal() {
   const [activeImageIdx, setActiveImageIdx] = useState<number>(0);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [showChart, setShowChart] = useState<boolean>(true);
+  const [externalMedia, setExternalMedia] = useState<ProductMedia | null>(null);
+  const [loadingMedia, setLoadingMedia] = useState<boolean>(false);
+
+  // Lazy-load hover, gallery, and color variant photos ONLY when a customer opens this product
+  useEffect(() => {
+    setExternalMedia(null);
+    if (!selectedProduct || !selectedProduct.hasExternalMedia) {
+      setLoadingMedia(false);
+      return;
+    }
+    let cancelled = false;
+    setLoadingMedia(true);
+    void fetchProductMediaCached(selectedProduct.id, selectedProduct.updatedAtMs)
+      .then((media) => {
+        if (!cancelled) {
+          setExternalMedia(media);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingMedia(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedProduct?.id, selectedProduct?.hasExternalMedia, selectedProduct?.updatedAtMs]);
+
+  const activeProduct = useMemo(
+    () => (selectedProduct ? mergeProductWithMedia(selectedProduct, externalMedia) : null),
+    [selectedProduct, externalMedia],
+  );
 
   const gallery = useMemo(() => {
-    if (!selectedProduct) return [];
+    if (!activeProduct) return [];
     const list: string[] = [];
-    if (selectedProduct.imageUrl) list.push(selectedProduct.imageUrl);
-    if (selectedProduct.galleryUrls) {
-      for (const u of selectedProduct.galleryUrls) {
+    if (activeProduct.imageUrl) list.push(activeProduct.imageUrl);
+    if (activeProduct.galleryUrls) {
+      for (const u of activeProduct.galleryUrls) {
         if (u && !list.includes(u)) list.push(u);
       }
     }
-    if (selectedProduct.hoverImageUrl && !list.includes(selectedProduct.hoverImageUrl)) {
-      list.push(selectedProduct.hoverImageUrl);
+    if (activeProduct.hoverImageUrl && !list.includes(activeProduct.hoverImageUrl)) {
+      list.push(activeProduct.hoverImageUrl);
     }
-    if (selectedProduct.colors) {
-      for (const c of selectedProduct.colors) {
+    if (activeProduct.colors) {
+      for (const c of activeProduct.colors) {
         if (c.imageUrl && !list.includes(c.imageUrl)) list.push(c.imageUrl);
       }
     }
     return list;
-  }, [selectedProduct]);
+  }, [activeProduct]);
 
   const colorOptions = useMemo(
-    () => (selectedProduct ? getProductColorOptions(selectedProduct) : []),
-    [selectedProduct],
+    () => (activeProduct ? getProductColorOptions(activeProduct) : []),
+    [activeProduct],
   );
 
+  // Reset form selections only when switching to a different product or initial color
   useEffect(() => {
     if (!selectedProduct) return;
     const firstInStock =
@@ -65,19 +98,26 @@ export function ProductDetailModal() {
       selectedProduct.sizes[0] ||
       'OS';
     setSelectedSize(firstInStock);
-    const matchingColor = colorOptions.find((c) => c.name === selectedProductColor);
-    const initialColor = matchingColor?.name || colorOptions[0]?.name || '';
+    const initialOptions = getProductColorOptions(selectedProduct);
+    const matchingColor = initialOptions.find((c) => c.name === selectedProductColor);
+    const initialColor = matchingColor?.name || initialOptions[0]?.name || '';
     setSelectedColor(initialColor);
     setQuantity(1);
-    if (matchingColor?.imageUrl) {
-      const idx = gallery.indexOf(matchingColor.imageUrl);
-      setActiveImageIdx(idx >= 0 ? idx : 0);
-    } else {
-      setActiveImageIdx(0);
-    }
+    setActiveImageIdx(0);
     setFeedback(null);
     setShowChart(true);
-  }, [selectedProduct, selectedProductColor, colorOptions, gallery]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedProduct?.id, selectedProductColor]);
+
+  // If an initial color was requested (or media just finished loading), focus that color's image
+  useEffect(() => {
+    if (!selectedProductColor) return;
+    const matchingColor = colorOptions.find((c) => c.name === selectedProductColor);
+    if (matchingColor?.imageUrl) {
+      const idx = gallery.indexOf(matchingColor.imageUrl);
+      if (idx >= 0) setActiveImageIdx(idx);
+    }
+  }, [selectedProductColor, colorOptions, gallery]);
 
   useEffect(() => {
     if (!selectedProduct) return;
@@ -88,16 +128,16 @@ export function ProductDetailModal() {
     return () => window.removeEventListener('keydown', onKey);
   }, [selectedProduct, setSelectedProduct]);
 
-  if (!selectedProduct) return null;
+  if (!selectedProduct || !activeProduct) return null;
 
-  const isLive = isProductLive(selectedProduct, nowMs);
-  const sizeStock = getSizeStock(selectedProduct, selectedSize);
+  const isLive = isProductLive(activeProduct, nowMs);
+  const sizeStock = getSizeStock(activeProduct, selectedSize);
   const alreadyInCart = cart
-    .filter((c) => c.productId === selectedProduct.id && c.size === selectedSize)
+    .filter((c) => c.productId === activeProduct.id && c.size === selectedSize)
     .reduce((sum, c) => sum + c.quantity, 0);
   const remainingAddable = Math.max(0, sizeStock - alreadyInCart);
 
-  const chartData = getEffectiveSizeChartData(selectedProduct, storeConfig.sizeCharts);
+  const chartData = getEffectiveSizeChartData(activeProduct, storeConfig.sizeCharts);
 
   const handleSelectColor = (colorName: string, variantImg?: string) => {
     setSelectedColor(colorName);
@@ -113,11 +153,11 @@ export function ProductDetailModal() {
   const handleAdd = () => {
     if (!isLive) {
       setFeedback(
-        selectedProduct.publishAtMs && selectedProduct.publishAtMs > nowMs
+        activeProduct.publishAtMs && activeProduct.publishAtMs > nowMs
           ? tx(
               lang,
-              `Энэ загвар ${formatLocalizedDateTime(selectedProduct.publishAtMs, lang)} цагт нээгдэнэ.`,
-              `This item drops on ${formatLocalizedDateTime(selectedProduct.publishAtMs, lang)}.`,
+              `Энэ загвар ${formatLocalizedDateTime(activeProduct.publishAtMs, lang)} цагт нээгдэнэ.`,
+              `This item drops on ${formatLocalizedDateTime(activeProduct.publishAtMs, lang)}.`,
             )
           : tx(lang, 'Энэ загвар одоогоор захиалах боломжгүй байна.', 'This item is currently unavailable.'),
       );
@@ -127,7 +167,7 @@ export function ProductDetailModal() {
       setFeedback(
         sizeStock <= 0
           ? tx(lang, 'Энэ хэмжээ дууссан байна.', 'Selected size is out of stock.')
-          : selectedProduct.unlimitedStock
+          : activeProduct.unlimitedStock
             ? tx(lang, 'Энэ хэмжээг нэмж чадсангүй.', 'Could not add more of this size.')
             : tx(
                 lang,
@@ -139,7 +179,7 @@ export function ProductDetailModal() {
     }
     const clampedQty = Math.min(remainingAddable, Math.max(1, quantity));
     const res = addToCart(
-      selectedProduct,
+      activeProduct,
       selectedSize,
       clampedQty,
       selectedColor || undefined,
@@ -152,8 +192,8 @@ export function ProductDetailModal() {
   };
 
   const categoryLabel =
-    storeConfig.categories.find((c) => c.id === selectedProduct.category)?.label ??
-    selectedProduct.category;
+    storeConfig.categories.find((c) => c.id === activeProduct.category)?.label ??
+    activeProduct.category;
 
   const motifLabelMap: Record<string, string> = {
     spike: tx(lang, 'Од', 'Spike'),
@@ -198,23 +238,23 @@ export function ProductDetailModal() {
               const activeVariant = colorOptions.find((c) => c.name === selectedColor);
               const currentUrl = gallery[activeImageIdx];
               const hoverUrl =
-                selectedProduct.hoverImageUrl || selectedProduct.galleryUrls?.[0] || undefined;
+                activeProduct.hoverImageUrl || activeProduct.galleryUrls?.[0] || undefined;
               const showHoverOnMain =
                 Boolean(hoverUrl && hoverUrl !== currentUrl) &&
                 (!activeVariant?.imageUrl || currentUrl === activeVariant.imageUrl);
               const discountPct = getDiscountPercent(
-                selectedProduct.price,
-                selectedProduct.compareAtPrice,
+                activeProduct.price,
+                activeProduct.compareAtPrice,
               );
               return (
                 <div className="relative group aspect-[4/3] w-full overflow-hidden bg-white border border-white/25">
                   <GarmentVisual
                     imageUrl={currentUrl}
                     secondaryImageUrl={showHoverOnMain ? hoverUrl : undefined}
-                    name={selectedColor ? `${selectedProduct.name} — ${selectedColor}` : selectedProduct.name}
-                    sku={selectedProduct.sku}
-                    garmentType={selectedProduct.garmentType}
-                    motifType={selectedProduct.motifType}
+                    name={selectedColor ? `${activeProduct.name} — ${selectedColor}` : activeProduct.name}
+                    sku={activeProduct.sku}
+                    garmentType={activeProduct.garmentType}
+                    motifType={activeProduct.motifType}
                     className="w-full h-full"
                   />
                   {discountPct !== null && (
@@ -229,7 +269,7 @@ export function ProductDetailModal() {
               );
             })()}
 
-            {gallery.length > 1 && (
+            {(gallery.length > 1 || loadingMedia) && (
               <div className="flex items-center gap-2.5 overflow-x-auto">
                 {gallery.map((url, idx) => (
                   <button
@@ -245,14 +285,20 @@ export function ProductDetailModal() {
                   >
                     <GarmentVisual
                       imageUrl={url}
-                      name={tx(lang, `${selectedProduct.name} зураг ${idx + 1}`, `${selectedProduct.name} view ${idx + 1}`)}
-                      sku={selectedProduct.sku}
-                      garmentType={selectedProduct.garmentType}
-                      motifType={selectedProduct.motifType}
+                      name={tx(lang, `${activeProduct.name} зураг ${idx + 1}`, `${activeProduct.name} view ${idx + 1}`)}
+                      sku={activeProduct.sku}
+                      garmentType={activeProduct.garmentType}
+                      motifType={activeProduct.motifType}
                       compact
                     />
                   </button>
                 ))}
+                {loadingMedia && (
+                  <div
+                    className="w-20 aspect-[4/3] border border-white/15 bg-white/[0.06] animate-pulse shrink-0"
+                    aria-label={tx(lang, 'Нэмэлт зураг ачаалж байна', 'Loading extra photos')}
+                  />
+                )}
               </div>
             )}
           </div>

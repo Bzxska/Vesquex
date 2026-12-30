@@ -1,15 +1,18 @@
-import type { Product, StoreConfig } from '../types/vesquex';
+import type { Product, ProductMedia, StoreConfig } from '../types/vesquex';
 
 const DB_NAME = 'vesquex_cache_v1';
 const DB_VERSION = 1;
 const STORE_NAME = 'kv';
 
-export const PRODUCTS_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
-export const CONFIG_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+export const PRODUCTS_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes fallback if catalogVersion absent
+export const PRODUCTS_VERSIONED_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24 hours when catalogVersion matches
+export const CONFIG_CACHE_TTL_MS = 2 * 60 * 1000; // 2 minutes (1 read unit version check after 2m)
+export const PRODUCT_MEDIA_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours (invalidated by product updatedAtMs)
 
 export interface CachedProductsPayload {
   products: Product[];
   hasMore: boolean;
+  catalogVersion?: number;
   savedAt: number;
 }
 
@@ -18,9 +21,15 @@ export interface CachedConfigPayload {
   savedAt: number;
 }
 
+export interface CachedProductMediaPayload {
+  media: ProductMedia;
+  productUpdatedAtMs?: number;
+  savedAt: number;
+}
+
 export type CatalogMutationEvent =
-  | { type: 'product_saved'; product: Product }
-  | { type: 'product_deleted'; productId: string }
+  | { type: 'product_saved'; product: Product; bumpedCatalogVersion?: boolean }
+  | { type: 'product_deleted'; productId: string; bumpedCatalogVersion?: boolean }
   | { type: 'products_dirty' }
   | { type: 'cost_saved'; productId: string; costPrice: number }
   | { type: 'cost_deleted'; productId: string }
@@ -180,10 +189,15 @@ export async function readCachedProducts(): Promise<CachedProductsPayload | null
   return payload;
 }
 
-export async function writeCachedProducts(products: Product[], hasMore: boolean): Promise<void> {
+export async function writeCachedProducts(
+  products: Product[],
+  hasMore: boolean,
+  catalogVersion?: number,
+): Promise<void> {
   await idbSet<CachedProductsPayload>('products_page_1', {
     products,
     hasMore,
+    catalogVersion,
     savedAt: Date.now(),
   });
 }
@@ -209,6 +223,35 @@ export async function writeCachedStoreConfig(config: StoreConfig): Promise<void>
 
 export async function clearCachedStoreConfig(): Promise<void> {
   await idbDelete('store_config_main');
+}
+
+export async function readCachedProductMedia(
+  productId: string,
+): Promise<CachedProductMediaPayload | null> {
+  if (!productId) return null;
+  const payload = await idbGet<CachedProductMediaPayload>(`product_media_${productId}`);
+  if (!payload || !payload.media || typeof payload.savedAt !== 'number') {
+    return null;
+  }
+  return payload;
+}
+
+export async function writeCachedProductMedia(
+  productId: string,
+  media: ProductMedia,
+  productUpdatedAtMs?: number,
+): Promise<void> {
+  if (!productId) return;
+  await idbSet<CachedProductMediaPayload>(`product_media_${productId}`, {
+    media,
+    productUpdatedAtMs,
+    savedAt: Date.now(),
+  });
+}
+
+export async function deleteCachedProductMedia(productId: string): Promise<void> {
+  if (!productId) return;
+  await idbDelete(`product_media_${productId}`);
 }
 
 export function isQuotaExceededError(err: unknown): boolean {

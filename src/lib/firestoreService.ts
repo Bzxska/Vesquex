@@ -6,6 +6,7 @@ import {
   documentId,
   getDoc,
   getDocs,
+  increment,
   limit,
   orderBy,
   query,
@@ -22,7 +23,13 @@ import {
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
 import { db, isFirebaseConfigured } from './firebase';
-import { emitCatalogMutation } from './catalogCache';
+import {
+  deleteCachedProductMedia,
+  emitCatalogMutation,
+  PRODUCT_MEDIA_CACHE_TTL_MS,
+  readCachedProductMedia,
+  writeCachedProductMedia,
+} from './catalogCache';
 import { handleFirestoreError, OperationType } from './firestoreError';
 import { BOOTSTRAPPED_ADMINS, DEFAULT_STORE_CONFIG, SEED_PRODUCTS } from '../data/seedData';
 import type {
@@ -35,6 +42,8 @@ import type {
   OrderStatusLookup,
   Product,
   ProductColorVariant,
+  ProductMedia,
+  ProductMediaColorImage,
   PromoCode,
   StoreConfig,
   TextFontChoice,
@@ -142,6 +151,8 @@ export function mapProductDoc(id: string, data: DocumentData): Product {
     galleryUrls: Array.isArray(data.galleryUrls)
       ? data.galleryUrls.map(String).slice(0, 4)
       : undefined,
+    hasExternalMedia:
+      typeof data.hasExternalMedia === 'boolean' ? data.hasExternalMedia : undefined,
     customSizeChart: data.customSizeChart ?? undefined,
     publishAtMs: data.publishAt ? timestampToMs(data.publishAt) : undefined,
     lastReservationOrderId:
@@ -150,6 +161,102 @@ export function mapProductDoc(id: string, data: DocumentData): Product {
     updatedAtMs: data.updatedAt ? timestampToMs(data.updatedAt) : undefined,
   };
   return product;
+}
+
+export function mergeProductWithMedia(product: Product, media: ProductMedia | null): Product {
+  if (!media) return product;
+  const colorMap = new Map<string, string>();
+  if (Array.isArray(media.colorImages)) {
+    for (const item of media.colorImages) {
+      if (item.name && item.imageUrl) {
+        colorMap.set(item.name.trim().toLowerCase(), item.imageUrl);
+      }
+    }
+  }
+  const mergedColors = product.colors
+    ? product.colors.map((c) => {
+        if (c.imageUrl) return c;
+        const externalImg = colorMap.get(c.name.trim().toLowerCase());
+        return externalImg ? { ...c, imageUrl: externalImg } : c;
+      })
+    : product.colors;
+
+  return {
+    ...product,
+    hoverImageUrl: media.hoverImageUrl || product.hoverImageUrl,
+    galleryUrls:
+      media.galleryUrls && media.galleryUrls.length > 0 ? media.galleryUrls : product.galleryUrls,
+    colors: mergedColors,
+  };
+}
+
+export async function fetchProductMediaCached(
+  productId: string,
+  expectedProductUpdatedAtMs?: number,
+): Promise<ProductMedia | null> {
+  const docId = sanitizeDocId(productId);
+  if (!docId) return null;
+
+  const cached = await readCachedProductMedia(docId);
+  if (cached) {
+    const withinTtl = Date.now() - cached.savedAt < PRODUCT_MEDIA_CACHE_TTL_MS;
+    const versionValid =
+      !expectedProductUpdatedAtMs ||
+      !cached.productUpdatedAtMs ||
+      cached.productUpdatedAtMs >= expectedProductUpdatedAtMs;
+    if (withinTtl && versionValid) {
+      const m = cached.media;
+      const hasAny = Boolean(
+        m.hoverImageUrl ||
+          (m.galleryUrls && m.galleryUrls.length > 0) ||
+          (m.colorImages && m.colorImages.length > 0),
+      );
+      return hasAny ? m : null;
+    }
+  }
+
+  if (!isFirebaseConfigured) return null;
+
+  try {
+    const snap = await getDoc(doc(db, 'productMedia', docId));
+    if (!snap.exists()) {
+      void writeCachedProductMedia(docId, {}, expectedProductUpdatedAtMs);
+      return null;
+    }
+    const d = snap.data();
+    const colorImages: ProductMediaColorImage[] = [];
+    if (Array.isArray(d.colorImages)) {
+      for (const entry of d.colorImages) {
+        if (!entry || typeof entry !== 'object') continue;
+        const obj = entry as Record<string, unknown>;
+        const name = String(obj.name ?? '').trim().slice(0, 32);
+        const imageUrl = typeof obj.imageUrl === 'string' ? obj.imageUrl.trim().slice(0, 450000) : '';
+        if (name && imageUrl) {
+          colorImages.push({ name, imageUrl });
+          if (colorImages.length >= 12) break;
+        }
+      }
+    }
+    const media: ProductMedia = {
+      hoverImageUrl:
+        typeof d.hoverImageUrl === 'string' && d.hoverImageUrl.trim()
+          ? d.hoverImageUrl.trim()
+          : undefined,
+      galleryUrls: Array.isArray(d.galleryUrls)
+        ? d.galleryUrls.map(String).filter(Boolean).slice(0, 4)
+        : undefined,
+      colorImages: colorImages.length > 0 ? colorImages : undefined,
+      updatedAtMs: d.updatedAt ? timestampToMs(d.updatedAt) : undefined,
+    };
+    void writeCachedProductMedia(
+      docId,
+      media,
+      expectedProductUpdatedAtMs ?? media.updatedAtMs,
+    );
+    return media;
+  } catch {
+    return cached?.media ?? null;
+  }
 }
 
 export function mapOrderDoc(id: string, data: DocumentData): Order {
@@ -337,6 +444,10 @@ export function mapStoreConfigDoc(data: DocumentData | undefined): StoreConfig {
           )
         : undefined,
     customTexts: data.customTexts,
+    catalogVersion:
+      typeof data.catalogVersion === 'number' && Number.isFinite(data.catalogVersion)
+        ? Math.max(0, Math.floor(data.catalogVersion))
+        : undefined,
     updatedAtMs: data.updatedAt ? timestampToMs(data.updatedAt) : undefined,
   };
 }
@@ -1551,9 +1662,52 @@ export async function releaseExpiredReservationsAdmin(
   return { scannedCount: pendingSnap.size, cancelledCount };
 }
 
+function extractExternalMedia(product: Omit<Product, 'createdAtMs' | 'updatedAtMs'>): {
+  hasMedia: boolean;
+  media: ProductMedia;
+  strippedColors: ProductColorVariant[] | undefined;
+} {
+  const hoverImageUrl = product.hoverImageUrl?.trim()
+    ? product.hoverImageUrl.trim().slice(0, 450000)
+    : undefined;
+  const galleryUrls =
+    product.galleryUrls && product.galleryUrls.filter(Boolean).length > 0
+      ? product.galleryUrls
+          .filter(Boolean)
+          .slice(0, 4)
+          .map((u) => u.trim().slice(0, 450000))
+      : undefined;
+
+  const cleanColors = sanitizeColorVariants(product.colors);
+  const colorImages: ProductMediaColorImage[] = [];
+  const strippedColors = cleanColors?.map((c) => {
+    if (c.imageUrl) {
+      colorImages.push({ name: c.name, imageUrl: c.imageUrl });
+    }
+    return { name: c.name, hex: c.hex };
+  });
+
+  const hasMedia = Boolean(
+    hoverImageUrl ||
+      (galleryUrls && galleryUrls.length > 0) ||
+      colorImages.length > 0,
+  );
+
+  return {
+    hasMedia,
+    media: {
+      hoverImageUrl,
+      galleryUrls,
+      colorImages: colorImages.length > 0 ? colorImages.slice(0, 12) : undefined,
+    },
+    strippedColors: strippedColors && strippedColors.length > 0 ? strippedColors : undefined,
+  };
+}
+
 function buildProductWriteFields(
   product: Omit<Product, 'createdAtMs' | 'updatedAtMs'>,
   isCreate: boolean,
+  externalizeMedia = true,
 ): Record<string, unknown> {
   const cleanSizes = product.sizes.map((s) => s.trim().slice(0, 16)).filter(Boolean).slice(0, 10);
   const cleanSizeStock: Record<string, number> = {};
@@ -1608,7 +1762,9 @@ function buildProductWriteFields(
     }
   };
 
-  const cleanColors = sanitizeColorVariants(product.colors);
+  const { hasMedia, strippedColors } = extractExternalMedia(product);
+  const cleanColors = externalizeMedia ? strippedColors : sanitizeColorVariants(product.colors);
+
   setOrDelete(
     'compareAtPrice',
     typeof product.compareAtPrice === 'number' && Number.isFinite(product.compareAtPrice) && product.compareAtPrice > 0
@@ -1633,19 +1789,26 @@ function buildProductWriteFields(
     'imageUrl',
     product.imageUrl?.trim() ? product.imageUrl.trim().slice(0, 450000) : undefined,
   );
-  setOrDelete(
-    'hoverImageUrl',
-    product.hoverImageUrl?.trim() ? product.hoverImageUrl.trim().slice(0, 450000) : undefined,
-  );
-  setOrDelete(
-    'galleryUrls',
-    product.galleryUrls && product.galleryUrls.filter(Boolean).length > 0
-      ? product.galleryUrls
-          .filter(Boolean)
-          .slice(0, 4)
-          .map((u) => u.slice(0, 450000))
-      : undefined,
-  );
+  if (externalizeMedia) {
+    setOrDelete('hoverImageUrl', undefined);
+    setOrDelete('galleryUrls', undefined);
+    setOrDelete('hasExternalMedia', hasMedia ? true : undefined);
+  } else {
+    setOrDelete(
+      'hoverImageUrl',
+      product.hoverImageUrl?.trim() ? product.hoverImageUrl.trim().slice(0, 450000) : undefined,
+    );
+    setOrDelete(
+      'galleryUrls',
+      product.galleryUrls && product.galleryUrls.filter(Boolean).length > 0
+        ? product.galleryUrls
+            .filter(Boolean)
+            .slice(0, 4)
+            .map((u) => u.slice(0, 450000))
+        : undefined,
+    );
+    setOrDelete('hasExternalMedia', product.hasExternalMedia ? true : undefined);
+  }
   setOrDelete('customSizeChart', product.customSizeChart ?? undefined);
   setOrDelete(
     'publishAt',
@@ -1657,6 +1820,54 @@ function buildProductWriteFields(
   return payload;
 }
 
+export async function bumpCatalogVersionAdmin(): Promise<boolean> {
+  if (!isFirebaseConfigured) return false;
+  try {
+    await updateDoc(doc(db, 'storeConfig', 'main'), {
+      catalogVersion: increment(1),
+      updatedAt: serverTimestamp(),
+    });
+    return true;
+  } catch {
+    // Non-fatal if /storeConfig/main has not been created yet
+    return false;
+  }
+}
+
+async function syncProductMediaAdmin(
+  docId: string,
+  hasMedia: boolean,
+  media: ProductMedia,
+  productUpdatedAtMs: number,
+): Promise<void> {
+  const mediaRef = doc(db, 'productMedia', docId);
+  if (!hasMedia) {
+    try {
+      await deleteDoc(mediaRef);
+    } catch {
+      // Non-fatal if doc does not exist
+    }
+    void deleteCachedProductMedia(docId);
+    return;
+  }
+  const mediaPayload: Record<string, unknown> = {
+    updatedAt: serverTimestamp(),
+  };
+  if (media.hoverImageUrl) mediaPayload.hoverImageUrl = media.hoverImageUrl;
+  if (media.galleryUrls && media.galleryUrls.length > 0) {
+    mediaPayload.galleryUrls = media.galleryUrls;
+  }
+  if (media.colorImages && media.colorImages.length > 0) {
+    mediaPayload.colorImages = media.colorImages;
+  }
+  await setDoc(mediaRef, mediaPayload);
+  void writeCachedProductMedia(
+    docId,
+    { ...media, updatedAtMs: productUpdatedAtMs },
+    productUpdatedAtMs,
+  );
+}
+
 async function ensureSeedPersistedBeforeMutation(excludeId?: string): Promise<void> {
   const existingSnap = await getDocs(collection(db, 'products'));
   if (!existingSnap.empty) return;
@@ -1664,7 +1875,7 @@ async function ensureSeedPersistedBeforeMutation(excludeId?: string): Promise<vo
   for (const seed of SEED_PRODUCTS) {
     const docId = sanitizeDocId(seed.id);
     if (excludeId && docId === excludeId) continue;
-    batch.set(doc(db, 'products', docId), buildProductWriteFields(seed, true));
+    batch.set(doc(db, 'products', docId), buildProductWriteFields(seed, true, false));
   }
   await batch.commit();
 }
@@ -1675,6 +1886,36 @@ function isNotFoundFirestoreError(err: unknown): boolean {
   return code === 'not-found';
 }
 
+export async function updateProductFlagsAdmin(
+  product: Product,
+  patch: { active?: boolean; featured?: boolean; displayOrder?: number },
+): Promise<void> {
+  const docId = sanitizeDocId(product.id);
+  const updateBody: Record<string, unknown> = {
+    updatedAt: serverTimestamp(),
+  };
+  if (typeof patch.active === 'boolean') updateBody.active = patch.active;
+  if (typeof patch.featured === 'boolean') updateBody.featured = patch.featured;
+  if (typeof patch.displayOrder === 'number' && Number.isFinite(patch.displayOrder)) {
+    updateBody.displayOrder = Math.min(10000, Math.max(0, Math.floor(patch.displayOrder)));
+  }
+  try {
+    await updateDoc(doc(db, 'products', docId), updateBody);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `products/${docId}`);
+  }
+  const bumped = await bumpCatalogVersionAdmin();
+  emitCatalogMutation({
+    type: 'product_saved',
+    product: {
+      ...product,
+      ...patch,
+      updatedAtMs: Date.now(),
+    },
+    bumpedCatalogVersion: bumped,
+  });
+}
+
 export async function saveProductAdmin(
   product: Omit<Product, 'createdAtMs' | 'updatedAtMs'>,
   isEditingSeedFallback = false,
@@ -1683,17 +1924,18 @@ export async function saveProductAdmin(
   if (isEditingSeedFallback) {
     await ensureSeedPersistedBeforeMutation(docId);
   }
+  const { hasMedia, media, strippedColors } = extractExternalMedia(product);
   const ref = doc(db, 'products', docId);
   const likelyExisting = Boolean(product.id && !isEditingSeedFallback);
   let didCreate = false;
   try {
     if (likelyExisting) {
       try {
-        await updateDoc(ref, buildProductWriteFields(product, false));
+        await updateDoc(ref, buildProductWriteFields(product, false, true));
       } catch (updateErr) {
         if (isNotFoundFirestoreError(updateErr)) {
           didCreate = true;
-          await setDoc(ref, buildProductWriteFields(product, true));
+          await setDoc(ref, buildProductWriteFields(product, true, true));
         } else {
           throw updateErr;
         }
@@ -1701,10 +1943,10 @@ export async function saveProductAdmin(
     } else {
       const existing = await getDoc(ref);
       if (existing.exists()) {
-        await updateDoc(ref, buildProductWriteFields(product, false));
+        await updateDoc(ref, buildProductWriteFields(product, false, true));
       } else {
         didCreate = true;
-        await setDoc(ref, buildProductWriteFields(product, true));
+        await setDoc(ref, buildProductWriteFields(product, true, true));
       }
     }
   } catch (error) {
@@ -1714,12 +1956,24 @@ export async function saveProductAdmin(
       `products/${docId}`,
     );
   }
+
   const nowStamp = Date.now();
+  try {
+    await syncProductMediaAdmin(docId, hasMedia, media, nowStamp);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `productMedia/${docId}`);
+  }
+
+  const bumped = await bumpCatalogVersionAdmin();
   emitCatalogMutation({
     type: 'product_saved',
     product: {
       ...product,
       id: docId,
+      colors: strippedColors,
+      hoverImageUrl: undefined,
+      galleryUrls: undefined,
+      hasExternalMedia: hasMedia ? true : undefined,
       stock: deriveProductStock({
         sizes: product.sizes,
         stock: product.stock,
@@ -1727,6 +1981,7 @@ export async function saveProductAdmin(
       }),
       updatedAtMs: nowStamp,
     },
+    bumpedCatalogVersion: bumped,
   });
   return docId;
 }
@@ -1744,7 +1999,18 @@ export async function deleteProductAdmin(
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `products/${docId}`);
   }
-  emitCatalogMutation({ type: 'product_deleted', productId: docId });
+  try {
+    await deleteDoc(doc(db, 'productMedia', docId));
+  } catch {
+    // Non-fatal if no external media doc existed
+  }
+  void deleteCachedProductMedia(docId);
+  const bumped = await bumpCatalogVersionAdmin();
+  emitCatalogMutation({
+    type: 'product_deleted',
+    productId: docId,
+    bumpedCatalogVersion: bumped,
+  });
 }
 
 export async function saveProductCostAdmin(productId: string, costPrice: number): Promise<void> {
@@ -1777,13 +2043,14 @@ export async function seedDefaultCatalogAdmin(): Promise<number> {
   const batch = writeBatch(db);
   for (const seed of SEED_PRODUCTS) {
     const docId = sanitizeDocId(seed.id);
-    batch.set(doc(db, 'products', docId), buildProductWriteFields(seed, true));
+    batch.set(doc(db, 'products', docId), buildProductWriteFields(seed, true, false));
   }
   try {
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'products');
   }
+  await bumpCatalogVersionAdmin();
   emitCatalogMutation({ type: 'products_dirty' });
   return SEED_PRODUCTS.length;
 }
@@ -1871,7 +2138,13 @@ export async function saveStoreConfigAdmin(config: StoreConfig): Promise<void> {
     } catch (updateErr) {
       if (isNotFoundFirestoreError(updateErr)) {
         didCreate = true;
-        await setDoc(ref, payload);
+        await setDoc(ref, {
+          ...payload,
+          catalogVersion:
+            typeof config.catalogVersion === 'number' && Number.isFinite(config.catalogVersion)
+              ? Math.max(0, Math.floor(config.catalogVersion))
+              : 1,
+        });
       } else {
         throw updateErr;
       }

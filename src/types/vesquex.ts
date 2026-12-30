@@ -77,10 +77,23 @@ export interface Product {
   imageUrl?: string;
   hoverImageUrl?: string;
   galleryUrls?: string[];
+  hasExternalMedia?: boolean;
   customSizeChart?: CustomSizeChart;
   publishAtMs?: number;
   lastReservationOrderId?: string;
   createdAtMs?: number;
+  updatedAtMs?: number;
+}
+
+export interface ProductMediaColorImage {
+  name: string;
+  imageUrl: string;
+}
+
+export interface ProductMedia {
+  hoverImageUrl?: string;
+  galleryUrls?: string[];
+  colorImages?: ProductMediaColorImage[];
   updatedAtMs?: number;
 }
 
@@ -206,6 +219,7 @@ export interface StoreConfig {
   textOffsets?: Record<string, TextOffsetOverride>;
   textStyles?: Record<string, TextStyleOverride>;
   customTexts?: Record<string, unknown>;
+  catalogVersion?: number;
   updatedAtMs?: number;
 }
 

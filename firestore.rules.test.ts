@@ -20,6 +20,7 @@ test('firestore.rules enforces Eight Pillars and Dirty Dozen security invariants
   assert.ok(rulesText.includes('function isValidPromoUsage(data)'));
   assert.ok(rulesText.includes('function isValidPromoRedemption(data)'));
   assert.ok(rulesText.includes('function isValidProductCost(data)'));
+  assert.ok(rulesText.includes('function isValidProductMedia(data)'));
 
   // All blueprint collections are explicitly matched
   for (const col of [
@@ -33,6 +34,7 @@ test('firestore.rules enforces Eight Pillars and Dirty Dozen security invariants
     'match /storeConfig/main',
     'match /admins/{adminId}',
     'match /productCosts/{productId}',
+    'match /productMedia/{productId}',
   ]) {
     assert.ok(rulesText.includes(col), `Missing collection rule block: ${col}`);
   }
@@ -74,6 +76,25 @@ test('firestore.rules enforces Eight Pillars and Dirty Dozen security invariants
   assert.ok(rulesText.includes('isUnlimited && incoming().stock == existing().stock'));
   assert.ok(rulesText.includes("(!('color' in data.items[0])"));
 
-  // Admin-only private product cost price rules
-  assert.match(rulesText, /match \/productCosts\/\{productId\} \{\s*allow get: if isValidId\(productId\) && isAdmin\(\);\s*allow list: if isAdmin\(\);/);
+  // Admin & viewer private product cost price read rules (admin-only writes)
+  assert.match(
+    rulesText,
+    /match \/productCosts\/\{productId\} \{\s*allow get: if isValidId\(productId\) && hasAdminAccess\(\);\s*allow list: if hasAdminAccess\(\);/,
+  );
+  assert.match(
+    rulesText,
+    /match \/productCosts\/\{productId\} \{[\s\S]*allow create:[\s\S]*isAdmin\(\);[\s\S]*allow update:[\s\S]*isAdmin\(\);[\s\S]*allow delete: if isValidId\(productId\) && isAdmin\(\);/,
+  );
+
+  // Lazy product media collection: direct get only, no list, admin-only writes
+  assert.ok(rulesText.includes("'hasExternalMedia'"));
+  assert.ok(rulesText.includes("'catalogVersion'"));
+  assert.match(
+    rulesText,
+    /match \/productMedia\/\{productId\} \{\s*allow get: if isValidId\(productId\);\s*allow list: if false;/,
+  );
+  assert.match(
+    rulesText,
+    /match \/productMedia\/\{productId\} \{[\s\S]*allow create:[\s\S]*isValidProductMedia\(incoming\(\)\)[\s\S]*isAdmin\(\);[\s\S]*allow update:[\s\S]*isValidProductMedia\(incoming\(\)\)[\s\S]*isAdmin\(\);[\s\S]*allow delete: if isValidId\(productId\) && isAdmin\(\);/,
+  );
 });

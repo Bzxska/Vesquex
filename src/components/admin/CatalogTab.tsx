@@ -1,13 +1,16 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowDown, ArrowUp, Calendar, Check, Plus, RefreshCw, Sparkles, Trash2, Upload, X } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import {
   deleteProductAdmin,
   deleteProductCostAdmin,
+  fetchProductMediaCached,
+  mergeProductWithMedia,
   saveProductAdmin,
   saveProductCostAdmin,
   saveStoreConfigAdmin,
+  updateProductFlagsAdmin,
 } from '../../lib/firestoreService';
 import { deleteProductImageByUrl, uploadProductImageToStorage } from '../../lib/storageService';
 import type {
@@ -80,10 +83,12 @@ export function CatalogTab() {
   const [variantUploadIdx, setVariantUploadIdx] = useState<number | null>(null);
   const [pendingDeleteUrls, setPendingDeleteUrls] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const [loadingExternalMedia, setLoadingExternalMedia] = useState(false);
   const [optimizingPhotos, setOptimizingPhotos] = useState(false);
   const [refreshingCatalog, setRefreshingCatalog] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [modalFeedback, setModalFeedback] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
+  const editorSessionRef = useRef(0);
 
   // Category CRUD state
   const [newCatLabel, setNewCatLabel] = useState('');
@@ -94,6 +99,7 @@ export function CatalogTab() {
     storeConfig.categories.find((c) => c.id === catId)?.label ?? catId;
 
   const openEditor = (p: Product | null) => {
+    const sessionId = ++editorSessionRef.current;
     const target = p
       ? {
           ...p,
@@ -146,6 +152,22 @@ export function CatalogTab() {
     setPendingDeleteUrls([]);
     setModalFeedback(null);
     setFeedback(null);
+
+    if (p && p.hasExternalMedia) {
+      setLoadingExternalMedia(true);
+      void fetchProductMediaCached(p.id, p.updatedAtMs)
+        .then((media) => {
+          if (editorSessionRef.current !== sessionId || !media) return;
+          setEditing((prev) => (prev && prev.id === p.id ? mergeProductWithMedia(prev, media) : prev));
+        })
+        .finally(() => {
+          if (editorSessionRef.current === sessionId) {
+            setLoadingExternalMedia(false);
+          }
+        });
+    } else {
+      setLoadingExternalMedia(false);
+    }
   };
 
   const handleSizesInputChange = (val: string) => {
@@ -323,12 +345,15 @@ export function CatalogTab() {
       return;
     }
 
-    // Check inline image payload size budget (Firestore max doc size is 1 MiB)
-    const inlineSize =
-      (editing.imageUrl?.length ?? 0) +
+    if (loadingExternalMedia) return;
+
+    // Primary photo lives on /products/{id}; hover + gallery + color photos live on /productMedia/{id} (1 MiB doc limit each)
+    const primarySize = editing.imageUrl?.length ?? 0;
+    const externalMediaSize =
       (editing.hoverImageUrl?.length ?? 0) +
+      (editing.galleryUrls ?? []).reduce((sum, u) => sum + (u?.length ?? 0), 0) +
       (editing.colors ?? []).reduce((sum, c) => sum + (c.imageUrl?.length ?? 0), 0);
-    if (inlineSize > 880000) {
+    if (primarySize > 450000 || externalMediaSize > 880000) {
       setModalFeedback({
         type: 'error',
         text: tx(
@@ -395,10 +420,14 @@ export function CatalogTab() {
   const handleQuickToggle = async (product: Product, field: 'active' | 'featured') => {
     if (!canEditAdmin) return;
     try {
-      await saveProductAdmin(
-        { ...product, [field]: !product[field] },
-        usingSeedFallback,
-      );
+      if (usingSeedFallback) {
+        await saveProductAdmin(
+          { ...product, [field]: !product[field] },
+          usingSeedFallback,
+        );
+      } else {
+        await updateProductFlagsAdmin(product, { [field]: !product[field] });
+      }
     } catch (err: unknown) {
       setFeedback(
         err instanceof Error
@@ -415,8 +444,13 @@ export function CatalogTab() {
     const a = products[index];
     const b = products[swapIdx];
     try {
-      await saveProductAdmin({ ...a, displayOrder: swapIdx + 1 }, usingSeedFallback);
-      await saveProductAdmin({ ...b, displayOrder: index + 1 }, false);
+      if (usingSeedFallback) {
+        await saveProductAdmin({ ...a, displayOrder: swapIdx + 1 }, usingSeedFallback);
+        await saveProductAdmin({ ...b, displayOrder: index + 1 }, false);
+      } else {
+        await updateProductFlagsAdmin(a, { displayOrder: swapIdx + 1 });
+        await updateProductFlagsAdmin(b, { displayOrder: index + 1 });
+      }
     } catch (err: unknown) {
       setFeedback(
         err instanceof Error
@@ -539,16 +573,16 @@ export function CatalogTab() {
     });
   };
 
+  const productHasInlineExtraMedia = (p: Product) =>
+    Boolean(
+      p.hoverImageUrl ||
+        (p.galleryUrls && p.galleryUrls.length > 0) ||
+        (p.colors ?? []).some((c) => Boolean(c.imageUrl)),
+    );
+
   const oversizedPhotoProductsCount = products.filter((p) => {
     const primaryBig = Boolean(p.imageUrl?.startsWith('data:image/') && p.imageUrl.length > 55000);
-    const hoverBig = Boolean(p.hoverImageUrl?.startsWith('data:image/') && p.hoverImageUrl.length > 48000);
-    const variantBig = (p.colors ?? []).some(
-      (c) => Boolean(c.imageUrl?.startsWith('data:image/') && c.imageUrl.length > 42000),
-    );
-    const galleryBig = (p.galleryUrls ?? []).some(
-      (u) => Boolean(u.startsWith('data:image/') && u.length > 42000),
-    );
-    return primaryBig || hoverBig || variantBig || galleryBig;
+    return primaryBig || productHasInlineExtraMedia(p);
   }).length;
 
   const handleRefreshCatalog = async () => {
@@ -567,14 +601,30 @@ export function CatalogTab() {
     setOptimizingPhotos(true);
     setFeedback(null);
     let updatedCount = 0;
-    let savedBytes = 0;
+    let savedListBytes = 0;
     try {
       for (const product of products) {
-        let changed = false;
+        const hasLegacyInlineMedia = productHasInlineExtraMedia(product);
+        const primaryBig = Boolean(
+          product.imageUrl?.startsWith('data:image/') && product.imageUrl.length > 55000,
+        );
+        if (!primaryBig && !hasLegacyInlineMedia) continue;
+
         let nextImageUrl = product.imageUrl;
         let nextHoverUrl = product.hoverImageUrl;
         let nextColors = product.colors;
         let nextGallery = product.galleryUrls;
+
+        // If product already had external media plus an oversized primary photo, hydrate it first so saveProductAdmin preserves it
+        if (product.hasExternalMedia && !hasLegacyInlineMedia) {
+          const existingMedia = await fetchProductMediaCached(product.id, product.updatedAtMs);
+          if (existingMedia) {
+            const hydrated = mergeProductWithMedia(product, existingMedia);
+            nextHoverUrl = hydrated.hoverImageUrl;
+            nextColors = hydrated.colors;
+            nextGallery = hydrated.galleryUrls;
+          }
+        }
 
         if (nextImageUrl?.startsWith('data:image/') && nextImageUrl.length > 55000) {
           const compact = await recompressDataUrlImage(nextImageUrl, {
@@ -583,10 +633,16 @@ export function CatalogTab() {
             lang,
           });
           if (compact.length < nextImageUrl.length) {
-            savedBytes += nextImageUrl.length - compact.length;
+            savedListBytes += nextImageUrl.length - compact.length;
             nextImageUrl = compact;
-            changed = true;
           }
+        }
+
+        if (hasLegacyInlineMedia) {
+          savedListBytes +=
+            (product.hoverImageUrl?.length ?? 0) +
+            (product.galleryUrls ?? []).reduce((sum, u) => sum + u.length, 0) +
+            (product.colors ?? []).reduce((sum, c) => sum + (c.imageUrl?.length ?? 0), 0);
         }
 
         if (nextHoverUrl?.startsWith('data:image/') && nextHoverUrl.length > 48000) {
@@ -596,9 +652,7 @@ export function CatalogTab() {
             lang,
           });
           if (compact.length < nextHoverUrl.length) {
-            savedBytes += nextHoverUrl.length - compact.length;
             nextHoverUrl = compact;
-            changed = true;
           }
         }
 
@@ -612,9 +666,7 @@ export function CatalogTab() {
                 lang,
               });
               if (compact.length < variant.imageUrl.length) {
-                savedBytes += variant.imageUrl.length - compact.length;
                 updatedVariants.push({ ...variant, imageUrl: compact });
-                changed = true;
                 continue;
               }
             }
@@ -633,9 +685,7 @@ export function CatalogTab() {
                 lang,
               });
               if (compact.length < url.length) {
-                savedBytes += url.length - compact.length;
                 updatedGallery.push(compact);
-                changed = true;
                 continue;
               }
             }
@@ -644,30 +694,28 @@ export function CatalogTab() {
           nextGallery = updatedGallery;
         }
 
-        if (changed) {
-          await saveProductAdmin(
-            {
-              ...product,
-              imageUrl: nextImageUrl,
-              hoverImageUrl: nextHoverUrl,
-              colors: nextColors,
-              galleryUrls: nextGallery,
-            },
-            usingSeedFallback,
-          );
-          updatedCount += 1;
-        }
+        await saveProductAdmin(
+          {
+            ...product,
+            imageUrl: nextImageUrl,
+            hoverImageUrl: nextHoverUrl,
+            colors: nextColors,
+            galleryUrls: nextGallery,
+          },
+          usingSeedFallback,
+        );
+        updatedCount += 1;
       }
 
-      const savedKb = Math.round(savedBytes / 1024);
+      const savedKb = Math.round(savedListBytes / 1024);
       setFeedback(
         updatedCount > 0
           ? tx(
               lang,
-              `${updatedCount} бүтээгдэхүүний зургийг оновчилж ~${savedKb} KB хэмнэлээ (Firestore уншилтын зарцуулалт эрс багасна).`,
-              `Optimized photos on ${updatedCount} product(s), saving ~${savedKb} KB per catalog load.`,
+              `${updatedCount} бүтээгдэхүүний зургийг оновчилж, нэмэлт зургуудыг тусдаа санд шилжүүлснээр каталог ачаалалтаас ~${savedKb} KB хэмнэлээ.`,
+              `Optimized ${updatedCount} product(s) and moved extra photos to lazy storage, saving ~${savedKb} KB per catalog load.`,
             )
-          : tx(lang, 'Бүх бүтээгдэхүүний зураг аль хэдийн оновчлогдсон байна.', 'All product photos are already compact.'),
+          : tx(lang, 'Бүх бүтээгдэхүүний зураг аль хэдийн оновчлогдсон байна.', 'All product photos are already optimized.'),
       );
     } catch (err: unknown) {
       setFeedback(
@@ -2246,15 +2294,18 @@ export function CatalogTab() {
                   type="submit"
                   disabled={
                     saving ||
+                    loadingExternalMedia ||
                     primaryUploadPct !== null ||
                     hoverUploadPct !== null ||
                     variantUploadIdx !== null
                   }
                   className="y2k-chamfer y2k-chrome-btn px-5 py-2 font-bold transition-all disabled:opacity-50 cursor-pointer"
                 >
-                  {saving
-                    ? tx(lang, 'Хадгалж байна...', 'Saving...')
-                    : tx(lang, 'Бүтээгдэхүүн хадгалах', 'Save Product')}
+                  {loadingExternalMedia
+                    ? tx(lang, 'Зураг ачаалж байна...', 'Loading photos...')
+                    : saving
+                      ? tx(lang, 'Хадгалж байна...', 'Saving...')
+                      : tx(lang, 'Бүтээгдэхүүн хадгалах', 'Save Product')}
                 </button>
               )}
             </div>

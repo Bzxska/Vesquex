@@ -27,6 +27,7 @@
         "imageUrl": { "type": "string", "maxLength": 450000 },
         "hoverImageUrl": { "type": "string", "maxLength": 450000 },
         "galleryUrls": { "type": "array", "description": "Max 4 image URLs or data URIs" },
+        "hasExternalMedia": { "type": "boolean", "description": "True when extra photos (hover, gallery, color variants) are stored lazily in /productMedia/{productId}" },
         "customSizeChart": { "type": "object" },
         "publishAt": { "type": "string", "format": "date-time", "description": "Optional scheduled drop launch timestamp" },
         "lastReservationOrderId": { "type": "string", "maxLength": 128, "description": "Most recent checkout reservation order ID for atomic stock locking" },
@@ -194,6 +195,7 @@
         "textOffsets": { "type": "object" },
         "textStyles": { "type": "object" },
         "customTexts": { "type": "object" },
+        "catalogVersion": { "type": "number", "description": "Monotonic integer version incremented on catalog writes so returning shoppers skip product reads when unchanged" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
@@ -227,6 +229,18 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["costPrice", "updatedAt"]
+    },
+    "ProductMedia": {
+      "title": "ProductMedia",
+      "description": "Lazy-loaded extra product images (hover image, gallery URLs, and color variant images) keyed by productId so catalog list queries stay lightweight.",
+      "type": "object",
+      "properties": {
+        "hoverImageUrl": { "type": "string", "maxLength": 450000 },
+        "galleryUrls": { "type": "array", "description": "Max 4 image URLs or data URIs" },
+        "colorImages": { "type": "array", "description": "Max 12 color variant image records ({ name, imageUrl })" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["updatedAt"]
     }
   },
   "firestore": {
@@ -269,6 +283,10 @@
     "/productCosts/{productId}": {
       "schema": { "$ref": "#/entities/ProductCost" },
       "description": "Admin and viewer private cost price per product (admin-only writes, no public read/write)."
+    },
+    "/productMedia/{productId}": {
+      "schema": { "$ref": "#/entities/ProductMedia" },
+      "description": "Public direct-get lazy media for a product (no list queries; admin-only writes)."
     }
   }
 }

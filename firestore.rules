@@ -90,7 +90,7 @@ service cloud.firestore {
           'name', 'sku', 'category', 'brand', 'price', 'compareAtPrice', 'colorName', 'colorHex', 'description', 'fabricSpec',
           'motifType', 'garmentType', 'sizes', 'colors', 'stock', 'active', 'createdAt', 'updatedAt',
           'sizeStock', 'unlimitedStock', 'featured', 'displayOrder', 'dropTag', 'imageUrl', 'hoverImageUrl', 'galleryUrls',
-          'customSizeChart', 'publishAt', 'lastReservationOrderId'
+          'hasExternalMedia', 'customSizeChart', 'publishAt', 'lastReservationOrderId'
         ]) &&
         isNonEmptyString(data.name, 2, 120) &&
         isNonEmptyString(data.sku, 2, 40) && data.sku.matches('^[A-Z0-9_\\-]+$') &&
@@ -131,6 +131,7 @@ service cloud.firestore {
         (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 450000)) &&
         (!('hoverImageUrl' in data) || (data.hoverImageUrl is string && data.hoverImageUrl.size() <= 450000)) &&
         (!('galleryUrls' in data) || (data.galleryUrls is list && data.galleryUrls.size() <= 4 && (data.galleryUrls.size() == 0 || (data.galleryUrls[0] is string && data.galleryUrls[0].size() <= 450000)))) &&
+        (!('hasExternalMedia' in data) || data.hasExternalMedia is bool) &&
         (!('customSizeChart' in data) || (data.customSizeChart is map && data.customSizeChart.size() <= 10)) &&
         (!('publishAt' in data) || data.publishAt is timestamp) &&
         (!('lastReservationOrderId' in data) || isValidId(data.lastReservationOrderId));
@@ -317,7 +318,7 @@ service cloud.firestore {
           'bankName', 'accountHolder', 'accountNumber', 'transferInstructions',
           'currency', 'freeShippingThreshold', 'flatShippingFee', 'reservationWindowHours', 'updatedAt',
           'categories', 'promoCodes', 'sizeCharts', 'siteContent',
-          'textOffsets', 'textStyles', 'customTexts'
+          'textOffsets', 'textStyles', 'customTexts', 'catalogVersion'
         ]) &&
         isNonEmptyString(data.bankName, 2, 100) &&
         isNonEmptyString(data.accountHolder, 2, 120) &&
@@ -327,6 +328,7 @@ service cloud.firestore {
         isValidNumberRange(data.freeShippingThreshold, 0, 50000000) &&
         isValidNumberRange(data.flatShippingFee, 0, 1000000) &&
         (!('reservationWindowHours' in data) || isValidIntRange(data.reservationWindowHours, 1, 168)) &&
+        (!('catalogVersion' in data) || isValidIntRange(data.catalogVersion, 0, 10000000000000)) &&
         data.updatedAt is timestamp &&
         (!('categories' in data) || (data.categories is list && data.categories.size() <= 20)) &&
         (!('promoCodes' in data) || (data.promoCodes is list && data.promoCodes.size() <= 20)) &&
@@ -348,6 +350,31 @@ service cloud.firestore {
       return data.keys().hasAll(['costPrice', 'updatedAt']) &&
         data.keys().hasOnly(['costPrice', 'updatedAt']) &&
         isValidNumberRange(data.costPrice, 0, 50000000) &&
+        data.updatedAt is timestamp;
+    }
+
+    // 9. Lazy-Loaded Product Media Validation Blueprint
+    function isValidProductMedia(data) {
+      return data.keys().hasAll(['updatedAt']) &&
+        data.keys().hasOnly(['hoverImageUrl', 'galleryUrls', 'colorImages', 'updatedAt']) &&
+        (!('hoverImageUrl' in data) || (data.hoverImageUrl is string && data.hoverImageUrl.size() <= 450000)) &&
+        (!('galleryUrls' in data) || (
+          data.galleryUrls is list &&
+          data.galleryUrls.size() <= 4 &&
+          (data.galleryUrls.size() == 0 || (data.galleryUrls[0] is string && data.galleryUrls[0].size() <= 450000))
+        )) &&
+        (!('colorImages' in data) || (
+          data.colorImages is list &&
+          data.colorImages.size() <= 12 &&
+          (data.colorImages.size() == 0 || (
+            data.colorImages[0] is map &&
+            data.colorImages[0].keys().hasAll(['name', 'imageUrl']) &&
+            data.colorImages[0].keys().hasOnly(['name', 'imageUrl']) &&
+            isNonEmptyString(data.colorImages[0].name, 1, 32) &&
+            data.colorImages[0].imageUrl is string &&
+            data.colorImages[0].imageUrl.size() <= 450000
+          ))
+        )) &&
         data.updatedAt is timestamp;
     }
 
@@ -580,6 +607,21 @@ service cloud.firestore {
         isAdmin();
       allow update: if isValidId(productId) &&
         isValidProductCost(incoming()) &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow delete: if isValidId(productId) && isAdmin();
+    }
+
+    // Collection 9: /productMedia/{productId} (Lazy-loaded extra product images; direct get only, no list)
+    match /productMedia/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if false;
+      allow create: if isValidId(productId) &&
+        isValidProductMedia(incoming()) &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isValidId(productId) &&
+        isValidProductMedia(incoming()) &&
         incoming().updatedAt == request.time &&
         isAdmin();
       allow delete: if isValidId(productId) && isAdmin();
