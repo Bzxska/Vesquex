@@ -88,8 +88,8 @@ export async function uploadProductImageToStorage(
   options: ProductImageUploadOptions = {},
 ): Promise<ProductImageUploadResult> {
   const lang = options.lang ?? 'mn';
-  const maxCharsFallback = options.maxCharsFallback ?? 125000;
-  const maxDimensionFallback = options.maxDimensionFallback ?? 880;
+  const maxCharsFallback = options.maxCharsFallback ?? 48000;
+  const maxDimensionFallback = options.maxDimensionFallback ?? 720;
 
   if (USE_FIREBASE_STORAGE && isFirebaseConfigured && !sessionStorageUnavailable) {
     try {

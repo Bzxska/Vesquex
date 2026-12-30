@@ -50,6 +50,9 @@ function VesquexShell() {
   const {
     route,
     firebaseOffline,
+    firebaseQuotaExceeded,
+    products,
+    refreshCatalog,
     lang,
     selectedProduct,
     isCartOpen,
@@ -65,7 +68,26 @@ function VesquexShell() {
     <div className="min-h-screen flex flex-col bg-[#040407] text-[#F5F6FA]">
       <Header />
 
-      {firebaseOffline && (
+      {firebaseQuotaExceeded && products.length === 0 && (
+        <div className="bg-[#1C0B10] border-b border-[#FF4D5A]/50 px-4 py-2.5 text-center text-xs text-[#FFD6DC] flex flex-wrap items-center justify-center gap-3">
+          <span>
+            {tx(
+              lang,
+              'Өгөгдлийн сангийн өдрийн үнэгүй уншилтын хязгаар түр дүүрсэн байна (Номхон далайн цагаар 00:00 / Улаанбаатарын цагаар 16:00 цагт шинэчлэгдэнэ).',
+              'Daily free database read quota reached (resets at midnight Pacific Time).',
+            )}
+          </span>
+          <button
+            type="button"
+            onClick={() => void refreshCatalog(true)}
+            className="px-2.5 py-1 bg-white/10 hover:bg-white/20 border border-white/25 text-white font-mono text-[11px] cursor-pointer"
+          >
+            {tx(lang, 'Дахин шалгах', 'Retry')}
+          </button>
+        </div>
+      )}
+
+      {firebaseOffline && !firebaseQuotaExceeded && (
         <div className="bg-[#1C0F12] border-b border-[#FF4D5E]/40 px-4 py-2 text-center text-xs text-[#FF8590]">
           {tx(
             lang,

@@ -54,21 +54,42 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 export const db: Firestore = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 
 let probeStarted = false;
+const PROBE_SESSION_KEY = 'vsq_firestore_probe_ok_v1';
+
 export function runFirestoreStartupProbe(onOfflineDetected?: (offline: boolean) => void): void {
   if (probeStarted || !isFirebaseConfigured) return;
   probeStarted = true;
-  // Defer slightly so the initial products & storeConfig listeners get priority on the connection.
+  try {
+    if (sessionStorage.getItem(PROBE_SESSION_KEY) === '1') {
+      return;
+    }
+  } catch {
+    // Ignore sessionStorage restrictions in sandboxed iframes
+  }
+  // Defer slightly so the initial products & storeConfig requests get priority on the connection.
   window.setTimeout(() => {
     void getDocFromServer(doc(db, 'test', 'connection'))
       .then(() => {
+        try {
+          sessionStorage.setItem(PROBE_SESSION_KEY, '1');
+        } catch {
+          // Ignore
+        }
         onOfflineDetected?.(false);
       })
       .catch((err: unknown) => {
         const message = err instanceof Error ? err.message : String(err);
-        if (message.toLowerCase().includes('the client is offline')) {
+        const lower = message.toLowerCase();
+        if (lower.includes('the client is offline')) {
           onOfflineDetected?.(true);
+        } else if (!lower.includes('quota')) {
+          // Permission-denied proves the client reached Firestore cleanly; cache for this session.
+          try {
+            sessionStorage.setItem(PROBE_SESSION_KEY, '1');
+          } catch {
+            // Ignore
+          }
         }
-        // Permission-denied errors on the probe doc are explicitly ignored.
       });
   }, 1500);
 }

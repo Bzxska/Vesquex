@@ -4,6 +4,8 @@ import {
   collection,
   doc,
   documentId,
+  getDoc,
+  getDocs,
   limit,
   onSnapshot,
   orderBy,
@@ -13,6 +15,17 @@ import {
   type QueryDocumentSnapshot,
 } from 'firebase/firestore';
 import { auth, db, googleProvider, isFirebaseConfigured, runFirestoreStartupProbe } from '../lib/firebase';
+import {
+  clearCachedProducts,
+  CONFIG_CACHE_TTL_MS,
+  isQuotaExceededError,
+  PRODUCTS_CACHE_TTL_MS,
+  readCachedProducts,
+  readCachedStoreConfig,
+  subscribeCatalogMutations,
+  writeCachedProducts,
+  writeCachedStoreConfig,
+} from '../lib/catalogCache';
 import { buildFirestoreErrorInfo, OperationType } from '../lib/firestoreError';
 import {
   fetchOrderByIdAdmin,
@@ -80,6 +93,7 @@ interface StoreContextValue {
   hasMoreProducts: boolean;
   loadingMoreProducts: boolean;
   loadMoreProducts: () => Promise<void>;
+  refreshCatalog: (force?: boolean) => Promise<void>;
   usingSeedFallback: boolean;
   storeConfig: StoreConfig;
   customerOrders: Order[];
@@ -141,6 +155,7 @@ interface StoreContextValue {
   activeFilterCount: number;
   resetCollectionFilters: () => void;
   firebaseOffline: boolean;
+  firebaseQuotaExceeded: boolean;
   isTextEditMode: boolean;
   selectedTextKey: string | null;
   selectedTextMeta: { label: string; fallback: string; multiline?: boolean } | null;
@@ -218,6 +233,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const isOwner = adminRole === 'owner';
   const [authError, setAuthError] = useState<string | null>(null);
   const [firebaseOffline, setFirebaseOffline] = useState(false);
+  const [firebaseQuotaExceeded, setFirebaseQuotaExceeded] = useState(false);
 
   const [rawProducts, setRawProducts] = useState<Product[]>(() =>
     isFirebaseConfigured ? [] : SEED_PRODUCTS,
@@ -440,9 +456,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return () => unsub();
   }, []);
 
-  // Live role sync on /admins/{uid} so grants, downgrades, and revocations apply instantly
+  // Live role sync on /admins/{uid} ONLY when inside /admin (sign-in already performs a one-time role check)
   useEffect(() => {
-    if (!isFirebaseConfigured || !authReady || !user || !user.emailVerified) {
+    if (!isFirebaseConfigured || !authReady || !user || !user.emailVerified || route !== '/admin') {
       return;
     }
     const email = (user.email ?? '').toLowerCase();
@@ -464,10 +480,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       },
     );
     return () => unsubRole();
-  }, [authReady, user]);
+  }, [authReady, user, route]);
 
-  // Public real-time listener: /products first page (ordered by documentId for deterministic cursor pagination)
-  useEffect(() => {
+  const productsFetchInFlightRef = useRef(false);
+  const fetchProductsInitial = useCallback(async (force = false) => {
     if (!isFirebaseConfigured) {
       setRawProducts(SEED_PRODUCTS);
       setExtraProducts([]);
@@ -477,107 +493,219 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setProductsLoaded(true);
       return;
     }
-    const unsub = onSnapshot(
-      query(collection(db, 'products'), orderBy(documentId()), limit(PRODUCT_PAGE_SIZE)),
-      (snap) => {
-        if (snap.empty) {
-          setRawProducts([]);
-          setExtraProducts([]);
-          hasLoadedExtraProductsRef.current = false;
-          setHasMoreProducts(false);
-          lastProductDocRef.current = null;
-          setUsingSeedFallback(false);
-          setProductsLoaded(true);
-          return;
-        }
-        const list = snap.docs
-          .map((d) => mapProductDoc(d.id, d.data()))
-          .sort((a, b) => (a.displayOrder ?? 999) - (b.displayOrder ?? 999) || a.name.localeCompare(b.name));
-        setRawProducts(list);
-        if (!hasLoadedExtraProductsRef.current) {
-          lastProductDocRef.current = snap.docs[snap.docs.length - 1] ?? null;
-          setHasMoreProducts(snap.docs.length >= PRODUCT_PAGE_SIZE);
-        } else if (!lastProductDocRef.current) {
-          lastProductDocRef.current = snap.docs[snap.docs.length - 1] ?? null;
-        }
+    if (productsFetchInFlightRef.current && !force) return;
+
+    let hadCachedData = false;
+    if (!force) {
+      const cached = await readCachedProducts();
+      if (cached) {
+        hadCachedData = true;
+        setRawProducts(cached.products);
+        setHasMoreProducts(cached.hasMore);
         setUsingSeedFallback(false);
         setProductsLoaded(true);
-      },
-      (err) => {
-        console.error(
-          'Firestore Error: ',
-          JSON.stringify(buildFirestoreErrorInfo(err, OperationType.LIST, 'products')),
-        );
+        if (Date.now() - cached.savedAt < PRODUCTS_CACHE_TTL_MS) {
+          return;
+        }
+      }
+    }
+
+    productsFetchInFlightRef.current = true;
+    try {
+      const snap = await getDocs(
+        query(collection(db, 'products'), orderBy(documentId()), limit(PRODUCT_PAGE_SIZE)),
+      );
+      setFirebaseQuotaExceeded(false);
+      if (snap.empty) {
+        setRawProducts([]);
+        setExtraProducts([]);
+        hasLoadedExtraProductsRef.current = false;
+        setHasMoreProducts(false);
+        lastProductDocRef.current = null;
+        setUsingSeedFallback(false);
+        setProductsLoaded(true);
+        void writeCachedProducts([], false);
+        return;
+      }
+      const list = snap.docs
+        .map((d) => mapProductDoc(d.id, d.data()))
+        .sort((a, b) => (a.displayOrder ?? 999) - (b.displayOrder ?? 999) || a.name.localeCompare(b.name));
+      const more = snap.docs.length >= PRODUCT_PAGE_SIZE;
+      setRawProducts(list);
+      if (!hasLoadedExtraProductsRef.current) {
+        lastProductDocRef.current = snap.docs[snap.docs.length - 1] ?? null;
+        setHasMoreProducts(more);
+      } else if (!lastProductDocRef.current) {
+        lastProductDocRef.current = snap.docs[snap.docs.length - 1] ?? null;
+      }
+      setUsingSeedFallback(false);
+      setProductsLoaded(true);
+      void writeCachedProducts(list, more);
+    } catch (err) {
+      console.error(
+        'Firestore Error: ',
+        JSON.stringify(buildFirestoreErrorInfo(err, OperationType.LIST, 'products')),
+      );
+      if (isQuotaExceededError(err)) {
+        setFirebaseQuotaExceeded(true);
+      }
+      if (!hadCachedData) {
         setHasMoreProducts(false);
         setUsingSeedFallback(false);
         setProductsLoaded(true);
-      },
-    );
-    return () => unsub();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+      }
+    } finally {
+      productsFetchInFlightRef.current = false;
+    }
   }, []);
 
-  // Public real-time listener: /storeConfig/main
-  useEffect(() => {
+  const fetchStoreConfigInitial = useCallback(async (force = false) => {
     if (!isFirebaseConfigured) {
       setRawStoreConfig(DEFAULT_STORE_CONFIG);
       return;
     }
-    const unsub = onSnapshot(
-      doc(db, 'storeConfig', 'main'),
-      (snap) => {
-        setRawStoreConfig(mapStoreConfigDoc(snap.exists() ? snap.data() : undefined));
-      },
-      (err) => {
-        console.error(
-          'Firestore Error: ',
-          JSON.stringify(buildFirestoreErrorInfo(err, OperationType.GET, 'storeConfig/main')),
-        );
-        setRawStoreConfig(DEFAULT_STORE_CONFIG);
-      },
-    );
-    return () => unsub();
+    if (!force) {
+      const cached = await readCachedStoreConfig();
+      if (cached) {
+        setRawStoreConfig(cached.config);
+        if (Date.now() - cached.savedAt < CONFIG_CACHE_TTL_MS) {
+          return;
+        }
+      }
+    }
+    try {
+      const snap = await getDoc(doc(db, 'storeConfig', 'main'));
+      setFirebaseQuotaExceeded(false);
+      const mapped = mapStoreConfigDoc(snap.exists() ? snap.data() : undefined);
+      setRawStoreConfig(mapped);
+      void writeCachedStoreConfig(mapped);
+    } catch (err) {
+      console.error(
+        'Firestore Error: ',
+        JSON.stringify(buildFirestoreErrorInfo(err, OperationType.GET, 'storeConfig/main')),
+      );
+      if (isQuotaExceededError(err)) {
+        setFirebaseQuotaExceeded(true);
+      }
+    }
   }, []);
 
-  // Authenticated customer orders listener (ONLY when authReady && user && user.emailVerified)
+  const refreshCatalog = useCallback(
+    async (force = true) => {
+      await Promise.all([fetchProductsInitial(force), fetchStoreConfigInitial(force)]);
+    },
+    [fetchProductsInitial, fetchStoreConfigInitial],
+  );
+
+  // Initial cached one-time load for /products and /storeConfig/main (avoids burning read units on every refresh)
+  useEffect(() => {
+    void fetchProductsInitial(false);
+    void fetchStoreConfigInitial(false);
+  }, [fetchProductsInitial, fetchStoreConfigInitial]);
+
+  // Keep local state and browser cache synced immediately after admin mutations or checkout stock changes
+  useEffect(() => {
+    return subscribeCatalogMutations((event) => {
+      if (event.type === 'product_saved') {
+        setRawProducts((prev) => {
+          const exists = prev.some((p) => p.id === event.product.id);
+          const next = exists
+            ? prev.map((p) => (p.id === event.product.id ? { ...p, ...event.product } : p))
+            : [...prev, event.product];
+          const sorted = next.sort(
+            (a, b) => (a.displayOrder ?? 999) - (b.displayOrder ?? 999) || a.name.localeCompare(b.name),
+          );
+          void writeCachedProducts(sorted, hasMoreProducts);
+          return sorted;
+        });
+        setExtraProducts((prev) =>
+          prev.some((p) => p.id === event.product.id)
+            ? prev.map((p) => (p.id === event.product.id ? { ...p, ...event.product } : p))
+            : prev,
+        );
+        return;
+      }
+      if (event.type === 'product_deleted') {
+        setRawProducts((prev) => {
+          const next = prev.filter((p) => p.id !== event.productId);
+          void writeCachedProducts(next, hasMoreProducts);
+          return next;
+        });
+        setExtraProducts((prev) => prev.filter((p) => p.id !== event.productId));
+        return;
+      }
+      if (event.type === 'products_dirty') {
+        void clearCachedProducts();
+        void fetchProductsInitial(true);
+        return;
+      }
+      if (event.type === 'cost_saved') {
+        setLiveProductCosts((prev) => ({ ...prev, [event.productId]: event.costPrice }));
+        return;
+      }
+      if (event.type === 'cost_deleted') {
+        setLiveProductCosts((prev) => {
+          const copy = { ...prev };
+          delete copy[event.productId];
+          return copy;
+        });
+        return;
+      }
+      if (event.type === 'config_saved') {
+        setRawStoreConfig(event.config);
+        void writeCachedStoreConfig(event.config);
+      }
+    });
+  }, [fetchProductsInitial, hasMoreProducts]);
+
+  // Authenticated customer orders: one-time fetch ONLY when the customer opens AccountModal
   useEffect(() => {
     if (!isFirebaseConfigured || !authReady || !user || !user.emailVerified) {
       setCustomerOrders([]);
       return;
     }
-    const q = query(collection(db, 'orders'), where('userId', '==', user.uid), limit(100));
-    const unsub = onSnapshot(
-      q,
-      (snap) => {
+    if (!isAccountOpen) return;
+    let cancelled = false;
+    const q = query(collection(db, 'orders'), where('userId', '==', user.uid), limit(30));
+    void getDocs(q)
+      .then((snap) => {
+        if (cancelled) return;
         const list = snap.docs
           .map((d) => mapOrderDoc(d.id, d.data()))
           .sort((a, b) => b.createdAtMs - a.createdAtMs);
         setCustomerOrders(list);
-      },
-      (err) => {
+      })
+      .catch((err) => {
+        if (cancelled) return;
         console.error(
           'Firestore Error: ',
           JSON.stringify(buildFirestoreErrorInfo(err, OperationType.LIST, 'orders')),
         );
-        setCustomerOrders([]);
-      },
-    );
-    return () => unsub();
-  }, [authReady, user]);
+        if (isQuotaExceededError(err)) {
+          setFirebaseQuotaExceeded(true);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, user, isAccountOpen]);
 
-  // Admin orders, admins & private product costs listeners (ONLY when authReady && user && isAdmin)
+  // Admin orders, admins & private product costs: ONLY active while viewing /admin
   useEffect(() => {
-    if (!isFirebaseConfigured || !authReady || !user || !isAdmin) {
-      setAdminOrdersLive([]);
-      setExtraAdminOrders([]);
-      setHasMoreOrders(false);
-      lastOrderDocRef.current = null;
-      hasLoadedExtraOrdersRef.current = false;
-      setAdminRecords([]);
-      setLiveProductCosts({});
-      setExtraProductCosts({});
+    if (!isFirebaseConfigured || !authReady || !user || !isAdmin || route !== '/admin') {
+      if (!isAdmin) {
+        setAdminOrdersLive([]);
+        setExtraAdminOrders([]);
+        setHasMoreOrders(false);
+        lastOrderDocRef.current = null;
+        hasLoadedExtraOrdersRef.current = false;
+        setAdminRecords([]);
+        setLiveProductCosts({});
+        setExtraProductCosts({});
+      }
       return;
     }
+    let cancelled = false;
     const unsubOrders = onSnapshot(
       query(collection(db, 'orders'), orderBy('createdAt', 'desc'), limit(ORDER_PAGE_SIZE)),
       (snap) => {
@@ -594,6 +722,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           'Firestore Error: ',
           JSON.stringify(buildFirestoreErrorInfo(err, OperationType.LIST, 'orders')),
         );
+        if (isQuotaExceededError(err)) {
+          setFirebaseQuotaExceeded(true);
+        }
         setAdminOrdersLive([]);
         setHasMoreOrders(false);
       },
@@ -601,7 +732,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     let unsubAdmins: (() => void) | null = null;
     if (canEditAdmin) {
       unsubAdmins = onSnapshot(
-        query(collection(db, 'admins'), limit(100)),
+        query(collection(db, 'admins'), limit(50)),
         (snap) => {
           setAdminRecords(snap.docs.map((d) => mapAdminDoc(d.id, d.data())));
         },
@@ -610,15 +741,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             'Firestore Error: ',
             JSON.stringify(buildFirestoreErrorInfo(err, OperationType.LIST, 'admins')),
           );
+          if (isQuotaExceededError(err)) {
+            setFirebaseQuotaExceeded(true);
+          }
           setAdminRecords([]);
         },
       );
     } else {
       setAdminRecords([]);
     }
-    const unsubCosts = onSnapshot(
-      query(collection(db, 'productCosts'), orderBy(documentId()), limit(PRODUCT_PAGE_SIZE)),
-      (snap) => {
+    // One-time fetch for productCosts (updated in memory via mutation bus on edits)
+    void getDocs(query(collection(db, 'productCosts'), orderBy(documentId()), limit(PRODUCT_PAGE_SIZE)))
+      .then((snap) => {
+        if (cancelled) return;
         const next: Record<string, number> = {};
         for (const d of snap.docs) {
           const raw = Number(d.data().costPrice);
@@ -627,25 +762,31 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           }
         }
         setLiveProductCosts(next);
-      },
-      (err) => {
+      })
+      .catch((err) => {
+        if (cancelled) return;
         console.error(
           'Firestore Error: ',
           JSON.stringify(buildFirestoreErrorInfo(err, OperationType.LIST, 'productCosts')),
         );
-        setLiveProductCosts({});
-      },
-    );
+        if (isQuotaExceededError(err)) {
+          setFirebaseQuotaExceeded(true);
+        }
+      });
     return () => {
+      cancelled = true;
       unsubOrders();
       if (unsubAdmins) unsubAdmins();
-      unsubCosts();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authReady, user, isAdmin, canEditAdmin]);
+  }, [authReady, user, isAdmin, canEditAdmin, route]);
 
   const loadMoreProducts = useCallback(async () => {
-    if (loadingMoreProducts || !hasMoreProducts || !lastProductDocRef.current) return;
+    if (loadingMoreProducts || !hasMoreProducts) return;
+    if (!lastProductDocRef.current) {
+      await fetchProductsInitial(true);
+      if (!lastProductDocRef.current) return;
+    }
     setLoadingMoreProducts(true);
     try {
       const page = await fetchProductsPage(lastProductDocRef.current, PRODUCT_PAGE_SIZE);
@@ -659,7 +800,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           for (const p of page.products) byId.set(p.id, p);
           return Array.from(byId.values());
         });
-        if (isAdmin) {
+        if (isAdmin && route === '/admin') {
           const loadedCosts = await fetchProductCostsByIdsAdmin(page.products.map((p) => p.id));
           if (Object.keys(loadedCosts).length > 0) {
             setExtraProductCosts((prev) => ({ ...prev, ...loadedCosts }));
@@ -669,7 +810,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setLoadingMoreProducts(false);
     }
-  }, [loadingMoreProducts, hasMoreProducts, isAdmin]);
+  }, [loadingMoreProducts, hasMoreProducts, fetchProductsInitial, isAdmin, route]);
 
   const loadMoreOrders = useCallback(async () => {
     if (loadingMoreOrders || !hasMoreOrders || !lastOrderDocRef.current) return;
@@ -1146,6 +1287,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       hasMoreProducts,
       loadingMoreProducts,
       loadMoreProducts,
+      refreshCatalog,
       usingSeedFallback,
       storeConfig,
       customerOrders,
@@ -1202,6 +1344,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       activeFilterCount,
       resetCollectionFilters,
       firebaseOffline,
+      firebaseQuotaExceeded,
+      firebaseQuotaExceeded,
       isTextEditMode,
       selectedTextKey,
       selectedTextMeta,
@@ -1242,6 +1386,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       hasMoreProducts,
       loadingMoreProducts,
       loadMoreProducts,
+      refreshCatalog,
       usingSeedFallback,
       storeConfig,
       customerOrders,

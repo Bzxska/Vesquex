@@ -165,6 +165,52 @@ export async function compressProductImageFile(
   );
 }
 
+/**
+ * Re-compresses an existing data:image/... URI into a compact WebP/JPEG data URI
+ * strictly <= maxChars to dramatically cut Firestore Enterprise 4 KiB read-unit consumption.
+ */
+export async function recompressDataUrlImage(
+  dataUrl: string,
+  options: { maxChars: number; maxDimension?: number; lang?: AppLanguage },
+): Promise<string> {
+  if (!dataUrl || !dataUrl.startsWith('data:image/') || dataUrl.length <= options.maxChars) {
+    return dataUrl;
+  }
+  const lang = options.lang ?? 'mn';
+  const img = await loadImageElement(dataUrl, lang);
+  let targetDim = options.maxDimension ?? 720;
+  const preserveAlpha = dataUrl.startsWith('data:image/png') || dataUrl.startsWith('data:image/webp');
+  const mimeCandidates = preserveAlpha ? ['image/webp', 'image/jpeg'] : ['image/webp', 'image/jpeg'];
+
+  for (let pass = 0; pass < 6; pass++) {
+    const scale = Math.min(1, targetDim / Math.max(img.width, img.height));
+    const width = Math.max(1, Math.round(img.width * scale));
+    const height = Math.max(1, Math.round(img.height * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return dataUrl;
+
+    ctx.clearRect(0, 0, width, height);
+    ctx.drawImage(img, 0, 0, width, height);
+
+    for (const mime of mimeCandidates) {
+      for (const quality of [0.76, 0.66, 0.56, 0.46, 0.36]) {
+        const encoded = canvas.toDataURL(mime, quality);
+        if (encoded.length <= options.maxChars && encoded.length < dataUrl.length) {
+          return encoded;
+        }
+      }
+    }
+
+    targetDim = Math.round(targetDim * 0.78);
+  }
+
+  return dataUrl;
+}
+
 export interface ImageBlobCompressOptions {
   maxBytes?: number;
   maxDimension?: number;

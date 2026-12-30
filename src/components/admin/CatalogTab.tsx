@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowDown, ArrowUp, Calendar, Check, Plus, Trash2, Upload, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Calendar, Check, Plus, RefreshCw, Sparkles, Trash2, Upload, X } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import {
   deleteProductAdmin,
@@ -18,6 +18,7 @@ import type {
   TopSizeRow,
 } from '../../types/vesquex';
 import { formatMnt, getProductColorOptions, sanitizeDocId } from '../../utils/commerce';
+import { recompressDataUrlImage } from '../../utils/imageProcessing';
 import { normalizeCustomSizeChartData } from '../../utils/sizing';
 import { formatLocalizedDateTime, tx } from '../../utils/i18n';
 import { GarmentVisual } from '../GarmentVisual';
@@ -62,6 +63,7 @@ export function CatalogTab() {
     hasMoreProducts,
     loadingMoreProducts,
     loadMoreProducts,
+    refreshCatalog,
     productCosts,
     usingSeedFallback,
     storeConfig,
@@ -78,6 +80,8 @@ export function CatalogTab() {
   const [variantUploadIdx, setVariantUploadIdx] = useState<number | null>(null);
   const [pendingDeleteUrls, setPendingDeleteUrls] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const [optimizingPhotos, setOptimizingPhotos] = useState(false);
+  const [refreshingCatalog, setRefreshingCatalog] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [modalFeedback, setModalFeedback] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
 
@@ -168,8 +172,8 @@ export function CatalogTab() {
       const prevUrl = editing.imageUrl;
       const result = await uploadProductImageToStorage(file, productIdHint, {
         removeBackground: removeBg,
-        maxCharsFallback: 130000,
-        maxDimensionFallback: 880,
+        maxCharsFallback: 48000,
+        maxDimensionFallback: 720,
         lang,
         onProgress: (pct) => setPrimaryUploadPct(pct),
       });
@@ -203,8 +207,8 @@ export function CatalogTab() {
       const prevUrl = editing.hoverImageUrl;
       const result = await uploadProductImageToStorage(file, productIdHint, {
         removeBackground: removeBg,
-        maxCharsFallback: 115000,
-        maxDimensionFallback: 840,
+        maxCharsFallback: 42000,
+        maxDimensionFallback: 680,
         lang,
         onProgress: (pct) => setHoverUploadPct(pct),
       });
@@ -237,8 +241,8 @@ export function CatalogTab() {
     try {
       const result = await uploadProductImageToStorage(file, productIdHint, {
         removeBackground: removeBg,
-        maxCharsFallback: 85000,
-        maxDimensionFallback: 680,
+        maxCharsFallback: 36000,
+        maxDimensionFallback: 600,
         lang,
       });
       setEditing((prev) => {
@@ -535,6 +539,147 @@ export function CatalogTab() {
     });
   };
 
+  const oversizedPhotoProductsCount = products.filter((p) => {
+    const primaryBig = Boolean(p.imageUrl?.startsWith('data:image/') && p.imageUrl.length > 55000);
+    const hoverBig = Boolean(p.hoverImageUrl?.startsWith('data:image/') && p.hoverImageUrl.length > 48000);
+    const variantBig = (p.colors ?? []).some(
+      (c) => Boolean(c.imageUrl?.startsWith('data:image/') && c.imageUrl.length > 42000),
+    );
+    const galleryBig = (p.galleryUrls ?? []).some(
+      (u) => Boolean(u.startsWith('data:image/') && u.length > 42000),
+    );
+    return primaryBig || hoverBig || variantBig || galleryBig;
+  }).length;
+
+  const handleRefreshCatalog = async () => {
+    if (refreshingCatalog) return;
+    setRefreshingCatalog(true);
+    try {
+      await refreshCatalog(true);
+      setFeedback(tx(lang, 'Каталогийг серверээс шинэчиллээ.', 'Refreshed catalog from server.'));
+    } finally {
+      setRefreshingCatalog(false);
+    }
+  };
+
+  const handleOptimizeAllPhotos = async () => {
+    if (!canEditAdmin || optimizingPhotos) return;
+    setOptimizingPhotos(true);
+    setFeedback(null);
+    let updatedCount = 0;
+    let savedBytes = 0;
+    try {
+      for (const product of products) {
+        let changed = false;
+        let nextImageUrl = product.imageUrl;
+        let nextHoverUrl = product.hoverImageUrl;
+        let nextColors = product.colors;
+        let nextGallery = product.galleryUrls;
+
+        if (nextImageUrl?.startsWith('data:image/') && nextImageUrl.length > 55000) {
+          const compact = await recompressDataUrlImage(nextImageUrl, {
+            maxChars: 48000,
+            maxDimension: 720,
+            lang,
+          });
+          if (compact.length < nextImageUrl.length) {
+            savedBytes += nextImageUrl.length - compact.length;
+            nextImageUrl = compact;
+            changed = true;
+          }
+        }
+
+        if (nextHoverUrl?.startsWith('data:image/') && nextHoverUrl.length > 48000) {
+          const compact = await recompressDataUrlImage(nextHoverUrl, {
+            maxChars: 42000,
+            maxDimension: 680,
+            lang,
+          });
+          if (compact.length < nextHoverUrl.length) {
+            savedBytes += nextHoverUrl.length - compact.length;
+            nextHoverUrl = compact;
+            changed = true;
+          }
+        }
+
+        if (nextColors && nextColors.length > 0) {
+          const updatedVariants: ProductColorVariant[] = [];
+          for (const variant of nextColors) {
+            if (variant.imageUrl?.startsWith('data:image/') && variant.imageUrl.length > 42000) {
+              const compact = await recompressDataUrlImage(variant.imageUrl, {
+                maxChars: 36000,
+                maxDimension: 600,
+                lang,
+              });
+              if (compact.length < variant.imageUrl.length) {
+                savedBytes += variant.imageUrl.length - compact.length;
+                updatedVariants.push({ ...variant, imageUrl: compact });
+                changed = true;
+                continue;
+              }
+            }
+            updatedVariants.push(variant);
+          }
+          nextColors = updatedVariants;
+        }
+
+        if (nextGallery && nextGallery.length > 0) {
+          const updatedGallery: string[] = [];
+          for (const url of nextGallery) {
+            if (url.startsWith('data:image/') && url.length > 42000) {
+              const compact = await recompressDataUrlImage(url, {
+                maxChars: 36000,
+                maxDimension: 600,
+                lang,
+              });
+              if (compact.length < url.length) {
+                savedBytes += url.length - compact.length;
+                updatedGallery.push(compact);
+                changed = true;
+                continue;
+              }
+            }
+            updatedGallery.push(url);
+          }
+          nextGallery = updatedGallery;
+        }
+
+        if (changed) {
+          await saveProductAdmin(
+            {
+              ...product,
+              imageUrl: nextImageUrl,
+              hoverImageUrl: nextHoverUrl,
+              colors: nextColors,
+              galleryUrls: nextGallery,
+            },
+            usingSeedFallback,
+          );
+          updatedCount += 1;
+        }
+      }
+
+      const savedKb = Math.round(savedBytes / 1024);
+      setFeedback(
+        updatedCount > 0
+          ? tx(
+              lang,
+              `${updatedCount} бүтээгдэхүүний зургийг оновчилж ~${savedKb} KB хэмнэлээ (Firestore уншилтын зарцуулалт эрс багасна).`,
+              `Optimized photos on ${updatedCount} product(s), saving ~${savedKb} KB per catalog load.`,
+            )
+          : tx(lang, 'Бүх бүтээгдэхүүний зураг аль хэдийн оновчлогдсон байна.', 'All product photos are already compact.'),
+      );
+    } catch (err: unknown) {
+      setFeedback(
+        err instanceof Error
+          ? err.message
+          : tx(lang, 'Зураг оновчлох үед алдаа гарлаа.', 'Photo optimization failed.'),
+      );
+    } finally {
+      setOptimizingPhotos(false);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -545,12 +690,40 @@ export function CatalogTab() {
           <p className="text-xs text-[#9D9FAA]">
             {tx(
               lang,
-              `${products.length} бүтээгдэхүүн Vesquex өгөгдлийн сантай шууд холбоотой байна. (Сүүлийн 1 бүтээгдэхүүнийг устгах боломжгүй)`,
-              `${products.length} product(s) synced live with Vesquex database. (At least 1 must remain)`,
+              `${products.length} бүтээгдэхүүн Vesquex өгөгдлийн сантай холбоотой (кэш + хэмнэлттэй уншилт идэвхтэй).`,
+              `${products.length} product(s) connected to Vesquex database (cached quota-saver active).`,
             )}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void handleRefreshCatalog()}
+            disabled={refreshingCatalog}
+            className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#0B0B10] border border-white/20 text-[#E5E7F0] hover:border-white/50 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshingCatalog ? 'animate-spin' : ''}`} />
+            <span>{tx(lang, 'Шинэчлэх', 'Refresh')}</span>
+          </button>
+          {canEditAdmin && oversizedPhotoProductsCount > 0 && (
+            <button
+              type="button"
+              onClick={() => void handleOptimizeAllPhotos()}
+              disabled={optimizingPhotos}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#1B0D12] border border-[#FF4D5A]/55 text-[#FFD6DC] hover:bg-[#2A1018] hover:border-[#FF4D5A] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#FF4D5A]" />
+              <span>
+                {optimizingPhotos
+                  ? tx(lang, 'Оновчилж байна...', 'Optimizing...')
+                  : tx(
+                      lang,
+                      `Зураг оновчлох (${oversizedPhotoProductsCount})`,
+                      `Optimize Photos (${oversizedPhotoProductsCount})`,
+                    )}
+              </span>
+            </button>
+          )}
           {canEditAdmin && (
             <button
               type="button"

@@ -22,6 +22,7 @@ import {
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
 import { db, isFirebaseConfigured } from './firebase';
+import { emitCatalogMutation } from './catalogCache';
 import { handleFirestoreError, OperationType } from './firestoreError';
 import { BOOTSTRAPPED_ADMINS, DEFAULT_STORE_CONFIG, SEED_PRODUCTS } from '../data/seedData';
 import type {
@@ -965,6 +966,7 @@ export async function createBankTransferOrder(input: CreateOrderInput): Promise<
         };
       });
 
+      emitCatalogMutation({ type: 'products_dirty' });
       return createdOrder;
     } catch (error) {
       if (error instanceof Error && error.message === '__ORDER_NUMBER_COLLISION__') {
@@ -1340,6 +1342,9 @@ export async function updateOrderStatusAdmin(
     }
   }
 
+  if (stockAction !== 'unchanged') {
+    emitCatalogMutation({ type: 'products_dirty' });
+  }
   return { stockAction };
 }
 
@@ -1664,6 +1669,12 @@ async function ensureSeedPersistedBeforeMutation(excludeId?: string): Promise<vo
   await batch.commit();
 }
 
+function isNotFoundFirestoreError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const code = 'code' in err ? String((err as { code?: unknown }).code ?? '') : '';
+  return code === 'not-found';
+}
+
 export async function saveProductAdmin(
   product: Omit<Product, 'createdAtMs' | 'updatedAtMs'>,
   isEditingSeedFallback = false,
@@ -1673,20 +1684,50 @@ export async function saveProductAdmin(
     await ensureSeedPersistedBeforeMutation(docId);
   }
   const ref = doc(db, 'products', docId);
-  const existing = await getDoc(ref);
+  const likelyExisting = Boolean(product.id && !isEditingSeedFallback);
+  let didCreate = false;
   try {
-    if (existing.exists()) {
-      await updateDoc(ref, buildProductWriteFields(product, false));
+    if (likelyExisting) {
+      try {
+        await updateDoc(ref, buildProductWriteFields(product, false));
+      } catch (updateErr) {
+        if (isNotFoundFirestoreError(updateErr)) {
+          didCreate = true;
+          await setDoc(ref, buildProductWriteFields(product, true));
+        } else {
+          throw updateErr;
+        }
+      }
     } else {
-      await setDoc(ref, buildProductWriteFields(product, true));
+      const existing = await getDoc(ref);
+      if (existing.exists()) {
+        await updateDoc(ref, buildProductWriteFields(product, false));
+      } else {
+        didCreate = true;
+        await setDoc(ref, buildProductWriteFields(product, true));
+      }
     }
   } catch (error) {
     handleFirestoreError(
       error,
-      existing.exists() ? OperationType.UPDATE : OperationType.CREATE,
+      didCreate ? OperationType.CREATE : OperationType.UPDATE,
       `products/${docId}`,
     );
   }
+  const nowStamp = Date.now();
+  emitCatalogMutation({
+    type: 'product_saved',
+    product: {
+      ...product,
+      id: docId,
+      stock: deriveProductStock({
+        sizes: product.sizes,
+        stock: product.stock,
+        sizeStock: product.sizeStock,
+      }),
+      updatedAtMs: nowStamp,
+    },
+  });
   return docId;
 }
 
@@ -1703,6 +1744,7 @@ export async function deleteProductAdmin(
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `products/${docId}`);
   }
+  emitCatalogMutation({ type: 'product_deleted', productId: docId });
 }
 
 export async function saveProductCostAdmin(productId: string, costPrice: number): Promise<void> {
@@ -1717,6 +1759,7 @@ export async function saveProductCostAdmin(productId: string, costPrice: number)
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `productCosts/${docId}`);
   }
+  emitCatalogMutation({ type: 'cost_saved', productId: docId, costPrice: clamped });
 }
 
 export async function deleteProductCostAdmin(productId: string): Promise<void> {
@@ -1727,6 +1770,7 @@ export async function deleteProductCostAdmin(productId: string): Promise<void> {
   } catch {
     // Non-fatal if no cost document exists yet for this product
   }
+  emitCatalogMutation({ type: 'cost_deleted', productId: docId });
 }
 
 export async function seedDefaultCatalogAdmin(): Promise<number> {
@@ -1740,13 +1784,12 @@ export async function seedDefaultCatalogAdmin(): Promise<number> {
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'products');
   }
+  emitCatalogMutation({ type: 'products_dirty' });
   return SEED_PRODUCTS.length;
 }
 
 export async function saveStoreConfigAdmin(config: StoreConfig): Promise<void> {
   const ref = doc(db, 'storeConfig', 'main');
-  const existingSnap = await getDoc(ref);
-  const existingData = existingSnap.exists() ? existingSnap.data() : {};
 
   // Clamp siteContent to max 160 keys, each value <= 400 chars
   const cleanSiteContent: Record<string, string> = {};
@@ -1810,36 +1853,45 @@ export async function saveStoreConfigAdmin(config: StoreConfig): Promise<void> {
     updatedAt: serverTimestamp(),
   };
 
-  // Persist layout fields when provided on config (e.g. JSON import), otherwise preserve existing
+  // Update preserves omitted top-level fields automatically (no pre-save getDoc needed).
   if (config.textOffsets !== undefined) {
     payload.textOffsets = config.textOffsets;
-  } else if (existingData.textOffsets !== undefined) {
-    payload.textOffsets = existingData.textOffsets;
   }
   if (config.textStyles !== undefined) {
     payload.textStyles = config.textStyles;
-  } else if (existingData.textStyles !== undefined) {
-    payload.textStyles = existingData.textStyles;
   }
   if (config.customTexts !== undefined) {
     payload.customTexts = config.customTexts;
-  } else if (existingData.customTexts !== undefined) {
-    payload.customTexts = existingData.customTexts;
   }
 
+  let didCreate = false;
   try {
-    if (existingSnap.exists()) {
+    try {
       await updateDoc(ref, payload);
-    } else {
-      await setDoc(ref, payload);
+    } catch (updateErr) {
+      if (isNotFoundFirestoreError(updateErr)) {
+        didCreate = true;
+        await setDoc(ref, payload);
+      } else {
+        throw updateErr;
+      }
     }
   } catch (error) {
     handleFirestoreError(
       error,
-      existingSnap.exists() ? OperationType.UPDATE : OperationType.CREATE,
+      didCreate ? OperationType.CREATE : OperationType.UPDATE,
       'storeConfig/main',
     );
   }
+
+  emitCatalogMutation({
+    type: 'config_saved',
+    config: {
+      ...config,
+      siteContent: cleanSiteContent,
+      updatedAtMs: Date.now(),
+    },
+  });
 }
 
 export async function addAdminUser(
@@ -1894,8 +1946,8 @@ export function mapAdminDoc(uid: string, data: DocumentData): AdminRecord {
   };
 }
 
-export const PRODUCT_PAGE_SIZE = 200;
-export const ORDER_PAGE_SIZE = 500;
+export const PRODUCT_PAGE_SIZE = 40;
+export const ORDER_PAGE_SIZE = 50;
 
 export async function fetchProductsPage(
   afterDoc: QueryDocumentSnapshot<DocumentData>,
