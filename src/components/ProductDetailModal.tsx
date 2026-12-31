@@ -6,9 +6,11 @@ import type { ProductMedia } from '../types/vesquex';
 import {
   formatMnt,
   getDiscountPercent,
+  getOrderableSizeLimit,
   getProductColorOptions,
   getSizeStock,
   isProductLive,
+  isSizePreorder,
 } from '../utils/commerce';
 import { formatLocalizedDateTime, tx } from '../utils/i18n';
 import { renderCategoryLabel } from './CategoryLabel';
@@ -132,10 +134,12 @@ export function ProductDetailModal() {
 
   const isLive = isProductLive(activeProduct, nowMs);
   const sizeStock = getSizeStock(activeProduct, selectedSize);
+  const orderableLimit = getOrderableSizeLimit(activeProduct, selectedSize);
+  const isSelectedSizePreorder = isSizePreorder(activeProduct, selectedSize);
   const alreadyInCart = cart
     .filter((c) => c.productId === activeProduct.id && c.size === selectedSize)
     .reduce((sum, c) => sum + c.quantity, 0);
-  const remainingAddable = Math.max(0, sizeStock - alreadyInCart);
+  const remainingAddable = Math.max(0, orderableLimit - alreadyInCart);
 
   const chartData = getEffectiveSizeChartData(activeProduct, storeConfig.sizeCharts);
 
@@ -165,9 +169,9 @@ export function ProductDetailModal() {
     }
     if (remainingAddable <= 0) {
       setFeedback(
-        sizeStock <= 0
+        orderableLimit <= 0
           ? tx(lang, 'Энэ хэмжээ дууссан байна.', 'Selected size is out of stock.')
-          : activeProduct.unlimitedStock
+          : activeProduct.unlimitedStock || activeProduct.allowPreorder
             ? tx(lang, 'Энэ хэмжээг нэмж чадсангүй.', 'Could not add more of this size.')
             : tx(
                 lang,
@@ -449,7 +453,9 @@ export function ProductDetailModal() {
                         ? tx(lang, 'Бэлэн', 'In stock')
                         : sizeStock > 0
                           ? tx(lang, `${sizeStock} ш бэлэн`, `${sizeStock} in stock`)
-                          : tx(lang, 'Дууссан', 'Sold Out')}
+                          : selectedProduct.allowPreorder
+                            ? tx(lang, 'Урьдчилсан захиалга', 'Pre-order')
+                            : tx(lang, 'Дууссан', 'Sold Out')}
                       )
                     </span>
                   )}
@@ -467,7 +473,8 @@ export function ProductDetailModal() {
               <div className="grid grid-cols-4 gap-2">
                 {selectedProduct.sizes.map((sz) => {
                   const st = getSizeStock(selectedProduct, sz);
-                  const isOos = st <= 0;
+                  const isPreorderSz = isSizePreorder(selectedProduct, sz);
+                  const isOos = st <= 0 && !isPreorderSz;
                   const active = selectedSize === sz;
                   return (
                     <button
@@ -484,7 +491,9 @@ export function ProductDetailModal() {
                           ? 'border-white/10 bg-[#06060A] text-[#555766] line-through cursor-not-allowed'
                           : active
                             ? 'y2k-chrome-btn border-[#FFFFFF] cursor-pointer'
-                            : 'border-white/15 bg-[#06060A] text-[#F5F6FA] hover:border-[#FF4D5A] cursor-pointer'
+                            : isPreorderSz
+                              ? 'border-white/15 border-dashed bg-[#06060A] text-[#C8CAD6] hover:border-[#FF4D5A] cursor-pointer'
+                              : 'border-white/15 bg-[#06060A] text-[#F5F6FA] hover:border-[#FF4D5A] cursor-pointer'
                       }`}
                     >
                       {sz}
@@ -492,6 +501,15 @@ export function ProductDetailModal() {
                   );
                 })}
               </div>
+              {activeProduct.allowPreorder && !activeProduct.unlimitedStock && sizeStock > 0 && quantity > sizeStock && (
+                <p className="mt-2 text-[11px] text-[#9D9FAA]">
+                  {tx(
+                    lang,
+                    `${sizeStock} ш бэлэн, үлдсэн ${quantity - sizeStock} ш нь урьдчилсан захиалгаар орно.`,
+                    `${sizeStock} in stock; remaining ${quantity - sizeStock} will be pre-ordered.`,
+                  )}
+                </p>
+              )}
             </div>
 
             {!isLive && (
@@ -534,17 +552,19 @@ export function ProductDetailModal() {
 
               <button
                 type="button"
-                disabled={!isLive || sizeStock <= 0 || remainingAddable <= 0}
+                disabled={!isLive || orderableLimit <= 0 || remainingAddable <= 0}
                 onClick={handleAdd}
                 className="y2k-chamfer y2k-chrome-btn flex-1 py-3 px-5 text-sm font-bold disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
               >
                 {!isLive
                   ? tx(lang, 'Нээлт хүлээгдэж байна', 'Drop Scheduled')
-                  : sizeStock <= 0
+                  : orderableLimit <= 0
                     ? tx(lang, 'Дууссан', 'Sold Out')
                     : remainingAddable <= 0
                       ? tx(lang, 'Боломжит үлдэгдэл сагсанд орсон', 'Max Stock in Bag')
-                      : `${tx(lang, 'Сагсанд хийх', 'Add to Bag')} · ${formatMnt(selectedProduct.price * quantity)}`}
+                      : isSelectedSizePreorder
+                        ? `${tx(lang, 'Урьдчилсан захиалга', 'Pre-order')} · ${formatMnt(selectedProduct.price * quantity)}`
+                        : `${tx(lang, 'Сагсанд хийх', 'Add to Bag')} · ${formatMnt(selectedProduct.price * quantity)}`}
               </button>
             </div>
 

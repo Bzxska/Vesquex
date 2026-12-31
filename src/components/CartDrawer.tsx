@@ -1,7 +1,14 @@
 import React from 'react';
 import { AlertTriangle, ArrowRight, Minus, Plus, Trash2, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { calculateCheckoutTotals, formatMnt, getCartItemKey, getSizeStock } from '../utils/commerce';
+import {
+  calculateCheckoutTotals,
+  formatMnt,
+  getCartItemKey,
+  getOrderableSizeLimit,
+  getSizeStock,
+  isSizePreorder,
+} from '../utils/commerce';
 import { localizeSeedText, tx } from '../utils/i18n';
 import { GarmentVisual } from './GarmentVisual';
 
@@ -149,7 +156,14 @@ export function CartDrawer() {
           ) : (
             cart.map((item) => {
               const liveProduct = products.find((p) => p.id === item.productId);
-              const maxStock = liveProduct ? getSizeStock(liveProduct, item.size) : item.quantity;
+              const maxStock = liveProduct ? getOrderableSizeLimit(liveProduct, item.size) : item.quantity;
+              const onHandStock = liveProduct ? getSizeStock(liveProduct, item.size) : item.quantity;
+              const isPreorderItem = Boolean(
+                liveProduct &&
+                  !liveProduct.unlimitedStock &&
+                  liveProduct.allowPreorder &&
+                  (isSizePreorder(liveProduct, item.size) || item.quantity > onHandStock),
+              );
               const itemName = localizeSeedText(item.name, lang);
               const key = getCartItemKey(item.productId, item.size, item.color);
               const isBlocked = blockedCartKeys.includes(key);
@@ -187,6 +201,18 @@ export function CartDrawer() {
                     <p className="text-xs text-[#9899A6] font-mono mt-0.5">
                       {item.color ? `${item.color} · ` : ''}
                       {tx(lang, 'Хэмжээ', 'Size')} {item.size}
+                      {isPreorderItem && (
+                        <span className="ml-1.5 text-[#FF8A95]">
+                          ·{' '}
+                          {onHandStock > 0
+                            ? tx(
+                                lang,
+                                `${onHandStock} бэлэн, ${item.quantity - onHandStock} урьдчилсан`,
+                                `${onHandStock} in stock, ${item.quantity - onHandStock} pre-order`,
+                              )
+                            : tx(lang, 'Урьдчилсан захиалга', 'Pre-order')}
+                        </span>
+                      )}
                     </p>
 
                     {isBlocked ? (

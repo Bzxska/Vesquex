@@ -21,6 +21,7 @@
         "active": { "type": "boolean" },
         "sizeStock": { "type": "object", "description": "Optional per-size stock map, max 10 keys" },
         "unlimitedStock": { "type": "boolean", "description": "Optional flag indicating no finite stock number (unlimited/made-to-order)" },
+        "allowPreorder": { "type": "boolean", "description": "Optional flag allowing customers to pre-order a size once its on-hand stock reaches 0" },
         "featured": { "type": "boolean" },
         "displayOrder": { "type": "number" },
         "dropTag": { "type": "string", "maxLength": 40 },

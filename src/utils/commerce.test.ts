@@ -14,10 +14,12 @@ import {
   normalizeInstagramUsername,
   formatShippingAddress,
   generateOrderNumber,
+  getOrderableSizeLimit,
   getProductColorOptions,
   getSizeStock,
   isProductLive,
   isProductSoldOut,
+  isSizePreorder,
   isValidMongolianPhone,
   normalizePhone,
   reconcileCartWithProducts,
@@ -501,6 +503,56 @@ test('unlimitedStock reports sizes available with no sold-out state and ignores 
   };
   assert.equal(isProductSoldOut(finiteZero), true);
   assert.equal(getSizeStock(finiteZero, 'M'), 0);
+  assert.equal(getOrderableSizeLimit(finiteZero, 'M'), 0);
+  assert.equal(isSizePreorder(finiteZero, 'M'), false);
+});
+
+test('allowPreorder preserves real on-hand stock while keeping zero-stock sizes orderable', () => {
+  const mixed = {
+    ...SEED_PRODUCTS[0],
+    sizes: ['S', 'M', 'L'],
+    stock: 2,
+    sizeStock: { S: 0, M: 2, L: 0 },
+    unlimitedStock: false,
+    allowPreorder: true,
+    active: true,
+    publishAtMs: undefined,
+  };
+
+  assert.equal(isProductSoldOut(mixed), false);
+  assert.equal(getSizeStock(mixed, 'S'), 0);
+  assert.equal(getSizeStock(mixed, 'M'), 2);
+  assert.equal(getOrderableSizeLimit(mixed, 'S'), 99);
+  assert.equal(getOrderableSizeLimit(mixed, 'M'), 99);
+  assert.equal(getOrderableSizeLimit(mixed, 'XXL'), 0);
+  assert.equal(isSizePreorder(mixed, 'S'), true);
+  assert.equal(isSizePreorder(mixed, 'M'), false);
+  assert.equal(isSizePreorder(mixed, 'XXL'), false);
+
+  const allZeroPreorder = {
+    ...mixed,
+    stock: 0,
+    sizeStock: { S: 0, M: 0, L: 0 },
+  };
+  assert.equal(isProductSoldOut(allZeroPreorder), false);
+  assert.equal(isSizePreorder(allZeroPreorder, 'M'), true);
+
+  const cart: CartItem[] = [
+    {
+      productId: allZeroPreorder.id,
+      sku: allZeroPreorder.sku,
+      name: allZeroPreorder.name,
+      category: allZeroPreorder.category,
+      size: 'M',
+      unitPrice: allZeroPreorder.price,
+      quantity: 3,
+      garmentType: allZeroPreorder.garmentType,
+      motifType: allZeroPreorder.motifType,
+    },
+  ];
+  const reconciled = reconcileCartWithProducts(cart, [allZeroPreorder], Date.now(), 'en');
+  assert.equal(reconciled.blockedItemKeys.length, 0);
+  assert.equal(reconciled.items[0].quantity, 3);
 });
 
 test('getProductColorOptions prepends main photo color and deduplicates extras', () => {

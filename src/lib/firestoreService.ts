@@ -60,7 +60,7 @@ import {
   deriveProductStock,
   generateOrderId,
   generateOrderNumber,
-  getSizeStock,
+  getOrderableSizeLimit,
   isProductLive,
   isValidInstagramUsername,
   normalizeInstagramUsername,
@@ -141,6 +141,7 @@ export function mapProductDoc(id: string, data: DocumentData): Product {
     colors,
     sizeStock,
     unlimitedStock: typeof data.unlimitedStock === 'boolean' ? data.unlimitedStock : undefined,
+    allowPreorder: typeof data.allowPreorder === 'boolean' ? data.allowPreorder : undefined,
     stock: deriveProductStock({ sizes, stock: rawStock, sizeStock }),
     active: Boolean(data.active ?? true),
     featured: typeof data.featured === 'boolean' ? data.featured : undefined,
@@ -635,7 +636,7 @@ export async function createBankTransferOrder(input: CreateOrderInput): Promise<
             : `"${item.name}" бүтээгдэхүүн одоогоор борлуулалтанд байхгүй байна.`,
         );
       }
-      const available = getSizeStock(liveProduct, item.size);
+      const available = getOrderableSizeLimit(liveProduct, item.size);
       if (item.quantity > available) {
         throw new Error(
           lang === 'en'
@@ -812,7 +813,7 @@ export async function createBankTransferOrder(input: CreateOrderInput): Promise<
           const qtyRequested = Math.floor(item.quantity);
           const alreadyQueuedQty = sizeMap.get(item.size) ?? 0;
           const totalNeededForSize = alreadyQueuedQty + qtyRequested;
-          const available = getSizeStock(liveProduct, item.size);
+          const available = getOrderableSizeLimit(liveProduct, item.size);
 
           if (qtyRequested < 1 || totalNeededForSize > available) {
             throw new DomainCheckoutError(
@@ -899,7 +900,7 @@ export async function createBankTransferOrder(input: CreateOrderInput): Promise<
             ),
           );
 
-          if (recomputedStock >= rawStock && rawStock > 0) {
+          if (!currentProduct.allowPreorder && recomputedStock >= rawStock && rawStock > 0) {
             // Ensure Firestore rule incoming().stock < existing().stock passes even on mismatched legacy docs
             throw new DomainCheckoutError(
               lang === 'en'
@@ -1774,6 +1775,7 @@ function buildProductWriteFields(
   setOrDelete('colors', cleanColors);
   setOrDelete('sizeStock', hasSizeStock ? cleanSizeStock : undefined);
   setOrDelete('unlimitedStock', product.unlimitedStock ? true : undefined);
+  setOrDelete('allowPreorder', product.allowPreorder ? true : undefined);
   setOrDelete('featured', typeof product.featured === 'boolean' ? product.featured : undefined);
   setOrDelete(
     'displayOrder',

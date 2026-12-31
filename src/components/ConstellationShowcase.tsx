@@ -306,7 +306,7 @@ export function ConstellationShowcase({ products, onSelect }: ConstellationShowc
                   {formatMnt(product.price)}
                 </span>
               )}
-              {!soldOut && !product.unlimitedStock && product.stock <= 3 && (
+              {!soldOut && !product.unlimitedStock && product.stock > 0 && product.stock <= 3 && (
                 <>
                   <span aria-hidden="true" className="text-white/25">·</span>
                   <span className="font-mono text-[10px] font-semibold text-[#FF6B74]">
@@ -322,7 +322,9 @@ export function ConstellationShowcase({ products, onSelect }: ConstellationShowc
                   ? tx(lang, '1 хэмжээ', '1 Size')
                   : inStockSizes.length > 1
                     ? tx(lang, `${inStockSizes.length} хэмжээ`, `${inStockSizes.length} Sizes`)
-                    : tx(lang, 'Архив', 'Archive')}
+                    : product.allowPreorder
+                      ? tx(lang, 'Урьдчилсан захиалга', 'Pre-order')
+                      : tx(lang, 'Архив', 'Archive')}
                 {product.dropTag ? ` · ${product.dropTag}` : ''}
               </span>
             )}

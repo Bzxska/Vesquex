@@ -906,7 +906,21 @@ export function CatalogTab() {
                       ∞
                     </span>
                   ) : (
-                    p.stock
+                    <span className="inline-flex flex-col items-end leading-tight">
+                      <span>{p.stock}</span>
+                      {p.allowPreorder && (
+                        <span
+                          title={tx(
+                            lang,
+                            'Дуусахаар урьдчилсан захиалга авна',
+                            'Accepts pre-orders when stock hits 0',
+                          )}
+                          className="text-[10px] text-[#FF8A95]"
+                        >
+                          PO
+                        </span>
+                      )}
+                    </span>
                   )}
                 </td>
                 <td className="py-2.5 px-3">
@@ -1422,28 +1436,56 @@ export function CatalogTab() {
                   )}
                 </p>
               ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {editing.sizes.map((sz) => (
-                    <label key={sz} className="flex flex-col gap-1">
-                      <span className="font-mono text-[11px] text-[#9899A6]">
-                        {tx(lang, 'Үлдэгдэл', 'Stock')} ({sz})
+                <div className="flex flex-col gap-3">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {editing.sizes.map((sz) => (
+                      <label key={sz} className="flex flex-col gap-1">
+                        <span className="font-mono text-[11px] text-[#9899A6]">
+                          {tx(lang, 'Үлдэгдэл', 'Stock')} ({sz})
+                        </span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={100000}
+                          value={editing.sizeStock?.[sz] ?? 0}
+                          onChange={(e) => {
+                            const next = {
+                              ...(editing.sizeStock ?? {}),
+                              [sz]: Math.max(0, Number(e.target.value)),
+                            };
+                            setEditing({ ...editing, sizeStock: next });
+                          }}
+                          className="px-2.5 py-1.5 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#FFFFFF]"
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <label className="inline-flex items-start gap-2 text-[11px] text-[#C8CAD6] cursor-pointer select-none pt-1 border-t border-white/10">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(editing.allowPreorder)}
+                      onChange={(e) =>
+                        setEditing({ ...editing, allowPreorder: e.target.checked })
+                      }
+                      className="mt-0.5 accent-[#FF4D5A]"
+                    />
+                    <span className="flex flex-col gap-0.5">
+                      <span className="font-medium text-[#F2F3F7]">
+                        {tx(
+                          lang,
+                          'Дуусахаар урьдчилсан захиалга авах',
+                          'Allow pre-order when out of stock',
+                        )}
                       </span>
-                      <input
-                        type="number"
-                        min={0}
-                        max={100000}
-                        value={editing.sizeStock?.[sz] ?? 0}
-                        onChange={(e) => {
-                          const next = {
-                            ...(editing.sizeStock ?? {}),
-                            [sz]: Math.max(0, Number(e.target.value)),
-                          };
-                          setEditing({ ...editing, sizeStock: next });
-                        }}
-                        className="px-2.5 py-1.5 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#FFFFFF]"
-                      />
-                    </label>
-                  ))}
+                      <span className="text-[#8E90A0]">
+                        {tx(
+                          lang,
+                          'Бэлэн үлдэгдэл 0 хүртэл хасагдаад, түүнээс хойш автоматаар урьдчилсан захиалга авна.',
+                          'Orders deduct on-hand stock down to 0, then automatically accept pre-orders.',
+                        )}
+                      </span>
+                    </span>
+                  </label>
                 </div>
               )}
             </div>

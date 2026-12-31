@@ -219,10 +219,31 @@ export function getSizeStock(
   return 0;
 }
 
-export function isProductSoldOut(
-  product: Pick<Product, 'stock' | 'sizeStock' | 'sizes' | 'unlimitedStock'>,
+export function getOrderableSizeLimit(
+  product: Pick<Product, 'stock' | 'sizeStock' | 'sizes' | 'unlimitedStock' | 'allowPreorder'>,
+  size: string,
+): number {
+  if (!product.sizes.includes(size)) return 0;
+  if (product.unlimitedStock || product.allowPreorder) return 99;
+  return getSizeStock(product, size);
+}
+
+export function isSizePreorder(
+  product: Pick<Product, 'stock' | 'sizeStock' | 'sizes' | 'unlimitedStock' | 'allowPreorder'>,
+  size: string,
 ): boolean {
-  if (product.unlimitedStock) return false;
+  return Boolean(
+    !product.unlimitedStock &&
+      product.allowPreorder &&
+      product.sizes.includes(size) &&
+      getSizeStock(product, size) <= 0,
+  );
+}
+
+export function isProductSoldOut(
+  product: Pick<Product, 'stock' | 'sizeStock' | 'sizes' | 'unlimitedStock' | 'allowPreorder'>,
+): boolean {
+  if (product.unlimitedStock || product.allowPreorder) return false;
   return product.stock <= 0 || !product.sizes.some((sz) => getSizeStock(product, sz) > 0);
 }
 
@@ -425,7 +446,7 @@ export function reconcileCartWithProducts(
     }
 
     const resolvedImg = resolveProductColorImage(live, cleanColor);
-    const available = getSizeStock(live, item.size);
+    const available = getOrderableSizeLimit(live, item.size);
     if (available <= 0) {
       blockedItemKeys.push(key);
       notices.push(

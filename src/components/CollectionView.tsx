@@ -168,6 +168,7 @@ export function CollectionView() {
     selectedSize,
     selectedBrand,
     inStockOnly,
+    bestSellerOnly,
     activeFilterCount,
     resetCollectionFilters,
     setFilterDrawerOpen,
@@ -230,6 +231,9 @@ export function CollectionView() {
       if (inStockOnly && isProductSoldOut(p)) {
         return false;
       }
+      if (bestSellerOnly && !p.featured) {
+        return false;
+      }
       if (priceFilter === 'under_150' && p.price > 150000) {
         return false;
       }
@@ -282,6 +286,7 @@ export function CollectionView() {
     selectedBrand,
     selectedSize,
     inStockOnly,
+    bestSellerOnly,
     priceFilter,
     addedFilter,
     discountFilter,
@@ -299,6 +304,7 @@ export function CollectionView() {
     selectedBrand,
     selectedSize,
     inStockOnly,
+    bestSellerOnly,
     priceFilter,
     addedFilter,
     discountFilter,
@@ -387,6 +393,7 @@ export function CollectionView() {
     if (discountFilter.startsWith('promo:')) parts.push(discountFilter.slice(6));
     if (selectedSize !== 'ALL') parts.push(`${tx(lang, 'Хэмжээ', 'Size')}: ${selectedSize}`);
     if (inStockOnly) parts.push(tx(lang, 'Бэлэн байгаа', 'In Stock'));
+    if (bestSellerOnly) parts.push(tx(lang, 'Шилдэг борлуулалт', 'Best Sellers'));
     return parts;
   }, [
     collectionCategory,
@@ -397,6 +404,7 @@ export function CollectionView() {
     discountFilter,
     selectedSize,
     inStockOnly,
+    bestSellerOnly,
     lang,
   ]);
 
@@ -613,13 +621,13 @@ export function CollectionView() {
       <section className="relative overflow-x-clip w-full y2k-white-band">
         <AtelierWhiteBackdrop />
         <div className="relative z-10 max-w-[1600px] mx-auto px-3 sm:px-6 pt-2 pb-16">
-          {/* Compact Icon Trigger Bar (Opens Left Slide-Over Filter Drawer) */}
+          {/* Compact Trigger Bar (Opens Floating Right Filter Card) */}
           <div className="py-3.5 lg:sticky lg:top-[56px] lg:z-30 lg:bg-white/85 lg:backdrop-blur-md flex flex-wrap items-center justify-between gap-3 border-b border-[#EFE3E8]">
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
                 onClick={() => setFilterDrawerOpen(true)}
-                aria-label={tx(lang, 'Ангилал ба шүүлтүүр нээх', 'Open categories and filters')}
+                aria-label={tx(lang, 'Шүүлтүүр нээх', 'Open filters')}
                 className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 bg-white border border-[#D8DAE3] hover:border-[#050507] text-xs font-semibold text-[#050507] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <SlidersHorizontal className="w-4 h-4 text-[#D91E36]" aria-hidden="true" />
@@ -627,7 +635,7 @@ export function CollectionView() {
                   <EditableText
                     k="collectionFilterBtnLabel"
                     label={tx(lang, 'Цуглуулга: Шүүлтүүр товч', 'Filter Button Label')}
-                    fallback={tx(lang, 'Шүүлтүүр ба Ангилал', 'Filters & Categories')}
+                    fallback={tx(lang, 'Шүүлтүүр', 'Filters')}
                   />
                 </span>
                 {activeFilterCount > 0 && (
@@ -928,9 +936,11 @@ export function CollectionView() {
                               <span className="truncate">
                                 {inStockSizes.length > 0
                                   ? inStockSizes.join(' / ')
-                                  : tx(lang, 'Үлдэгдэлгүй', 'Out of Stock')}
+                                  : product.allowPreorder
+                                    ? tx(lang, 'Урьдчилсан захиалга', 'Pre-order')
+                                    : tx(lang, 'Үлдэгдэлгүй', 'Out of Stock')}
                               </span>
-                              {!soldOut && !product.unlimitedStock && product.stock <= 3 && (
+                              {!soldOut && !product.unlimitedStock && product.stock > 0 && product.stock <= 3 && (
                                 <span className="font-mono text-[10px] font-semibold text-[#D91E36] shrink-0">
                                   {tx(lang, `${product.stock} ш`, `${product.stock} left`)}
                                 </span>

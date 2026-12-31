@@ -61,7 +61,7 @@ import type {
 } from '../types/vesquex';
 import {
   getCartItemKey,
-  getSizeStock,
+  getOrderableSizeLimit,
   isProductLive,
   reconcileCartWithProducts,
   resolveProductColorImage,
@@ -153,6 +153,8 @@ interface StoreContextValue {
   setSelectedBrand: (brand: string) => void;
   inStockOnly: boolean;
   setInStockOnly: (val: boolean | ((prev: boolean) => boolean)) => void;
+  bestSellerOnly: boolean;
+  setBestSellerOnly: (val: boolean | ((prev: boolean) => boolean)) => void;
   activeFilterCount: number;
   resetCollectionFilters: () => void;
   firebaseOffline: boolean;
@@ -277,6 +279,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [selectedSize, setSelectedSize] = useState<string>('ALL');
   const [selectedBrand, setSelectedBrand] = useState<string>('ALL');
   const [inStockOnly, setInStockOnly] = useState<boolean>(false);
+  const [bestSellerOnly, setBestSellerOnly] = useState<boolean>(false);
 
   // Live inline text editor state (active only for verified admins/owners)
   const [isTextEditMode, setIsTextEditMode] = useState(false);
@@ -307,8 +310,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (selectedSize !== 'ALL') count += 1;
     if (selectedBrand !== 'ALL') count += 1;
     if (inStockOnly) count += 1;
+    if (bestSellerOnly) count += 1;
     return count;
-  }, [collectionCategory, priceFilter, addedFilter, discountFilter, selectedSize, selectedBrand, inStockOnly]);
+  }, [
+    collectionCategory,
+    priceFilter,
+    addedFilter,
+    discountFilter,
+    selectedSize,
+    selectedBrand,
+    inStockOnly,
+    bestSellerOnly,
+  ]);
 
   const resetCollectionFilters = useCallback(() => {
     setCollectionCategory('ALL');
@@ -318,6 +331,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setSelectedSize('ALL');
     setSelectedBrand('ALL');
     setInStockOnly(false);
+    setBestSellerOnly(false);
   }, []);
 
   const refreshNow = useCallback(() => {
@@ -1037,7 +1051,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
       const cleanColor = color?.trim() || product.colors?.[0]?.name || undefined;
       const targetKey = getCartItemKey(product.id, size, cleanColor);
-      const maxStock = getSizeStock(product, size);
+      const maxStock = getOrderableSizeLimit(product, size);
       if (maxStock <= 0) {
         return {
           ok: false,
@@ -1111,7 +1125,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       const liveProd = products.find((p) => p.id === productId);
-      const maxStock = liveProd ? getSizeStock(liveProd, size) : 99;
+      const maxStock = liveProd ? getOrderableSizeLimit(liveProd, size) : 99;
       const clamped = Math.min(maxStock, Math.floor(nextQty));
       if (clamped <= 0) {
         setCart((prev) =>
@@ -1411,6 +1425,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setSelectedBrand,
       inStockOnly,
       setInStockOnly,
+      bestSellerOnly,
+      setBestSellerOnly,
       activeFilterCount,
       resetCollectionFilters,
       firebaseOffline,
@@ -1497,6 +1513,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       selectedSize,
       selectedBrand,
       inStockOnly,
+      bestSellerOnly,
       activeFilterCount,
       resetCollectionFilters,
       firebaseOffline,

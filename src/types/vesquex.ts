@@ -70,6 +70,7 @@ export interface Product {
   active: boolean;
   sizeStock?: Record<string, number>;
   unlimitedStock?: boolean;
+  allowPreorder?: boolean;
   featured?: boolean;
   displayOrder?: number;
   dropTag?: string;

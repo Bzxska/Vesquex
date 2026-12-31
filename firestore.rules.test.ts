@@ -74,6 +74,8 @@ test('firestore.rules enforces Eight Pillars and Dirty Dozen security invariants
   assert.ok(rulesText.includes("'hoverImageUrl'"));
   assert.ok(rulesText.includes("'unlimitedStock'"));
   assert.ok(rulesText.includes('isUnlimited && incoming().stock == existing().stock'));
+  assert.ok(rulesText.includes("'allowPreorder'"));
+  assert.ok(rulesText.includes('isPreorderAllowed && incoming().stock <= existing().stock && incoming().stock >= 0'));
   assert.ok(rulesText.includes("(!('color' in data.items[0])"));
 
   // Admin & viewer private product cost price read rules (admin-only writes)

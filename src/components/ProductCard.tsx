@@ -141,9 +141,11 @@ export const ProductCard = React.memo(function ProductCard({ product, onSelect, 
             <span className="truncate">
               {inStockSizes.length > 0
                 ? `${tx(lang, 'Хэмжээ', 'Sizes')}: ${inStockSizes.join(' / ')}`
-                : tx(lang, 'Үлдэгдэлгүй', 'Out of Stock')}
+                : product.allowPreorder
+                  ? tx(lang, 'Урьдчилсан захиалга', 'Pre-order')
+                  : tx(lang, 'Үлдэгдэлгүй', 'Out of Stock')}
             </span>
-            {!soldOut && !product.unlimitedStock && product.stock <= 3 && (
+            {!soldOut && !product.unlimitedStock && product.stock > 0 && product.stock <= 3 && (
               <span
                 className={`font-mono text-[11px] font-semibold shrink-0 ${
                   isLight ? 'text-[#D91E36]' : 'text-[#FF5A67]'
