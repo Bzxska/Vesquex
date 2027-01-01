@@ -24,7 +24,6 @@ export function HomeView() {
     collectionCategory,
     priceFilter,
     addedFilter,
-    discountFilter,
     selectedSize,
     inStockOnly,
     activeFilterCount,
@@ -40,24 +39,6 @@ export function HomeView() {
   const activeProducts = useMemo(
     () => products.filter((p) => isProductLive(p, nowMs)),
     [products, nowMs],
-  );
-
-  const activePromos = useMemo(
-    () =>
-      storeConfig.promoCodes.filter((promo) => {
-        if (!promo.active) return false;
-        if (typeof promo.startsAtMs === 'number' && nowMs < promo.startsAtMs) return false;
-        if (typeof promo.expiresAtMs === 'number' && nowMs > promo.expiresAtMs) return false;
-        if (
-          typeof promo.maxUses === 'number' &&
-          promo.maxUses > 0 &&
-          (promo.usedCount ?? 0) >= promo.maxUses
-        ) {
-          return false;
-        }
-        return true;
-      }),
-    [storeConfig.promoCodes, nowMs],
   );
 
   const visibleArchive = useMemo(() => {
@@ -76,15 +57,6 @@ export function HomeView() {
         if (addedFilter === '30d' && ageMs > 30 * DAY_MS) return false;
         if (addedFilter === 'older' && ageMs <= 30 * DAY_MS) return false;
       }
-      if (discountFilter === 'eligible') {
-        if (!activePromos.some((promo) => !promo.minSubtotal || p.price >= promo.minSubtotal)) {
-          return false;
-        }
-      } else if (discountFilter.startsWith('promo:')) {
-        const code = discountFilter.slice(6);
-        const promo = activePromos.find((c) => c.code === code);
-        if (!promo || (promo.minSubtotal && p.price < promo.minSubtotal)) return false;
-      }
       return true;
     });
 
@@ -100,8 +72,6 @@ export function HomeView() {
     inStockOnly,
     priceFilter,
     addedFilter,
-    discountFilter,
-    activePromos,
     nowMs,
   ]);
 

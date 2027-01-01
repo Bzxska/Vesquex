@@ -1,12 +1,13 @@
 import type {
   AppLanguage,
+  AppliedBundleSummary,
   CartItem,
   Order,
   OrderItem,
   OrderStatus,
   Product,
+  ProductBundle,
   ProductColorVariant,
-  PromoCode,
   StoreConfig,
 } from '../types/vesquex';
 
@@ -142,27 +143,6 @@ export async function buildPhoneIgHash(
   return `ig_${hex.slice(0, 32)}`;
 }
 
-export async function buildPromoCustomerKey(
-  customerPhone: string,
-  customerEmail = '',
-): Promise<string | null> {
-  const cleanPhone = normalizePhone(customerPhone);
-  const cleanEmail = customerEmail.trim().toLowerCase();
-  const seed =
-    cleanPhone.length >= 8
-      ? `phone:${cleanPhone}`
-      : cleanEmail.includes('@')
-        ? `email:${cleanEmail}`
-        : '';
-  if (!seed) return null;
-  const encoded = new TextEncoder().encode(seed);
-  const hashBuffer = await globalThis.crypto.subtle.digest('SHA-256', encoded);
-  const hex = Array.from(new Uint8Array(hashBuffer))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-  return `cust_${hex.slice(0, 32)}`;
-}
-
 function randomFromAlphabet(alphabet: string, length: number): string {
   const bytes = new Uint8Array(length);
   if (globalThis.crypto?.getRandomValues) {
@@ -247,109 +227,173 @@ export function isProductSoldOut(
   return product.stock <= 0 || !product.sizes.some((sz) => getSizeStock(product, sz) > 0);
 }
 
-export interface PromoValidationResult {
+export interface BundlePricingSummary {
   valid: boolean;
-  code?: string;
-  discountAmount: number;
-  message: string;
+  products: Product[];
+  missingProductIds: string[];
+  hasUnavailableProduct: boolean;
+  hasSoldOutProduct: boolean;
+  retailTotal: number;
+  bundlePrice: number;
+  savings: number;
+  discountPercent: number;
 }
 
-export interface PromoValidationOptions {
-  nowMs?: number;
-  liveUsedCount?: number;
-  customerUses?: number;
-}
+export function getBundlePricing(
+  bundle: ProductBundle,
+  products: Product[],
+  nowMs: number = Date.now(),
+): BundlePricingSummary {
+  const uniqueIds = Array.from(new Set((bundle.productIds ?? []).filter(Boolean)));
+  const productById = new Map<string, Product>();
+  for (const p of products) {
+    productById.set(p.id, p);
+  }
 
-export function validateAndApplyPromo(
-  rawCode: string,
-  subtotal: number,
-  promoCodes: PromoCode[],
-  lang: AppLanguage = 'mn',
-  options?: PromoValidationOptions,
-): PromoValidationResult {
-  const nowMs = options?.nowMs ?? Date.now();
-  const cleanCode = rawCode.trim().toUpperCase();
-  if (!cleanCode) {
-    return {
-      valid: false,
-      discountAmount: 0,
-      message: lang === 'en' ? 'Enter a promo code.' : 'Промо кодоо оруулна уу.',
-    };
+  const matchedProducts: Product[] = [];
+  const missingProductIds: string[] = [];
+  let hasUnavailableProduct = false;
+  let hasSoldOutProduct = false;
+  let retailTotal = 0;
+
+  for (const pid of uniqueIds) {
+    const prod = productById.get(pid);
+    if (!prod) {
+      missingProductIds.push(pid);
+      hasUnavailableProduct = true;
+      continue;
+    }
+    matchedProducts.push(prod);
+    if (!isProductLive(prod, nowMs)) {
+      hasUnavailableProduct = true;
+    }
+    if (isProductSoldOut(prod)) {
+      hasSoldOutProduct = true;
+    }
+    retailTotal += Math.max(0, Math.round(prod.price));
   }
-  const match = promoCodes.find((p) => p.code.toUpperCase() === cleanCode);
-  if (!match || !match.active) {
-    return {
-      valid: false,
-      discountAmount: 0,
-      message: lang === 'en' ? 'Invalid or inactive promo code.' : 'Хүчингүй эсвэл идэвхгүй промо код байна.',
-    };
-  }
-  if (typeof match.startsAtMs === 'number' && nowMs < match.startsAtMs) {
-    return {
-      valid: false,
-      discountAmount: 0,
-      message: lang === 'en' ? 'This promo code is not active yet.' : 'Энэ промо кодын эхлэх хугацаа болоогүй байна.',
-    };
-  }
-  if (typeof match.expiresAtMs === 'number' && nowMs > match.expiresAtMs) {
-    return {
-      valid: false,
-      discountAmount: 0,
-      message: lang === 'en' ? 'This promo code has expired.' : 'Энэ промо кодын хугацаа дууссан байна.',
-    };
-  }
-  const effectiveUsed = Math.max(match.usedCount ?? 0, options?.liveUsedCount ?? 0);
-  if (typeof match.maxUses === 'number' && match.maxUses > 0 && effectiveUsed >= match.maxUses) {
-    return {
-      valid: false,
-      discountAmount: 0,
-      message:
-        lang === 'en'
-          ? 'This promo code has reached its usage limit.'
-          : 'Энэ промо кодын нийт ашиглах тоо дууссан байна.',
-    };
-  }
-  if (
-    typeof match.perCustomerLimit === 'number' &&
-    match.perCustomerLimit > 0 &&
-    (options?.customerUses ?? 0) >= match.perCustomerLimit
-  ) {
-    return {
-      valid: false,
-      discountAmount: 0,
-      message:
-        lang === 'en'
-          ? `Limit of ${match.perCustomerLimit} use(s) per customer reached for this code.`
-          : `Нэг хэрэглэгч энэ кодыг хамгийн ихдээ ${match.perCustomerLimit} удаа ашиглах боломжтой.`,
-    };
-  }
-  if (match.minSubtotal && subtotal < match.minSubtotal) {
-    return {
-      valid: false,
-      discountAmount: 0,
-      message:
-        lang === 'en'
-          ? `Requires a minimum subtotal of ${formatMnt(match.minSubtotal)}.`
-          : `Энэ код ${formatMnt(match.minSubtotal)}-с дээш захиалгад үйлчилнэ.`,
-    };
-  }
-  const rawDiscount =
-    match.type === 'percent'
-      ? Math.round((subtotal * Math.min(100, Math.max(0, match.value))) / 100)
-      : Math.round(Math.max(0, match.value));
-  const discountAmount = Math.min(subtotal, Math.max(0, rawDiscount));
+
+  const bundlePrice = Math.max(0, Math.round(Number.isFinite(bundle.bundlePrice) ? bundle.bundlePrice : 0));
+  const savings = Math.max(0, retailTotal - bundlePrice);
+  const discountPercent = retailTotal > 0 ? Math.max(0, Math.min(99, Math.round((savings / retailTotal) * 100))) : 0;
+  const valid =
+    Boolean(bundle.active) &&
+    uniqueIds.length >= 2 &&
+    missingProductIds.length === 0 &&
+    !hasUnavailableProduct &&
+    savings > 0;
+
   return {
-    valid: true,
-    code: match.code.toUpperCase(),
-    discountAmount,
-    message:
-      lang === 'en'
-        ? match.type === 'percent'
-          ? `${match.code.toUpperCase()} (-${match.value}%) applied.`
-          : `${match.code.toUpperCase()} (-${formatMnt(discountAmount)}) applied.`
-        : match.type === 'percent'
-          ? `${match.code.toUpperCase()} (-${match.value}%) амжилттай хэрэгжлээ.`
-          : `${match.code.toUpperCase()} (-${formatMnt(discountAmount)}) амжилттай хэрэгжлээ.`,
+    valid,
+    products: matchedProducts,
+    missingProductIds,
+    hasUnavailableProduct,
+    hasSoldOutProduct,
+    retailTotal,
+    bundlePrice,
+    savings,
+    discountPercent,
+  };
+}
+
+export interface PartialBundleSummary {
+  bundle: ProductBundle;
+  retailTotal: number;
+  savings: number;
+  inBagProductIds: string[];
+  missingProductIds: string[];
+}
+
+export interface BundleDiscountResult {
+  discountAmount: number;
+  appliedBundles: AppliedBundleSummary[];
+  partialBundles: PartialBundleSummary[];
+}
+
+export function calculateBundleDiscounts(
+  items: Array<Pick<CartItem, 'productId' | 'quantity' | 'unitPrice'>>,
+  bundles: ProductBundle[] | undefined,
+  products: Product[],
+  nowMs: number = Date.now(),
+): BundleDiscountResult {
+  if (!Array.isArray(bundles) || bundles.length === 0 || items.length === 0) {
+    return { discountAmount: 0, appliedBundles: [], partialBundles: [] };
+  }
+
+  const remainingQty = new Map<string, number>();
+  let subtotal = 0;
+  for (const item of items) {
+    const qty = Math.max(0, Math.floor(item.quantity));
+    if (qty <= 0) continue;
+    remainingQty.set(item.productId, (remainingQty.get(item.productId) ?? 0) + qty);
+    subtotal += Math.max(0, Math.round(item.unitPrice)) * qty;
+  }
+
+  const eligible = bundles
+    .map((bundle) => {
+      const uniqueIds = Array.from(new Set((bundle.productIds ?? []).filter(Boolean)));
+      const pricing = getBundlePricing(bundle, products, nowMs);
+      return { bundle, uniqueIds, pricing };
+    })
+    .filter((entry) => entry.pricing.valid)
+    .sort((a, b) => {
+      if (b.pricing.savings !== a.pricing.savings) return b.pricing.savings - a.pricing.savings;
+      if (b.uniqueIds.length !== a.uniqueIds.length) return b.uniqueIds.length - a.uniqueIds.length;
+      return a.bundle.id.localeCompare(b.bundle.id);
+    });
+
+  let rawDiscount = 0;
+  const appliedBundles: AppliedBundleSummary[] = [];
+
+  for (const { bundle, uniqueIds, pricing } of eligible) {
+    let maxSets = Infinity;
+    for (const pid of uniqueIds) {
+      const avail = remainingQty.get(pid) ?? 0;
+      if (avail < maxSets) maxSets = avail;
+    }
+    if (!Number.isFinite(maxSets) || maxSets <= 0) continue;
+
+    for (const pid of uniqueIds) {
+      remainingQty.set(pid, Math.max(0, (remainingQty.get(pid) ?? 0) - maxSets));
+    }
+
+    rawDiscount += pricing.savings * maxSets;
+    appliedBundles.push({
+      id: bundle.id,
+      name: bundle.name.slice(0, 100),
+      productIds: uniqueIds.slice(0, 8),
+      retailTotal: pricing.retailTotal,
+      bundlePrice: pricing.bundlePrice,
+      savings: pricing.savings,
+      count: maxSets,
+    });
+  }
+
+  const partialBundles: PartialBundleSummary[] = [];
+  for (const { bundle, uniqueIds, pricing } of eligible) {
+    const inBagProductIds = uniqueIds.filter((pid) => (remainingQty.get(pid) ?? 0) > 0);
+    const missingProductIds = uniqueIds.filter((pid) => (remainingQty.get(pid) ?? 0) <= 0);
+    if (inBagProductIds.length > 0 && missingProductIds.length > 0) {
+      partialBundles.push({
+        bundle,
+        retailTotal: pricing.retailTotal,
+        savings: pricing.savings,
+        inBagProductIds,
+        missingProductIds,
+      });
+    }
+  }
+  partialBundles.sort((a, b) => {
+    if (a.missingProductIds.length !== b.missingProductIds.length) {
+      return a.missingProductIds.length - b.missingProductIds.length;
+    }
+    return b.savings - a.savings;
+  });
+
+  return {
+    discountAmount: Math.min(subtotal, Math.max(0, Math.round(rawDiscount))),
+    appliedBundles: appliedBundles.slice(0, 10),
+    partialBundles,
   };
 }
 
@@ -614,7 +658,7 @@ export function exportOrdersToCsv(orders: Order[]): string {
     'Items Summary',
     'Subtotal (MNT)',
     'Discount (MNT)',
-    'Promo Code',
+    'Bundles',
     'Shipping Fee (MNT)',
     'Total / Transfer Ref',
   ];
@@ -635,7 +679,7 @@ export function exportOrdersToCsv(orders: Order[]): string {
     buildItemsSummary(order.items).join(' | '),
     order.subtotal,
     order.discountAmount ?? 0,
-    order.promoCode ?? '',
+    order.appliedBundles?.map((b) => (b.count > 1 ? `${b.count}x ${b.name}` : b.name)).join(' | ') ?? '',
     order.shippingFee,
     `${order.total} MNT | ${order.senderBankName} / ${order.senderAccountName} / ${order.bankTransferRef}`,
   ]);

@@ -76,7 +76,7 @@
         "senderAccountName": { "type": "string", "minLength": 2, "maxLength": 100 },
         "status": { "type": "string", "enum": ["pending_verification", "verified", "shipped", "cancelled"] },
         "discountAmount": { "type": "number" },
-        "promoCode": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "appliedBundles": { "type": "array", "description": "Optional max 10 auto-applied bundle deal summaries" },
         "transferNote": { "type": "string", "maxLength": 300 },
         "stockDeducted": { "type": "boolean" },
         "expiresAt": { "type": "string", "format": "date-time", "description": "Unpaid stock reservation expiry timestamp" },
@@ -154,28 +154,6 @@
       },
       "required": ["orderId", "createdAt"]
     },
-    "PromoUsage": {
-      "title": "PromoUsage",
-      "description": "Global redemption counter document keyed by uppercase promo code.",
-      "type": "object",
-      "properties": {
-        "usedCount": { "type": "number" },
-        "lastOrderId": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "updatedAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["usedCount", "lastOrderId", "updatedAt"]
-    },
-    "PromoRedemption": {
-      "title": "PromoRedemption",
-      "description": "Zero-PII per-customer promo usage counter keyed by SHA-256 customer hash.",
-      "type": "object",
-      "properties": {
-        "uses": { "type": "number" },
-        "lastOrderId": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "updatedAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["uses", "lastOrderId", "updatedAt"]
-    },
     "StoreConfig": {
       "title": "StoreConfig",
       "description": "Global storefront configuration document at /storeConfig/main.",
@@ -190,7 +168,7 @@
         "flatShippingFee": { "type": "number" },
         "reservationWindowHours": { "type": "number" },
         "categories": { "type": "array" },
-        "promoCodes": { "type": "array" },
+        "bundles": { "type": "array", "description": "Optional max 20 fixed-product package deals" },
         "sizeCharts": { "type": "object" },
         "siteContent": { "type": "object" },
         "textOffsets": { "type": "object" },
@@ -264,14 +242,6 @@
     "/orderNumbers/{orderNumber}": {
       "schema": { "$ref": "#/entities/OrderNumberLock" },
       "description": "Atomic order number uniqueness locks preventing collision."
-    },
-    "/promoUsage/{promoCode}": {
-      "schema": { "$ref": "#/entities/PromoUsage" },
-      "description": "Global promo usage counter synced atomically with order creation."
-    },
-    "/promoUsage/{promoCode}/redemptions/{customerKey}": {
-      "schema": { "$ref": "#/entities/PromoRedemption" },
-      "description": "Zero-PII per-customer promo usage counter keyed by SHA-256 customer identifier."
     },
     "/storeConfig/main": {
       "schema": { "$ref": "#/entities/StoreConfig" },

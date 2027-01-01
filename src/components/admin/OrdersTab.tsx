@@ -834,7 +834,11 @@ export function OrdersTab() {
                   {activeOrder.discountAmount ? (
                     <div className="flex justify-between text-[#34D399]">
                       <span>
-                        {tx(lang, 'Хямдрал', 'Discount')} ({activeOrder.promoCode})
+                        {activeOrder.appliedBundles && activeOrder.appliedBundles.length > 0
+                          ? `${tx(lang, 'Багц', 'Bundle')} (${activeOrder.appliedBundles
+                              .map((b) => (b.count > 1 ? `${b.count}x ${b.name}` : b.name))
+                              .join(', ')})`
+                          : tx(lang, 'Хөнгөлөлт', 'Discount')}
                       </span>
                       <span>-{formatMnt(activeOrder.discountAmount)}</span>
                     </div>

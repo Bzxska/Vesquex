@@ -137,7 +137,7 @@ export interface Order {
   senderAccountName: string;
   status: OrderStatus;
   discountAmount?: number;
-  promoCode?: string;
+  appliedBundles?: AppliedBundleSummary[];
   transferNote?: string;
   stockDeducted?: boolean;
   expiresAtMs?: number;
@@ -166,17 +166,23 @@ export interface StoreCategory {
   labelEn?: string;
 }
 
-export interface PromoCode {
-  code: string;
-  type: 'percent' | 'fixed';
-  value: number;
-  minSubtotal?: number;
+export interface ProductBundle {
+  id: string;
+  name: string;
+  description?: string;
+  productIds: string[];
+  bundlePrice: number;
   active: boolean;
-  startsAtMs?: number;
-  expiresAtMs?: number;
-  maxUses?: number;
-  usedCount?: number;
-  perCustomerLimit?: number;
+}
+
+export interface AppliedBundleSummary {
+  id: string;
+  name: string;
+  productIds: string[];
+  retailTotal: number;
+  bundlePrice: number;
+  savings: number;
+  count: number;
 }
 
 export interface StoreSizeCharts {
@@ -213,7 +219,7 @@ export interface StoreConfig {
   flatShippingFee: number;
   reservationWindowHours?: number;
   categories: StoreCategory[];
-  promoCodes: PromoCode[];
+  bundles: ProductBundle[];
   sizeCharts: StoreSizeCharts;
   siteContent: Record<string, string>;
   siteContentEn?: Record<string, string>;
@@ -254,5 +260,3 @@ export type AppLanguage = 'mn' | 'en';
 export type PriceFilter = 'all' | 'under_150' | '150_300' | 'over_300';
 
 export type AddedWindowFilter = 'all' | '7d' | '30d' | 'older';
-
-export type DiscountFilter = 'all' | 'eligible' | `promo:${string}`;

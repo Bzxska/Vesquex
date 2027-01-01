@@ -6,7 +6,7 @@ import {
   MONGOLIAN_BANKS,
   OTHER_BANK_VALUE,
 } from '../data/mongoliaLocations';
-import { createBankTransferOrder, fetchPromoUsageSnapshot } from '../lib/firestoreService';
+import { createBankTransferOrder } from '../lib/firestoreService';
 import type { Order } from '../types/vesquex';
 import {
   calculateCheckoutTotals,
@@ -16,7 +16,6 @@ import {
   isValidMongolianPhone,
   normalizeInstagramUsername,
   normalizePhone,
-  validateAndApplyPromo,
 } from '../utils/commerce';
 import { formatLocalizedDateTime, localizeSeedText, tx } from '../utils/i18n';
 
@@ -28,6 +27,7 @@ export function CheckoutModal() {
     setTrackerOpen,
     cart,
     cartSubtotal,
+    bundleSummary,
     cartNotices,
     blockedCartKeys,
     products,
@@ -60,12 +60,6 @@ export function CheckoutModal() {
   const [transferNote, setTransferNote] = useState('');
   const [memoConfirmed, setMemoConfirmed] = useState(false);
 
-  // Promo code
-  const [promoInput, setPromoInput] = useState('');
-  const [appliedPromoCode, setAppliedPromoCode] = useState<string | undefined>(undefined);
-  const [appliedDiscount, setAppliedDiscount] = useState<number>(0);
-  const [promoFeedback, setPromoFeedback] = useState<{ ok: boolean; text: string } | null>(null);
-
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -84,8 +78,8 @@ export function CheckoutModal() {
   );
 
   const totals = useMemo(
-    () => calculateCheckoutTotals(cartSubtotal, appliedDiscount, storeConfig),
-    [cartSubtotal, appliedDiscount, storeConfig],
+    () => calculateCheckoutTotals(cartSubtotal, bundleSummary.discountAmount, storeConfig),
+    [cartSubtotal, bundleSummary.discountAmount, storeConfig],
   );
 
   useEffect(() => {
@@ -97,51 +91,11 @@ export function CheckoutModal() {
     }
   }, [user, customerName, customerEmail]);
 
-  const [promoChecking, setPromoChecking] = useState(false);
-
   useEffect(() => {
     if (isCheckoutOpen && !receiptOrder) {
       setFormError(null);
     }
   }, [isCheckoutOpen, receiptOrder]);
-
-  // Automatically re-evaluate an applied promo when cart subtotal, config, or customer contact changes
-  useEffect(() => {
-    if (!appliedPromoCode || !isCheckoutOpen || receiptOrder) return;
-    let cancelled = false;
-    const timer = window.setTimeout(async () => {
-      const snap = await fetchPromoUsageSnapshot(appliedPromoCode, customerPhone, customerEmail);
-      if (cancelled) return;
-      const res = validateAndApplyPromo(
-        appliedPromoCode,
-        cartSubtotal,
-        storeConfig.promoCodes,
-        lang,
-        snap,
-      );
-      if (!res.valid) {
-        setAppliedPromoCode(undefined);
-        setAppliedDiscount(0);
-        setPromoFeedback({ ok: false, text: res.message });
-      } else {
-        setAppliedDiscount(res.discountAmount);
-        setPromoFeedback({ ok: true, text: res.message });
-      }
-    }, 250);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [
-    appliedPromoCode,
-    cartSubtotal,
-    storeConfig.promoCodes,
-    customerPhone,
-    customerEmail,
-    lang,
-    isCheckoutOpen,
-    receiptOrder,
-  ]);
 
   if (!isCheckoutOpen) return null;
 
@@ -171,25 +125,6 @@ export function CheckoutModal() {
     const sub =
       currentRegion.subdivisions.find((s) => s.name === nextSub) || currentRegion.subdivisions[0];
     setUnitName(sub.units[0]);
-  };
-
-  const handleApplyPromo = async () => {
-    setPromoChecking(true);
-    try {
-      const snap = await fetchPromoUsageSnapshot(promoInput, customerPhone, customerEmail);
-      const res = validateAndApplyPromo(promoInput, cartSubtotal, storeConfig.promoCodes, lang, snap);
-      if (!res.valid) {
-        setAppliedPromoCode(undefined);
-        setAppliedDiscount(0);
-        setPromoFeedback({ ok: false, text: res.message });
-        return;
-      }
-      setAppliedPromoCode(res.code);
-      setAppliedDiscount(res.discountAmount);
-      setPromoFeedback({ ok: true, text: res.message });
-    } finally {
-      setPromoChecking(false);
-    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -326,7 +261,6 @@ export function CheckoutModal() {
         })),
         subtotal: totals.subtotal,
         discountAmount: totals.discountAmount > 0 ? totals.discountAmount : undefined,
-        promoCode: appliedPromoCode,
         shippingFee: totals.shippingFee,
         total: totals.total,
         bankTransferRef: `${cleanName} ${cleanPhone}`,
@@ -892,7 +826,7 @@ export function CheckoutModal() {
               </button>
             </div>
 
-            {/* Right: Receiving Bank Instructions, Promo Code & Summary */}
+            {/* Right: Receiving Bank Instructions & Summary */}
             <div className="lg:col-span-5 p-6 sm:p-8 bg-[#06060A] flex flex-col gap-6">
               {/* Receiving Account Info */}
               <div className="bg-[#0B0C12] border border-white/12 p-5 flex flex-col gap-3">
@@ -953,40 +887,6 @@ export function CheckoutModal() {
                 </p>
               </div>
 
-              {/* Promo Code */}
-              <div className="bg-[#0B0C12] border border-white/12 p-5 flex flex-col gap-2.5">
-                <label htmlFor="co-promo" className="text-xs font-semibold text-[#FFFFFF]">
-                  {tx(lang, 'Промо код', 'Promo Code')}
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    id="co-promo"
-                    type="text"
-                    value={promoInput}
-                    onChange={(e) => setPromoInput(e.target.value)}
-                    placeholder="ZYV10"
-                    className="flex-1 px-3 py-2 bg-[#040407] border border-white/15 font-mono text-xs uppercase text-[#FFFFFF] placeholder:text-[#686A78] focus:outline-none focus:border-[#FF4D5A]"
-                  />
-                  <button
-                    type="button"
-                    disabled={promoChecking}
-                    onClick={() => void handleApplyPromo()}
-                    className="px-4 py-2 y2k-chrome-btn text-xs font-bold disabled:opacity-40 cursor-pointer whitespace-nowrap"
-                  >
-                    {promoChecking ? '...' : tx(lang, 'Хэрэглэх', 'Apply')}
-                  </button>
-                </div>
-                {promoFeedback && (
-                  <p
-                    className={`text-xs ${
-                      promoFeedback.ok ? 'text-[#34D399]' : 'text-[#FF6B78]'
-                    }`}
-                  >
-                    {promoFeedback.text}
-                  </p>
-                )}
-              </div>
-
               {/* Totals Summary */}
               <div className="bg-[#0B0C12] border border-white/12 p-5 flex flex-col gap-2.5 text-sm">
                 <p className="text-xs font-mono text-[#9D9FAA] pb-1">
@@ -1014,14 +914,19 @@ export function CheckoutModal() {
                       {formatMnt(totals.subtotal)}
                     </span>
                   </div>
-                  {totals.discountAmount > 0 && (
-                    <div className="flex justify-between text-[#34D399]">
-                      <span>
-                        {tx(lang, 'Хөнгөлөлт', 'Discount')} ({appliedPromoCode})
-                      </span>
-                      <span className="font-mono tabular-nums">
-                        -{formatMnt(totals.discountAmount)}
-                      </span>
+                  {bundleSummary.appliedBundles.length > 0 && (
+                    <div className="flex flex-col gap-1">
+                      {bundleSummary.appliedBundles.map((b) => (
+                        <div key={b.id} className="flex justify-between text-[#34D399]">
+                          <span className="truncate pr-2">
+                            {tx(lang, 'Багц', 'Bundle')}: {b.count > 1 ? `${b.count}x ` : ''}
+                            {b.name}
+                          </span>
+                          <span className="font-mono tabular-nums shrink-0">
+                            -{formatMnt(b.savings * b.count)}
+                          </span>
+                        </div>
+                      ))}
                     </div>
                   )}
                   <div className="flex justify-between text-[#9D9FAA]">

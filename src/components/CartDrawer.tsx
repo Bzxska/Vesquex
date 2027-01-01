@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle, ArrowRight, Minus, Plus, Trash2, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Minus, Package, Plus, Trash2, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import {
   calculateCheckoutTotals,
@@ -20,6 +20,7 @@ export function CartDrawer() {
     setCheckoutOpen,
     cart,
     cartSubtotal,
+    bundleSummary,
     cartNotices,
     blockedCartKeys,
     clearCartNotices,
@@ -27,12 +28,15 @@ export function CartDrawer() {
     storeConfig,
     updateCartQuantity,
     removeFromCart,
+    setSelectedBundle,
+    setSelectedProduct,
     navigate,
   } = useStore();
 
   if (!isCartOpen) return null;
 
-  const totals = calculateCheckoutTotals(cartSubtotal, 0, storeConfig);
+  const totals = calculateCheckoutTotals(cartSubtotal, bundleSummary.discountAmount, storeConfig);
+  const nextPartialBundle = bundleSummary.partialBundles[0] ?? null;
   const totalCount = cart.reduce((s, i) => s + i.quantity, 0);
   const hasBlockedItems = blockedCartKeys.length > 0;
   const exceedsLineLimit = cart.length > 10;
@@ -277,6 +281,51 @@ export function CartDrawer() {
           )}
         </div>
 
+        {/* Partial Bundle Upsell Hint */}
+        {nextPartialBundle && (() => {
+          const missingItems = nextPartialBundle.missingProductIds
+            .map((id) => products.find((p) => p.id === id))
+            .filter((p): p is NonNullable<typeof p> => Boolean(p));
+          const missingNames = missingItems
+            .map((p) => localizeSeedText(p.name, lang))
+            .join(', ');
+          return (
+            <div className="px-6 py-3 bg-[#140A0E] border-t border-[#D91E36]/40 flex items-center justify-between gap-3 text-xs">
+              <div className="min-w-0 flex items-start gap-2.5">
+                <Package className="w-4 h-4 text-[#FF6B74] shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="min-w-0">
+                  <p className="font-semibold text-[#FFFFFF] truncate">
+                    {nextPartialBundle.bundle.name}
+                  </p>
+                  <p className="text-[11px] text-[#C8CAD6] leading-snug">
+                    {tx(
+                      lang,
+                      `Нэмээд ${missingNames} авбал ${formatMnt(nextPartialBundle.savings)} хэмнэнэ.`,
+                      `Add ${missingNames} to save ${formatMnt(nextPartialBundle.savings)}.`,
+                    )}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setCartOpen(false);
+                  if (missingItems.length === 1) {
+                    setSelectedProduct(missingItems[0]);
+                  } else {
+                    setSelectedBundle(nextPartialBundle.bundle);
+                  }
+                }}
+                className="px-2.5 py-1.5 bg-[#D91E36] hover:bg-[#FF3349] text-white font-mono text-[10px] font-bold uppercase tracking-wider shrink-0 cursor-pointer transition-colors"
+              >
+                {missingItems.length === 1
+                  ? tx(lang, 'Үзэх', 'View')
+                  : tx(lang, 'Багц', 'Bundle')}
+              </button>
+            </div>
+          );
+        })()}
+
         {/* Footer Checkout CTA */}
         {cart.length > 0 && (
           <div className="px-6 py-5 border-t border-white/12 bg-[#06060A] flex flex-col gap-3">
@@ -286,6 +335,17 @@ export function CartDrawer() {
                 {formatMnt(totals.subtotal)}
               </span>
             </div>
+            {bundleSummary.appliedBundles.map((b) => (
+              <div key={b.id} className="flex items-center justify-between text-xs text-[#34D399]">
+                <span className="truncate pr-2">
+                  {tx(lang, 'Багц', 'Bundle')}: {b.count > 1 ? `${b.count}x ` : ''}
+                  {b.name}
+                </span>
+                <span className="font-mono font-semibold tabular-nums shrink-0">
+                  -{formatMnt(b.savings * b.count)}
+                </span>
+              </div>
+            ))}
             <div className="flex items-center justify-between text-xs text-[#9D9FAA]">
               <span>{tx(lang, 'Хүргэлтийн төлбөр', 'Shipping')}</span>
               <span className="font-mono tabular-nums">
@@ -296,6 +356,12 @@ export function CartDrawer() {
                 )}
               </span>
             </div>
+            {totals.discountAmount > 0 && (
+              <div className="pt-2 border-t border-white/10 flex items-center justify-between text-sm font-semibold text-[#FFFFFF]">
+                <span>{tx(lang, 'Төлөх дүн', 'Estimated Total')}</span>
+                <span className="font-mono tabular-nums">{formatMnt(totals.total)}</span>
+              </div>
+            )}
             {(hasBlockedItems || exceedsLineLimit) && (
               <p className="text-[11px] text-[#FF8590]">
                 {hasBlockedItems

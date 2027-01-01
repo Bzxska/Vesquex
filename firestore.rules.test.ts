@@ -17,8 +17,6 @@ test('firestore.rules enforces Eight Pillars and Dirty Dozen security invariants
   assert.ok(rulesText.includes('function isValidOrderStatus(data)'));
   assert.ok(rulesText.includes('function isValidPhoneOrders(data)'));
   assert.ok(rulesText.includes('function isValidOrderNumberLock(data)'));
-  assert.ok(rulesText.includes('function isValidPromoUsage(data)'));
-  assert.ok(rulesText.includes('function isValidPromoRedemption(data)'));
   assert.ok(rulesText.includes('function isValidProductCost(data)'));
   assert.ok(rulesText.includes('function isValidProductMedia(data)'));
 
@@ -57,9 +55,11 @@ test('firestore.rules enforces Eight Pillars and Dirty Dozen security invariants
   assert.ok(rulesText.includes('existsAfter(/databases/$(database)/documents/orderNumbers/$(incoming().orderNumber))'));
   assert.ok(rulesText.includes('allow update: if false;'));
 
-  // #8 & #9: Promo discount cannot be applied without promoCode & promoUsage increments atomically
-  assert.ok(rulesText.includes("(!('discountAmount' in data) || data.discountAmount == 0 || 'promoCode' in data)"));
-  assert.ok(rulesText.includes('incoming().usedCount == existing().usedCount + 1'));
+  // #8 & #9: Bundle discounts validate structure, new orders reject promoCode, legacy promoUsage is locked down
+  assert.ok(rulesText.includes("'appliedBundles'"));
+  assert.ok(rulesText.includes("'bundles'"));
+  assert.ok(rulesText.includes("!('promoCode' in incoming())"));
+  assert.match(rulesText, /match \/promoUsage\/\{promoCode\} \{\s*allow read, write: if false;/);
 
   // #11: Email spoofing guard
   assert.ok(rulesText.includes('request.auth.token.email_verified == true'));

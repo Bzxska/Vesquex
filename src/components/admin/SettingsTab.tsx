@@ -1,14 +1,13 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Download, Plus, Save, Trash2, Type, Upload } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Download, Package, Pencil, Plus, Save, Search, Trash2, Type, Upload } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import {
-  fetchPromoUsageMapAdmin,
   mapStoreConfigDoc,
   saveStoreConfigAdmin,
 } from '../../lib/firestoreService';
-import type { BottomSizeRow, PromoCode, StoreConfig, TopSizeRow } from '../../types/vesquex';
-import { formatMnt } from '../../utils/commerce';
-import { formatLocalizedDateTime, tx } from '../../utils/i18n';
+import type { BottomSizeRow, ProductBundle, StoreConfig, TopSizeRow } from '../../types/vesquex';
+import { formatMnt, getBundlePricing } from '../../utils/commerce';
+import { localizeSeedText, tx } from '../../utils/i18n';
 
 function serializeConfig(cfg: StoreConfig): string {
   const { updatedAtMs: _ignored, ...rest } = cfg;
@@ -49,7 +48,7 @@ function isoToDatetimeLocal(iso: string | undefined): string {
 }
 
 export function SettingsTab() {
-  const { lang, storeConfig, canEditAdmin, enterTextEditMode } = useStore();
+  const { lang, nowMs, products, storeConfig, canEditAdmin, enterTextEditMode } = useStore();
   const [draft, setDraft] = useState<StoreConfig>(storeConfig);
   const [saving, setSaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'pending' | 'saving' | 'saved' | 'invalid' | 'error'>('idle');
@@ -67,16 +66,13 @@ export function SettingsTab() {
     accessories: tx(lang, 'Хэрэгсэл', 'Accessories'),
   };
 
-  // Promo creation form (blank by default)
-  const [promoCode, setPromoCode] = useState('');
-  const [promoType, setPromoType] = useState<'percent' | 'fixed'>('percent');
-  const [promoValue, setPromoValue] = useState('');
-  const [promoMin, setPromoMin] = useState('');
-  const [promoStartsAt, setPromoStartsAt] = useState('');
-  const [promoExpiresAt, setPromoExpiresAt] = useState('');
-  const [promoMaxUses, setPromoMaxUses] = useState('');
-  const [promoPerCustomer, setPromoPerCustomer] = useState('');
-  const [promoUsageMap, setPromoUsageMap] = useState<Record<string, number>>({});
+  // Bundle creation/edit form
+  const [editingBundleId, setEditingBundleId] = useState<string | null>(null);
+  const [bundleName, setBundleName] = useState('');
+  const [bundleDesc, setBundleDesc] = useState('');
+  const [bundlePriceInput, setBundlePriceInput] = useState('');
+  const [bundleProductIds, setBundleProductIds] = useState<string[]>([]);
+  const [bundleProductSearch, setBundleProductSearch] = useState('');
 
   // Chart sub-tab
   const [chartTab, setChartTab] = useState<'tops' | 'tees' | 'bottoms' | 'accessories'>('tops');
@@ -112,8 +108,8 @@ export function SettingsTab() {
           setFeedback(
             tx(
               lang,
-              'Дэлгүүрийн тохиргоо, дроп тоолуур, промо болон хэмжээний хүснэгт хадгалагдлаа.',
-              'Saved store settings, countdown, promos, and global size charts.',
+              'Дэлгүүрийн тохиргоо, дроп тоолуур, багц санал болон хэмжээний хүснэгт хадгалагдлаа.',
+              'Saved store settings, countdown, bundles, and global size charts.',
             ),
           );
         } else {
@@ -174,18 +170,34 @@ export function SettingsTab() {
     };
   }, [canEditAdmin, draft, lang, persistConfig]);
 
-  const promoCodesKey = draft.promoCodes.map((p) => p.code).join(',');
-  useEffect(() => {
-    const codes = promoCodesKey ? promoCodesKey.split(',') : [];
-    if (codes.length === 0) return;
-    let cancelled = false;
-    void fetchPromoUsageMapAdmin(codes).then((usage) => {
-      if (!cancelled) setPromoUsageMap(usage);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [promoCodesKey]);
+  const selectableProducts = useMemo(() => {
+    const q = bundleProductSearch.trim().toLowerCase();
+    return products
+      .filter((p) => {
+        if (!q) return true;
+        return (
+          p.name.toLowerCase().includes(q) ||
+          (p.nameEn ?? '').toLowerCase().includes(q) ||
+          p.sku.toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name));
+  }, [products, bundleProductSearch]);
+
+  const draftBundleRetailTotal = useMemo(
+    () =>
+      bundleProductIds.reduce((sum, pid) => {
+        const prod = products.find((p) => p.id === pid);
+        return sum + (prod ? Math.max(0, Math.round(prod.price)) : 0);
+      }, 0),
+    [bundleProductIds, products],
+  );
+  const parsedDraftBundlePrice = Math.max(0, Math.round(Number(bundlePriceInput) || 0));
+  const draftBundleSavings = Math.max(0, draftBundleRetailTotal - parsedDraftBundlePrice);
+  const draftBundleDiscountPct =
+    draftBundleRetailTotal > 0
+      ? Math.max(0, Math.min(99, Math.round((draftBundleSavings / draftBundleRetailTotal) * 100)))
+      : 0;
 
   const setContentKey = (key: string, value: string) => {
     setDraft((prev) => ({
@@ -199,73 +211,102 @@ export function SettingsTab() {
     setContentKey('dropBannerTargetIso', iso);
   };
 
-  const handleAddPromo = () => {
-    const clean = promoCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 32);
-    if (clean.length < 2) {
+  const resetBundleForm = () => {
+    setEditingBundleId(null);
+    setBundleName('');
+    setBundleDesc('');
+    setBundlePriceInput('');
+    setBundleProductIds([]);
+    setBundleProductSearch('');
+  };
+
+  const toggleBundleProduct = (productId: string) => {
+    setBundleProductIds((prev) => {
+      if (prev.includes(productId)) {
+        return prev.filter((id) => id !== productId);
+      }
+      if (prev.length >= 8) {
+        setFeedback(
+          tx(
+            lang,
+            'Нэг багцад хамгийн ихдээ 8 бараа сонгох боломжтой.',
+            'A bundle can include at most 8 products.',
+          ),
+        );
+        return prev;
+      }
+      return [...prev, productId];
+    });
+  };
+
+  const handleEditBundle = (bundle: ProductBundle) => {
+    setEditingBundleId(bundle.id);
+    setBundleName(bundle.name);
+    setBundleDesc(bundle.description ?? '');
+    setBundlePriceInput(String(bundle.bundlePrice));
+    setBundleProductIds(bundle.productIds);
+  };
+
+  const handleSaveBundle = () => {
+    const cleanName = bundleName.trim().slice(0, 100);
+    if (cleanName.length < 2) {
+      setFeedback(
+        tx(lang, 'Багцын нэрийг дор хаяж 2 тэмдэгтээр оруулна уу.', 'Bundle name must be at least 2 characters.'),
+      );
+      return;
+    }
+    const uniqueIds = Array.from(new Set(bundleProductIds.filter(Boolean))).slice(0, 8);
+    if (uniqueIds.length < 2) {
+      setFeedback(
+        tx(lang, 'Багцад дор хаяж 2 бараа сонгоно уу.', 'Select at least 2 products for a bundle.'),
+      );
+      return;
+    }
+    const price = Math.round(Number(bundlePriceInput));
+    if (!Number.isFinite(price) || price <= 0) {
+      setFeedback(
+        tx(lang, 'Багцын үнийг эерэг тоогоор оруулна уу.', 'Enter a valid positive bundle price.'),
+      );
+      return;
+    }
+    if (price >= draftBundleRetailTotal) {
       setFeedback(
         tx(
           lang,
-          'Промо код 2–32 тэмдэгттэй (A-Z, 0-9, _, -) байх ёстой.',
-          'Promo code must be 2–32 chars (A-Z, 0-9, _, -).',
+          'Багцын үнэ нь тус бүрийн нийлбэр үнээс бага байх ёстой.',
+          'Bundle price must be lower than the combined retail total.',
         ),
       );
       return;
     }
-    if (draft.promoCodes.length >= 20) {
+    const existingBundles = draft.bundles ?? [];
+    if (!editingBundleId && existingBundles.length >= 20) {
       setFeedback(
-        tx(
-          lang,
-          'Хамгийн ихдээ 20 промо код хадгалах боломжтой.',
-          'Maximum 20 promo codes allowed.',
-        ),
+        tx(lang, 'Хамгийн ихдээ 20 багц санал хадгалах боломжтой.', 'Maximum 20 bundles allowed.'),
       );
       return;
     }
-    const parsedStart = promoStartsAt ? Date.parse(promoStartsAt) : NaN;
-    const parsedEnd = promoExpiresAt ? Date.parse(promoExpiresAt) : NaN;
-    if (Number.isFinite(parsedStart) && Number.isFinite(parsedEnd) && parsedEnd <= parsedStart) {
-      setFeedback(
-        tx(
-          lang,
-          'Дуусах хугацаа нь эхлэх хугацаанаас хойш байх ёстой.',
-          'Promo expiration must be after start time.',
-        ),
-      );
-      return;
-    }
-    const parsedValue = Number(promoValue);
-    if (promoValue.trim() === '' || !Number.isFinite(parsedValue) || parsedValue <= 0) {
-      setFeedback(
-        tx(lang, 'Хөнгөлөлтийн хэмжээг эерэг тоогоор оруулна уу.', 'Enter a positive discount value.'),
-      );
-      return;
-    }
-    const parsedMin = promoMin.trim() === '' ? 0 : Number(promoMin);
-    const maxUsesNum = Number(promoMaxUses);
-    const perCustNum = Number(promoPerCustomer);
-    const nextPromo: PromoCode = {
-      code: clean,
-      type: promoType,
-      value: parsedValue,
-      minSubtotal: Number.isFinite(parsedMin) && parsedMin > 0 ? parsedMin : undefined,
-      startsAtMs: Number.isFinite(parsedStart) ? parsedStart : undefined,
-      expiresAtMs: Number.isFinite(parsedEnd) ? parsedEnd : undefined,
-      maxUses: Number.isFinite(maxUsesNum) && maxUsesNum > 0 ? Math.floor(maxUsesNum) : undefined,
-      perCustomerLimit:
-        Number.isFinite(perCustNum) && perCustNum > 0 ? Math.floor(perCustNum) : undefined,
-      active: true,
+    const cleanDesc = bundleDesc.trim().slice(0, 240);
+    const id =
+      editingBundleId ??
+      `bundle_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    const existingMatch = existingBundles.find((b) => b.id === id);
+    const nextBundle: ProductBundle = {
+      id,
+      name: cleanName,
+      ...(cleanDesc ? { description: cleanDesc } : {}),
+      productIds: uniqueIds,
+      bundlePrice: price,
+      active: existingMatch ? existingMatch.active : true,
     };
     setDraft((prev) => ({
       ...prev,
-      promoCodes: [...prev.promoCodes.filter((p) => p.code !== clean), nextPromo],
+      bundles: existingMatch
+        ? (prev.bundles ?? []).map((b) => (b.id === id ? nextBundle : b))
+        : [...(prev.bundles ?? []), nextBundle],
     }));
-    setPromoCode('');
-    setPromoValue('');
-    setPromoMin('');
-    setPromoStartsAt('');
-    setPromoExpiresAt('');
-    setPromoMaxUses('');
-    setPromoPerCustomer('');
+    setFeedback(null);
+    resetBundleForm();
   };
 
   const updateTopRow = (
@@ -742,182 +783,269 @@ export function SettingsTab() {
         </div>
       </section>
 
-      {/* 3. Promo Codes CRUD */}
+      {/* 3. Bundle Deals CRUD */}
       <section className="bg-[#0E0E14] border border-[#232330] p-5 flex flex-col gap-4">
-        <h3 className="text-sm font-semibold text-[#F2F3F7]">
-          {tx(lang, 'Промо кодууд', 'Promo Codes')} ({draft.promoCodes.length}/20)
-        </h3>
-
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-          <input
-            type="text"
-            value={promoCode}
-            onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
-            placeholder={tx(lang, 'КОД', 'CODE')}
-            className="px-2.5 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono placeholder:text-[#6B6C7A] focus:outline-none focus:border-[#FFFFFF]"
-          />
-          <select
-            value={promoType}
-            onChange={(e) => setPromoType(e.target.value as 'percent' | 'fixed')}
-            className="px-2.5 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] focus:outline-none focus:border-[#FFFFFF]"
-          >
-            <option value="percent">{tx(lang, 'Хувь (%)', 'Percent (%)')}</option>
-            <option value="fixed">{tx(lang, 'Тогтмол (₮)', 'Fixed (₮)')}</option>
-          </select>
-          <input
-            type="number"
-            min={0}
-            value={promoValue}
-            onChange={(e) => setPromoValue(e.target.value)}
-            placeholder={tx(lang, 'Хэмжээ', 'Value')}
-            className="px-2.5 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono placeholder:text-[#6B6C7A] focus:outline-none focus:border-[#FFFFFF]"
-          />
-          <input
-            type="number"
-            min={0}
-            value={promoMin}
-            onChange={(e) => setPromoMin(e.target.value)}
-            placeholder={tx(lang, 'Доод дүн', 'Min subtotal')}
-            className="px-2.5 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono placeholder:text-[#6B6C7A] focus:outline-none focus:border-[#FFFFFF]"
-          />
-          <button
-            type="button"
-            onClick={handleAddPromo}
-            className="y2k-chamfer y2k-chrome-btn inline-flex items-center justify-center gap-1 px-3 py-2 font-bold cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>{tx(lang, 'Нэмэх', 'Add')}</span>
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Package className="w-4 h-4 text-[#FF6B74]" aria-hidden="true" />
+            <h3 className="text-sm font-semibold text-[#F2F3F7]">
+              {tx(lang, 'Багц саналууд', 'Bundle Deals')} ({(draft.bundles ?? []).length}/20)
+            </h3>
+          </div>
+          <span className="text-[11px] text-[#7D7F8E]">
+            {tx(
+              lang,
+              'Багцад орсон бүх бараа сагсанд байх үед хямдрал автоматаар бодогдоно.',
+              'Discount auto-applies in bag when all bundle items are present.',
+            )}
+          </span>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <label className="flex flex-col gap-1">
-            <span className="text-[11px] text-[#7D7F8E]">
-              {tx(lang, 'Эхлэх хугацаа (сонголттой)', 'Starts At (optional)')}
-            </span>
-            <input
-              type="datetime-local"
-              value={promoStartsAt}
-              onChange={(e) => setPromoStartsAt(e.target.value)}
-              className="px-2.5 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#FFFFFF]"
-            />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-[11px] text-[#7D7F8E]">
-              {tx(lang, 'Дуусах хугацаа (сонголттой)', 'Expires At (optional)')}
-            </span>
-            <input
-              type="datetime-local"
-              value={promoExpiresAt}
-              onChange={(e) => setPromoExpiresAt(e.target.value)}
-              className="px-2.5 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono focus:outline-none focus:border-[#FFFFFF]"
-            />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-[11px] text-[#7D7F8E]">
-              {tx(lang, 'Нийт ашиглах хязгаар', 'Max Total Uses')}
-            </span>
-            <input
-              type="number"
-              min={1}
-              value={promoMaxUses}
-              onChange={(e) => setPromoMaxUses(e.target.value)}
-              placeholder={tx(lang, 'Хязгааргүй', 'Unlimited')}
-              className="px-2.5 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono placeholder:text-[#6B6C7A] focus:outline-none focus:border-[#FFFFFF]"
-            />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-[11px] text-[#7D7F8E]">
-              {tx(lang, '1 хэрэглэгчийн хязгаар', 'Per-Customer Limit')}
-            </span>
-            <input
-              type="number"
-              min={1}
-              value={promoPerCustomer}
-              onChange={(e) => setPromoPerCustomer(e.target.value)}
-              placeholder={tx(lang, 'Хязгааргүй', 'Unlimited')}
-              className="px-2.5 py-2 bg-[#070709] border border-[#232330] text-[#F2F3F7] font-mono placeholder:text-[#6B6C7A] focus:outline-none focus:border-[#FFFFFF]"
-            />
-          </label>
-        </div>
+        {/* Builder Form */}
+        <div className="bg-[#07070B] border border-white/10 p-4 flex flex-col gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <label className="flex flex-col gap-1 sm:col-span-2">
+              <span className="text-[11px] text-[#9899A6]">
+                {tx(lang, 'Багцын нэр', 'Bundle Name')}
+              </span>
+              <input
+                type="text"
+                maxLength={100}
+                value={bundleName}
+                onChange={(e) => setBundleName(e.target.value)}
+                placeholder={tx(lang, 'Жишээ: Өвлийн комбо сет', 'e.g. Winter Core Fit')}
+                className="px-2.5 py-2 bg-[#040407] border border-[#232330] text-[#F2F3F7] placeholder:text-[#6B6C7A] focus:outline-none focus:border-[#FFFFFF]"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-[11px] text-[#9899A6]">
+                {tx(lang, 'Багцын тогтмол үнэ (₮)', 'Fixed Bundle Price (₮)')}
+              </span>
+              <input
+                type="number"
+                min={1}
+                value={bundlePriceInput}
+                onChange={(e) => setBundlePriceInput(e.target.value)}
+                placeholder="280000"
+                className="px-2.5 py-2 bg-[#040407] border border-[#232330] text-[#F2F3F7] font-mono placeholder:text-[#6B6C7A] focus:outline-none focus:border-[#FFFFFF]"
+              />
+            </label>
+          </div>
 
-        <div className="divide-y divide-white/10 border border-white/15">
-          {draft.promoCodes.map((p) => {
-            const liveUsed = promoUsageMap[p.code] ?? p.usedCount ?? 0;
-            return (
-              <div
-                key={p.code}
-                className="px-3 py-2.5 bg-[#06060A] flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] text-[#9899A6]">
+              {tx(lang, 'Товч тайлбар (сонголттой)', 'Short Description (optional)')}
+            </span>
+            <input
+              type="text"
+              maxLength={240}
+              value={bundleDesc}
+              onChange={(e) => setBundleDesc(e.target.value)}
+              placeholder={tx(
+                lang,
+                'Худи + карго өмд хамт авбал онцгой үнээр.',
+                'Hoodie + cargo paired at one package price.',
+              )}
+              className="px-2.5 py-2 bg-[#040407] border border-[#232330] text-[#F2F3F7] placeholder:text-[#6B6C7A] focus:outline-none focus:border-[#FFFFFF]"
+            />
+          </label>
+
+          {/* Product Picker */}
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-[#9899A6]">
+                {tx(lang, 'Багцад орох бараанууд сонгох', 'Select Bundle Products')} ({bundleProductIds.length}/8)
+              </span>
+              <div className="relative w-full sm:w-56">
+                <Search className="w-3.5 h-3.5 text-[#6B6C7A] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={bundleProductSearch}
+                  onChange={(e) => setBundleProductSearch(e.target.value)}
+                  placeholder={tx(lang, 'Бараа хайх...', 'Search products...')}
+                  className="w-full pl-8 pr-2.5 py-1.5 bg-[#040407] border border-[#232330] text-[11px] text-[#F2F3F7] placeholder:text-[#6B6C7A] focus:outline-none focus:border-[#FFFFFF]"
+                />
+              </div>
+            </div>
+
+            <div className="max-h-48 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 p-1 bg-[#040407] border border-[#232330]">
+              {selectableProducts.map((prod) => {
+                const selected = bundleProductIds.includes(prod.id);
+                const pName = localizeSeedText(prod.name, lang);
+                return (
+                  <button
+                    key={prod.id}
+                    type="button"
+                    onClick={() => toggleBundleProduct(prod.id)}
+                    className={`flex items-center gap-2 p-2 text-left border transition-colors cursor-pointer ${
+                      selected
+                        ? 'border-[#D91E36] bg-[#1C0B10] text-[#FFFFFF]'
+                        : 'border-white/10 bg-[#0A0A10] text-[#C8CAD6] hover:border-white/30'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selected}
+                      readOnly
+                      className="accent-[#D91E36] pointer-events-none shrink-0"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[11px] font-semibold truncate">{pName}</p>
+                      <p className="font-mono text-[10px] text-[#8E90A0] tabular-nums">
+                        {formatMnt(prod.price)}
+                        {!prod.active ? ` · ${tx(lang, 'Нуугдсан', 'Hidden')}` : ''}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Live Savings Preview & Save Button */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/10">
+            <div className="font-mono text-[11px] flex flex-wrap items-center gap-3 tabular-nums">
+              <span className="text-[#9D9FAA]">
+                {tx(lang, 'Тус бүрийн нийлбэр:', 'Retail total:')}{' '}
+                <strong className="text-[#FFFFFF]">{formatMnt(draftBundleRetailTotal)}</strong>
+              </span>
+              {bundleProductIds.length >= 2 && parsedDraftBundlePrice > 0 && (
+                parsedDraftBundlePrice < draftBundleRetailTotal ? (
+                  <span className="text-[#34D399]">
+                    {tx(lang, 'Хэмнэлт:', 'Savings:')} {formatMnt(draftBundleSavings)} (-{draftBundleDiscountPct}%)
+                  </span>
+                ) : (
+                  <span className="text-[#FF6B78]">
+                    {tx(
+                      lang,
+                      'Багцын үнэ нийлбэр үнээс бага байх ёстой',
+                      'Bundle price must be below retail total',
+                    )}
+                  </span>
+                )
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              {editingBundleId && (
+                <button
+                  type="button"
+                  onClick={resetBundleForm}
+                  className="px-3 py-2 border border-white/20 text-[#C8CAD6] hover:text-white cursor-pointer"
+                >
+                  {tx(lang, 'Болих', 'Cancel')}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleSaveBundle}
+                className="y2k-chamfer y2k-chrome-btn inline-flex items-center gap-1.5 px-4 py-2 font-bold cursor-pointer"
               >
-                <div className="flex flex-col gap-1">
-                  <div className="font-mono text-[#9D9FAA] flex flex-wrap items-center gap-2">
-                    <strong className="text-[#FFFFFF]">{p.code}</strong>
-                    <span>· {p.type === 'percent' ? `${p.value}%` : formatMnt(p.value)}</span>
-                    {p.minSubtotal ? (
-                      <span>
-                        · {tx(lang, 'доод дүн', 'min')} {formatMnt(p.minSubtotal)}
+                <Plus className="w-3.5 h-3.5" />
+                <span>
+                  {editingBundleId
+                    ? tx(lang, 'Багц шинэчлэх', 'Update Bundle')
+                    : tx(lang, 'Багц нэмэх', 'Add Bundle')}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Existing Bundles List */}
+        {(draft.bundles ?? []).length === 0 ? (
+          <p className="text-[11px] text-[#7D7F8E] py-2">
+            {tx(
+              lang,
+              'Одоогоор багц санал үүсгээгүй байна.',
+              'No bundle deals created yet.',
+            )}
+          </p>
+        ) : (
+          <div className="divide-y divide-white/10 border border-white/15">
+            {(draft.bundles ?? []).map((b) => {
+              const pricing = getBundlePricing(b, products, nowMs);
+              const itemLabels = b.productIds
+                .map((pid) => {
+                  const p = products.find((x) => x.id === pid);
+                  return p ? localizeSeedText(p.name, lang) : pid;
+                })
+                .join(' + ');
+              return (
+                <div
+                  key={b.id}
+                  className="px-3 py-3 bg-[#06060A] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                >
+                  <div className="flex flex-col gap-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 font-mono">
+                      <strong className="text-[#FFFFFF] font-sans text-xs">{b.name}</strong>
+                      <span className="text-[#FFFFFF] font-semibold tabular-nums">
+                        {formatMnt(pricing.bundlePrice)}
                       </span>
-                    ) : null}
-                    <span className="px-1.5 py-0.5 text-[10px] border border-white/15 bg-white/[0.04] text-[#FFFFFF]">
-                      {tx(lang, 'Ашиглалт:', 'Uses:')} {liveUsed} / {p.maxUses ?? '∞'}
-                    </span>
-                    {p.perCustomerLimit ? (
-                      <span className="text-[11px] text-[#7D7F8E]">
-                        ({tx(lang, `1 хүнд ≤${p.perCustomerLimit}`, `≤${p.perCustomerLimit}/customer`)})
+                      <span className="text-[#6B6C7A] line-through tabular-nums">
+                        {formatMnt(pricing.retailTotal)}
                       </span>
-                    ) : null}
-                  </div>
-                  {(p.startsAtMs || p.expiresAtMs) && (
-                    <div className="font-mono text-[10px] text-[#7D7F8E] flex flex-wrap gap-3">
-                      {p.startsAtMs && (
-                        <span>
-                          {tx(lang, 'Эхлэх:', 'Starts:')} {formatLocalizedDateTime(p.startsAtMs, lang)}
-                        </span>
-                      )}
-                      {p.expiresAtMs && (
-                        <span className={p.expiresAtMs <= Date.now() ? 'text-[#FF6B78]' : ''}>
-                          {tx(lang, 'Дуусах:', 'Expires:')} {formatLocalizedDateTime(p.expiresAtMs, lang)}
+                      <span className="text-[#34D399] tabular-nums">
+                        -{pricing.discountPercent}% ({formatMnt(pricing.savings)})
+                      </span>
+                      {pricing.hasUnavailableProduct && (
+                        <span className="px-1.5 py-0.5 text-[10px] border border-[#FF4D5E]/40 bg-[#1C0F12] text-[#FF8590]">
+                          {tx(lang, 'Идэвхгүй бараа орсон', 'Contains unavailable item')}
                         </span>
                       )}
                     </div>
-                  )}
+                    <p className="text-[11px] text-[#9D9FAA] truncate">{itemLabels}</p>
+                    {b.description && (
+                      <p className="text-[10px] text-[#7D7F8E]">{b.description}</p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleEditBundle(b)}
+                      aria-label={tx(lang, `${b.name} засах`, `Edit ${b.name}`)}
+                      className="p-1.5 border border-white/15 text-[#C8CAD6] hover:text-white hover:border-white cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          bundles: (prev.bundles ?? []).map((x) =>
+                            x.id === b.id ? { ...x, active: !x.active } : x,
+                          ),
+                        }))
+                      }
+                      className={`px-2 py-0.5 font-mono border cursor-pointer ${
+                        b.active
+                          ? 'border-[#1F4A33] bg-[#0E1A14] text-[#34D399]'
+                          : 'border-white/15 text-[#7D7F8E]'
+                      }`}
+                    >
+                      {b.active ? tx(lang, 'Идэвхтэй', 'Active') : tx(lang, 'Идэвхгүй', 'Inactive')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDraft((prev) => ({
+                          ...prev,
+                          bundles: (prev.bundles ?? []).filter((x) => x.id !== b.id),
+                        }));
+                        if (editingBundleId === b.id) resetBundleForm();
+                      }}
+                      aria-label={tx(lang, `${b.name} устгах`, `Delete ${b.name}`)}
+                      className="p-1.5 text-[#FF6B78] hover:bg-[#1D0E12] cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2 self-end sm:self-center">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        promoCodes: prev.promoCodes.map((x) =>
-                          x.code === p.code ? { ...x, active: !x.active } : x,
-                        ),
-                      }))
-                    }
-                    className={`px-2 py-0.5 font-mono border cursor-pointer ${
-                      p.active
-                        ? 'border-[#1F4A33] bg-[#0E1A14] text-[#34D399]'
-                        : 'border-white/15 text-[#7D7F8E]'
-                    }`}
-                  >
-                    {p.active ? tx(lang, 'Идэвхтэй', 'Active') : tx(lang, 'Идэвхгүй', 'Inactive')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        promoCodes: prev.promoCodes.filter((x) => x.code !== p.code),
-                      }))
-                    }
-                    className="p-1 text-[#FF6B78] hover:bg-[#1D0E12] cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* 4. Global Size Charts Editor */}

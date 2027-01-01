@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import type { AddedWindowFilter, GarmentType, PriceFilter } from '../types/vesquex';
-import { getDiscountPercent, getSizeStock, isProductLive, isProductSoldOut } from '../utils/commerce';
+import { getSizeStock, isProductLive, isProductSoldOut } from '../utils/commerce';
 import { tx } from '../utils/i18n';
 import { renderCategoryLabel } from './CategoryLabel';
 
@@ -112,7 +112,6 @@ export function FilterDrawer() {
     setPriceFilter,
     addedFilter,
     setAddedFilter,
-    discountFilter,
     selectedSize,
     selectedBrand,
     setSelectedBrand,
@@ -140,44 +139,15 @@ export function FilterDrawer() {
     [products, nowMs],
   );
 
-  const activePromos = useMemo(
-    () =>
-      storeConfig.promoCodes.filter((promo) => {
-        if (!promo.active) return false;
-        if (typeof promo.startsAtMs === 'number' && nowMs < promo.startsAtMs) return false;
-        if (typeof promo.expiresAtMs === 'number' && nowMs > promo.expiresAtMs) return false;
-        if (
-          typeof promo.maxUses === 'number' &&
-          promo.maxUses > 0 &&
-          (promo.usedCount ?? 0) >= promo.maxUses
-        ) {
-          return false;
-        }
-        return true;
-      }),
-    [storeConfig.promoCodes, nowMs],
-  );
-
-  // Respect any external size/stock/discount filter set elsewhere
+  // Respect any external size/stock filter set elsewhere
   const baseProducts = useMemo(
     () =>
       activeProducts.filter((p) => {
         if (selectedSize !== 'ALL' && getSizeStock(p, selectedSize) <= 0) return false;
         if (inStockOnly && isProductSoldOut(p)) return false;
-        if (discountFilter === 'eligible') {
-          const hasDirectSale = getDiscountPercent(p.price, p.compareAtPrice) !== null;
-          const matchesPromo = activePromos.some(
-            (promo) => !promo.minSubtotal || p.price >= promo.minSubtotal,
-          );
-          if (!hasDirectSale && !matchesPromo) return false;
-        } else if (discountFilter.startsWith('promo:')) {
-          const code = discountFilter.slice(6);
-          const promo = activePromos.find((c) => c.code === code);
-          if (!promo || (promo.minSubtotal && p.price < promo.minSubtotal)) return false;
-        }
         return true;
       }),
-    [activeProducts, selectedSize, inStockOnly, discountFilter, activePromos],
+    [activeProducts, selectedSize, inStockOnly],
   );
 
   const categoryTiles = useMemo(() => {

@@ -229,7 +229,7 @@ export function ProfitTab({ onOpenCatalog }: { onOpenCatalog?: () => void }) {
           </p>
         </div>
         <div className="p-3 bg-white/[0.03] border border-white/10">
-          <p className="text-[#9D9FAA]">− {tx(lang, 'Промо хөнгөлөлт', 'Promo Discounts')}</p>
+          <p className="text-[#9D9FAA]">− {tx(lang, 'Багцын хөнгөлөлт', 'Bundle Discounts')}</p>
           <p className="font-mono text-base font-semibold text-[#FBBF24] mt-1 tabular-nums">
             {formatMnt(summary.totalDiscounts)}
           </p>
@@ -400,7 +400,7 @@ export function ProfitTab({ onOpenCatalog }: { onOpenCatalog?: () => void }) {
             {tx(
               lang,
               'Цуцлагдаагүй захиалгуудын барааны дүнгээс хөнгөлөлт ба өртгийг хассан цэвэр ашиг.',
-              'Net profit per non-cancelled order after promo discounts and cost of goods.',
+              'Net profit per non-cancelled order after bundle discounts and cost of goods.',
             )}
           </p>
         </div>

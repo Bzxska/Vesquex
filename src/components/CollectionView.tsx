@@ -6,21 +6,28 @@ import {
   GalleryHorizontalEnd,
   Grid3X3,
   LayoutDashboard,
-  Search,
+  Package,
   SlidersHorizontal,
   X,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import type { Product } from '../types/vesquex';
-import { formatMnt, getDiscountPercent, getSizeStock, isProductLive, isProductSoldOut } from '../utils/commerce';
-import { tx } from '../utils/i18n';
+import {
+  formatMnt,
+  getBundlePricing,
+  getDiscountPercent,
+  getSizeStock,
+  isProductLive,
+  isProductSoldOut,
+} from '../utils/commerce';
+import { localizeSeedText, tx } from '../utils/i18n';
 import { renderCategoryLabel } from './CategoryLabel';
 import { AtelierWhiteBackdrop } from './AtelierWhiteBackdrop';
 import { EditableText } from './EditableText';
 import { GarmentVisual, MotifGlyph } from './GarmentVisual';
 import { SpaceBackdrop } from './SpaceBackdrop';
 
-type SortOption = 'featured' | 'price_asc' | 'price_desc' | 'newest' | 'oldest';
+type SortOption = 'best_selling' | 'price_asc' | 'price_desc';
 type CollectionLayoutMode = 'mosaic' | 'rack' | 'sheet';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -161,10 +168,10 @@ export function CollectionView() {
     loadMoreProducts,
     storeConfig,
     setSelectedProduct,
+    setSelectedBundle,
     collectionCategory,
     priceFilter,
     addedFilter,
-    discountFilter,
     selectedSize,
     selectedBrand,
     inStockOnly,
@@ -174,8 +181,7 @@ export function CollectionView() {
     setFilterDrawerOpen,
   } = useStore();
   const [layoutMode, setLayoutMode] = useState<CollectionLayoutMode>('mosaic');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState<SortOption>('featured');
+  const [sortBy, setSortBy] = useState<SortOption>('best_selling');
   const [visibleLimit, setVisibleLimit] = useState<number>(PAGE_SIZE);
   const [showScrollTop, setShowScrollTop] = useState(false);
   const rackRef = useRef<HTMLDivElement | null>(null);
@@ -193,31 +199,20 @@ export function CollectionView() {
     return map;
   }, [storeConfig.categories]);
 
-  const activePromos = useMemo(
+  const activeBundles = useMemo(
     () =>
-      storeConfig.promoCodes.filter((promo) => {
-        if (!promo.active) return false;
-        if (typeof promo.startsAtMs === 'number' && nowMs < promo.startsAtMs) return false;
-        if (typeof promo.expiresAtMs === 'number' && nowMs > promo.expiresAtMs) return false;
-        if (
-          typeof promo.maxUses === 'number' &&
-          promo.maxUses > 0 &&
-          (promo.usedCount ?? 0) >= promo.maxUses
-        ) {
-          return false;
-        }
-        return true;
-      }),
-    [storeConfig.promoCodes, nowMs],
+      (storeConfig.bundles ?? [])
+        .map((bundle) => ({
+          bundle,
+          pricing: getBundlePricing(bundle, products, nowMs),
+        }))
+        .filter((entry) => entry.pricing.valid),
+    [storeConfig.bundles, products, nowMs],
   );
-
-  const doesProductMatchPromo = (p: Product, promo: (typeof activePromos)[number]) =>
-    !promo.minSubtotal || p.price >= promo.minSubtotal;
 
   const getProductAddedMs = (p: Product) => p.publishAtMs ?? p.createdAtMs ?? 0;
 
   const filteredProducts = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
     const list = activeProducts.filter((p) => {
       if (collectionCategory !== 'ALL' && p.category !== collectionCategory) {
         return false;
@@ -251,34 +246,22 @@ export function CollectionView() {
         if (addedFilter === '30d' && ageMs > 30 * DAY_MS) return false;
         if (addedFilter === 'older' && ageMs <= 30 * DAY_MS) return false;
       }
-      if (discountFilter === 'eligible') {
-        const hasDirectSale = getDiscountPercent(p.price, p.compareAtPrice) !== null;
-        const matchesPromo = activePromos.some((promo) => doesProductMatchPromo(p, promo));
-        if (!hasDirectSale && !matchesPromo) {
-          return false;
-        }
-      } else if (discountFilter.startsWith('promo:')) {
-        const targetCode = discountFilter.slice(6);
-        const promo = activePromos.find((c) => c.code === targetCode);
-        if (!promo || !doesProductMatchPromo(p, promo)) {
-          return false;
-        }
-      }
-      if (!q) return true;
-      return (
-        p.name.toLowerCase().includes(q) ||
-        (p.brand ?? '').toLowerCase().includes(q) ||
-        p.category.toLowerCase().includes(q) ||
-        p.fabricSpec.toLowerCase().includes(q)
-      );
+      return true;
     });
+
+    const compareBestSellingDesc = (a: Product, b: Product) => {
+      const aFeat = a.featured ? 1 : 0;
+      const bFeat = b.featured ? 1 : 0;
+      if (bFeat !== aFeat) return bFeat - aFeat;
+      const orderDiff = (a.displayOrder ?? 999) - (b.displayOrder ?? 999);
+      if (orderDiff !== 0) return orderDiff;
+      return a.name.localeCompare(b.name);
+    };
 
     return [...list].sort((a, b) => {
       if (sortBy === 'price_asc') return a.price - b.price;
       if (sortBy === 'price_desc') return b.price - a.price;
-      if (sortBy === 'newest') return getProductAddedMs(b) - getProductAddedMs(a);
-      if (sortBy === 'oldest') return getProductAddedMs(a) - getProductAddedMs(b);
-      return (a.displayOrder ?? 999) - (b.displayOrder ?? 999) || a.name.localeCompare(b.name);
+      return compareBestSellingDesc(a, b);
     });
   }, [
     activeProducts,
@@ -289,10 +272,7 @@ export function CollectionView() {
     bestSellerOnly,
     priceFilter,
     addedFilter,
-    discountFilter,
-    activePromos,
     nowMs,
-    searchQuery,
     sortBy,
   ]);
 
@@ -307,8 +287,6 @@ export function CollectionView() {
     bestSellerOnly,
     priceFilter,
     addedFilter,
-    discountFilter,
-    searchQuery,
     sortBy,
   ]);
 
@@ -375,7 +353,7 @@ export function CollectionView() {
     el.scrollBy({ left: dir * Math.max(320, el.clientWidth * 0.65), behavior: 'smooth' });
   };
 
-  const hasActiveFilters = activeFilterCount > 0 || Boolean(searchQuery.trim());
+  const hasActiveFilters = activeFilterCount > 0;
 
   const activeFilterSummaryParts = useMemo(() => {
     const parts: string[] = [];
@@ -389,8 +367,6 @@ export function CollectionView() {
     if (addedFilter === '7d') parts.push(tx(lang, '7 хоног', 'Last 7d'));
     if (addedFilter === '30d') parts.push(tx(lang, '30 хоног', 'Last 30d'));
     if (addedFilter === 'older') parts.push(tx(lang, 'Архив', 'Archive'));
-    if (discountFilter === 'eligible') parts.push(tx(lang, 'Хямдралтай', 'Discounted'));
-    if (discountFilter.startsWith('promo:')) parts.push(discountFilter.slice(6));
     if (selectedSize !== 'ALL') parts.push(`${tx(lang, 'Хэмжээ', 'Size')}: ${selectedSize}`);
     if (inStockOnly) parts.push(tx(lang, 'Бэлэн байгаа', 'In Stock'));
     if (bestSellerOnly) parts.push(tx(lang, 'Шилдэг борлуулалт', 'Best Sellers'));
@@ -401,7 +377,6 @@ export function CollectionView() {
     categoryLabelMap,
     priceFilter,
     addedFilter,
-    discountFilter,
     selectedSize,
     inStockOnly,
     bestSellerOnly,
@@ -410,7 +385,6 @@ export function CollectionView() {
 
   const resetAllFilters = () => {
     resetCollectionFilters();
-    setSearchQuery('');
   };
 
   const renderRackTile = (product: Product, index: number) => {
@@ -522,45 +496,17 @@ export function CollectionView() {
             </h1>
           </div>
 
-          {/* Search, Sort & Creative Layout Switcher */}
+          {/* Sort & Creative Layout Switcher */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-            <div className="relative min-w-[220px] flex-1 sm:flex-initial">
-              <Search
-                className="w-4 h-4 text-[#8F91A0] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={
-                  storeConfig.siteContent.collectionSearchPlaceholder ||
-                  tx(lang, 'Нэр, код, материалаар хайх...', 'Search name, SKU, fabric...')
-                }
-                aria-label={tx(lang, 'Загвар хайх', 'Search products')}
-                className="w-full pl-9 pr-8 py-2 bg-white/[0.06] border border-white/15 text-sm text-[#FFFFFF] placeholder:text-[#8F91A0] focus:outline-none focus:border-[#FFFFFF]"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label={tx(lang, 'Хайлт цэвэрлэх', 'Clear search')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8F91A0] hover:text-[#FFFFFF] cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-
             <select
               aria-label={tx(lang, 'Эрэмбэлэх', 'Sort products')}
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortOption)}
               className="px-3 py-2 bg-[#0B0C12] border border-white/15 text-sm text-[#FFFFFF] focus:outline-none focus:border-[#FFFFFF] cursor-pointer"
             >
-              <option value="featured">{tx(lang, 'Онцлох дараалал', 'Featured Order')}</option>
-              <option value="newest">{tx(lang, 'Шинэ нэмэгдсэн', 'Newest Added')}</option>
-              <option value="oldest">{tx(lang, 'Өмнө нэмэгдсэн', 'Oldest Added')}</option>
+              <option value="best_selling">
+                {tx(lang, 'Шилдэг борлуулалт', 'Best Selling')}
+              </option>
               <option value="price_asc">{tx(lang, 'Үнэ: Багаас их рүү', 'Price: Low to High')}</option>
               <option value="price_desc">{tx(lang, 'Үнэ: Ихээс бага руу', 'Price: High to Low')}</option>
             </select>
@@ -664,17 +610,10 @@ export function CollectionView() {
             </div>
 
             <div className="flex items-center gap-3 text-xs">
-              {activePromos.length > 0 && (
+              {activeBundles.length > 0 && (
                 <span className="hidden sm:inline font-mono text-[11px] text-[#525461]">
-                  {tx(lang, 'Код', 'Promo')}:{' '}
-                  <span className="font-semibold text-[#D91E36]">
-                    {activePromos
-                      .map(
-                        (p) =>
-                          `${p.code} (${p.type === 'percent' ? `-${p.value}%` : `-${formatMnt(p.value)}`})`,
-                      )
-                      .join(' · ')}
-                  </span>
+                  {tx(lang, 'Багц санал', 'Bundles')}:{' '}
+                  <span className="font-semibold text-[#D91E36]">{activeBundles.length}</span>
                 </span>
               )}
               <span className="font-mono text-[11px] text-[#6A6C7A] tabular-nums">
@@ -684,6 +623,103 @@ export function CollectionView() {
               </span>
             </div>
           </div>
+
+          {/* Bundle Deals Showcase Strip */}
+          {activeBundles.length > 0 && (
+            <div className="mt-6">
+              <div className="flex items-center justify-between gap-3 mb-3">
+                <div className="flex items-center gap-2">
+                  <Package className="w-4 h-4 text-[#D91E36]" aria-hidden="true" />
+                  <h2 className="font-display text-sm sm:text-base font-bold uppercase tracking-wide text-[#050507]">
+                    {tx(lang, 'Багц саналууд', 'Bundle Deals')}
+                  </h2>
+                </div>
+                <span className="font-mono text-[11px] text-[#525461]">
+                  {tx(
+                    lang,
+                    'Багцад орсон бүх барааг сагсанд хийхэд хямдрал автоматаар тооцогдоно',
+                    'Discount auto-applies in bag when all bundle pieces are included',
+                  )}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                {activeBundles.map(({ bundle, pricing }) => (
+                  <article
+                    key={bundle.id}
+                    className="bg-[#09090F] border border-[#2A1016] hover:border-[#D91E36] transition-colors p-4 flex flex-col justify-between gap-4 text-[#F5F6FA]"
+                  >
+                    <div className="flex flex-col gap-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <h3 className="font-display text-sm sm:text-base font-bold text-[#FFFFFF] leading-tight">
+                            {bundle.name}
+                          </h3>
+                          {bundle.description && (
+                            <p className="mt-1 text-xs text-[#A2A4B2] leading-snug line-clamp-2">
+                              {bundle.description}
+                            </p>
+                          )}
+                        </div>
+                        <span className="font-mono text-xs font-bold text-[#FF6B74] shrink-0 tabular-nums">
+                          -{pricing.discountPercent}%
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                        {pricing.products.map((prod) => {
+                          const pName = localizeSeedText(prod.name, lang);
+                          return (
+                            <div
+                              key={prod.id}
+                              title={pName}
+                              className="w-14 aspect-[4/3] bg-white border border-white/20 overflow-hidden shrink-0"
+                            >
+                              <GarmentVisual
+                                imageUrl={prod.imageUrl}
+                                name={pName}
+                                sku={prod.sku}
+                                garmentType={prod.garmentType}
+                                motifType={prod.motifType}
+                                compact
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex items-baseline gap-2 font-mono tabular-nums">
+                          <span className="text-base font-bold text-[#FFFFFF]">
+                            {formatMnt(pricing.bundlePrice)}
+                          </span>
+                          <span className="text-xs text-[#7D7F8E] line-through">
+                            {formatMnt(pricing.retailTotal)}
+                          </span>
+                        </div>
+                        <p className="font-mono text-[11px] text-[#34D399] tabular-nums">
+                          {tx(lang, 'Хэмнэлт', 'Save')} {formatMnt(pricing.savings)}
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={pricing.hasSoldOutProduct}
+                        onClick={() => setSelectedBundle(bundle)}
+                        className="y2k-chamfer y2k-chrome-btn px-3.5 py-2 text-[11px] font-bold uppercase tracking-wider disabled:opacity-40 cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        {pricing.hasSoldOutProduct
+                          ? tx(lang, 'Дууссан', 'Sold Out')
+                          : tx(lang, 'Хэмжээ сонгох', 'Select Sizes')}
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Empty State or Selected Collection Architecture */}
           {!productsLoaded ? (

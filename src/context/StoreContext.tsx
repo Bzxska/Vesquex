@@ -51,20 +51,22 @@ import type {
   AppLanguage,
   AppRoute,
   CartItem,
-  DiscountFilter,
   Order,
   PriceFilter,
   Product,
+  ProductBundle,
   StoreConfig,
   TextOffsetOverride,
   TextStyleOverride,
 } from '../types/vesquex';
 import {
+  calculateBundleDiscounts,
   getCartItemKey,
   getOrderableSizeLimit,
   isProductLive,
   reconcileCartWithProducts,
   resolveProductColorImage,
+  type BundleDiscountResult,
 } from '../utils/commerce';
 import { localizeProduct, localizeStoreConfig } from '../utils/i18n';
 
@@ -111,6 +113,7 @@ interface StoreContextValue {
   cart: CartItem[];
   cartCount: number;
   cartSubtotal: number;
+  bundleSummary: BundleDiscountResult;
   cartNotices: string[];
   blockedCartKeys: string[];
   clearCartNotices: () => void;
@@ -119,6 +122,9 @@ interface StoreContextValue {
     size: string,
     quantity: number,
     color?: string,
+  ) => { ok: boolean; message?: string };
+  addBundleToCart: (
+    selections: Array<{ product: Product; size: string; color?: string }>,
   ) => { ok: boolean; message?: string };
   updateCartQuantity: (productId: string, size: string, nextQty: number, color?: string) => void;
   removeFromCart: (productId: string, size: string, color?: string) => void;
@@ -136,6 +142,8 @@ interface StoreContextValue {
   selectedProduct: Product | null;
   selectedProductColor: string | null;
   setSelectedProduct: (product: Product | null, initialColor?: string) => void;
+  selectedBundle: ProductBundle | null;
+  setSelectedBundle: (bundle: ProductBundle | null) => void;
   sizingTargetProductId: string | null;
   openSizingForProduct: (productId: string) => void;
   collectionCategory: string;
@@ -145,8 +153,6 @@ interface StoreContextValue {
   setPriceFilter: (val: PriceFilter) => void;
   addedFilter: AddedWindowFilter;
   setAddedFilter: (val: AddedWindowFilter) => void;
-  discountFilter: DiscountFilter;
-  setDiscountFilter: (val: DiscountFilter) => void;
   selectedSize: string;
   setSelectedSize: (val: string) => void;
   selectedBrand: string;
@@ -271,11 +277,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [isFilterDrawerOpen, setFilterDrawerOpen] = useState(false);
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
   const [selectedProductColor, setSelectedProductColor] = useState<string | null>(null);
+  const [selectedBundle, setSelectedBundle] = useState<ProductBundle | null>(null);
   const [sizingTargetProductId, setSizingTargetProductId] = useState<string | null>(null);
   const [collectionCategory, setCollectionCategory] = useState<string>('ALL');
   const [priceFilter, setPriceFilter] = useState<PriceFilter>('all');
   const [addedFilter, setAddedFilter] = useState<AddedWindowFilter>('all');
-  const [discountFilter, setDiscountFilter] = useState<DiscountFilter>('all');
   const [selectedSize, setSelectedSize] = useState<string>('ALL');
   const [selectedBrand, setSelectedBrand] = useState<string>('ALL');
   const [inStockOnly, setInStockOnly] = useState<boolean>(false);
@@ -306,7 +312,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (collectionCategory !== 'ALL') count += 1;
     if (priceFilter !== 'all') count += 1;
     if (addedFilter !== 'all') count += 1;
-    if (discountFilter !== 'all') count += 1;
     if (selectedSize !== 'ALL') count += 1;
     if (selectedBrand !== 'ALL') count += 1;
     if (inStockOnly) count += 1;
@@ -316,7 +321,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     collectionCategory,
     priceFilter,
     addedFilter,
-    discountFilter,
     selectedSize,
     selectedBrand,
     inStockOnly,
@@ -327,7 +331,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setCollectionCategory('ALL');
     setPriceFilter('all');
     setAddedFilter('all');
-    setDiscountFilter('all');
     setSelectedSize('ALL');
     setSelectedBrand('ALL');
     setInStockOnly(false);
@@ -340,17 +343,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const hasScheduledTimeBoundary = useMemo(() => {
     const now = Date.now();
-    const hasPendingDrop = rawProducts.some(
+    return rawProducts.some(
       (p) => typeof p.publishAtMs === 'number' && p.publishAtMs > now,
     );
-    if (hasPendingDrop) return true;
-    return rawStoreConfig.promoCodes.some(
-      (c) =>
-        c.active &&
-        ((typeof c.startsAtMs === 'number' && c.startsAtMs > now) ||
-          (typeof c.expiresAtMs === 'number' && c.expiresAtMs > now)),
-    );
-  }, [rawProducts, rawStoreConfig.promoCodes]);
+  }, [rawProducts]);
 
   useEffect(() => {
     if (!hasScheduledTimeBoundary) return;
@@ -1115,6 +1111,71 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [lang, nowMs],
   );
 
+  const addBundleToCart = useCallback(
+    (
+      selections: Array<{ product: Product; size: string; color?: string }>,
+    ): { ok: boolean; message?: string } => {
+      if (selections.length === 0) {
+        return { ok: false, message: 'Багцад бүтээгдэхүүн алга.' };
+      }
+      for (const sel of selections) {
+        if (!isProductLive(sel.product, nowMs)) {
+          return {
+            ok: false,
+            message: `"${sel.product.name}" одоогоор захиалах боломжгүй байна.`,
+          };
+        }
+        const maxStock = getOrderableSizeLimit(sel.product, sel.size);
+        if (maxStock <= 0) {
+          return {
+            ok: false,
+            message: `"${sel.product.name}" (${sel.size}) хэмжээ дууссан байна.`,
+          };
+        }
+      }
+
+      setCart((prev) => {
+        const next = [...prev];
+        for (const sel of selections) {
+          const cleanColor = sel.color?.trim() || sel.product.colors?.[0]?.name || undefined;
+          const targetKey = getCartItemKey(sel.product.id, sel.size, cleanColor);
+          const maxStock = getOrderableSizeLimit(sel.product, sel.size);
+          const resolvedImg = resolveProductColorImage(sel.product, cleanColor);
+          const idx = next.findIndex(
+            (i) => getCartItemKey(i.productId, i.size, i.color) === targetKey,
+          );
+          if (idx >= 0) {
+            next[idx] = {
+              ...next[idx],
+              quantity: Math.min(maxStock, next[idx].quantity + 1),
+              unitPrice: sel.product.price,
+              imageUrl: resolvedImg,
+            };
+          } else {
+            next.push({
+              productId: sel.product.id,
+              sku: sel.product.sku,
+              name: sel.product.name,
+              category: sel.product.category,
+              size: sel.size,
+              color: cleanColor,
+              unitPrice: sel.product.price,
+              quantity: 1,
+              imageUrl: resolvedImg,
+              garmentType: sel.product.garmentType,
+              motifType: sel.product.motifType,
+            });
+          }
+        }
+        return next;
+      });
+
+      setCartOpen(true);
+      return { ok: true };
+    },
+    [nowMs],
+  );
+
   const updateCartQuantity = useCallback(
     (productId: string, size: string, nextQty: number, color?: string) => {
       const targetKey = getCartItemKey(productId, size, color);
@@ -1178,6 +1239,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const cartSubtotal = useMemo(
     () => cart.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0),
     [cart],
+  );
+  const bundleSummary = useMemo(
+    () => calculateBundleDiscounts(cart, storeConfig.bundles, products, nowMs),
+    [cart, storeConfig.bundles, products, nowMs],
   );
 
   const clearAuthError = useCallback(() => setAuthError(null), []);
@@ -1388,10 +1453,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       cart,
       cartCount,
       cartSubtotal,
+      bundleSummary,
       cartNotices,
       blockedCartKeys,
       clearCartNotices,
       addToCart,
+      addBundleToCart,
       updateCartQuantity,
       removeFromCart,
       clearCart,
@@ -1408,6 +1475,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       selectedProduct,
       selectedProductColor,
       setSelectedProduct,
+      selectedBundle,
+      setSelectedBundle,
       sizingTargetProductId,
       openSizingForProduct,
       collectionCategory,
@@ -1417,8 +1486,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setPriceFilter,
       addedFilter,
       setAddedFilter,
-      discountFilter,
-      setDiscountFilter,
       selectedSize,
       setSelectedSize,
       selectedBrand,
@@ -1488,10 +1555,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       cart,
       cartCount,
       cartSubtotal,
+      bundleSummary,
       cartNotices,
       blockedCartKeys,
       clearCartNotices,
       addToCart,
+      addBundleToCart,
       updateCartQuantity,
       removeFromCart,
       clearCart,
@@ -1503,13 +1572,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       selectedProduct,
       selectedProductColor,
       setSelectedProduct,
+      selectedBundle,
       sizingTargetProductId,
       openSizingForProduct,
       collectionCategory,
       openCollectionCategory,
       priceFilter,
       addedFilter,
-      discountFilter,
       selectedSize,
       selectedBrand,
       inStockOnly,

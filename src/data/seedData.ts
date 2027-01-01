@@ -27,15 +27,7 @@ export const DEFAULT_STORE_CONFIG: StoreConfig = {
     { id: 'Bottoms', label: 'Өмд (Bottoms)' },
     { id: 'Accessories', label: 'Малгай & Хэрэгсэл (Accessories)' },
   ],
-  promoCodes: [
-    {
-      code: 'ZYV10',
-      type: 'percent',
-      value: 10,
-      minSubtotal: 100000,
-      active: true,
-    },
-  ],
+  bundles: [],
   sizeCharts: {
     tops: [
       { size: 'S', heightRange: '160-170', weightRange: '50-62', chestCm: '116', shoulderCm: '54', lengthCm: '67', sleeveCm: '58' },

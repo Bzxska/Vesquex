@@ -2,33 +2,33 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildOrderLookupId,
+  buildPhoneIgHash,
   buildPhoneLookupId,
-  buildPromoCustomerKey,
+  calculateBundleDiscounts,
   calculateCheckoutTotals,
   computeAdminAnalytics,
   computeAdminProfitSummary,
   deriveProductStock,
   exportOrdersToCsv,
-  buildPhoneIgHash,
-  isValidInstagramUsername,
-  normalizeInstagramUsername,
   formatShippingAddress,
   generateOrderNumber,
+  getBundlePricing,
   getOrderableSizeLimit,
   getProductColorOptions,
   getSizeStock,
   isProductLive,
   isProductSoldOut,
   isSizePreorder,
+  isValidInstagramUsername,
   isValidMongolianPhone,
+  normalizeInstagramUsername,
   normalizePhone,
   reconcileCartWithProducts,
   resolveProductColorHoverImage,
   resolveProductColorImage,
-  validateAndApplyPromo,
 } from './commerce';
 import { DEFAULT_STORE_CONFIG, SEED_PRODUCTS } from '../data/seedData';
-import type { CartItem, Order, PromoCode } from '../types/vesquex';
+import type { CartItem, Order, ProductBundle } from '../types/vesquex';
 
 test('normalizePhone strips +976 prefix and non-digits', () => {
   assert.equal(normalizePhone('+976 9911-2233'), '99112233');
@@ -55,14 +55,6 @@ test('buildPhoneLookupId produces deterministic phn_ SHA-256 hash from 8-digit p
   await assert.rejects(() => buildPhoneLookupId('12345'));
 });
 
-test('buildPromoCustomerKey hashes normalized Mongolian phone cleanly', async () => {
-  const k1 = await buildPromoCustomerKey('+976 9911-2233', 'user@example.mn');
-  const k2 = await buildPromoCustomerKey('99112233', 'OTHER@example.mn');
-  assert.equal(k1, k2);
-  assert.match(k1!, /^cust_[a-f0-9]{32}$/);
-  assert.equal(await buildPromoCustomerKey('123', ''), null);
-});
-
 test('generateOrderNumber follows ZYV-YYMMDD-XXXXXX UTC format', () => {
   const fixedDate = new Date('2026-12-14T08:00:00Z');
   const num = generateOrderNumber(fixedDate);
@@ -77,69 +69,105 @@ test('isProductLive respects active flag and publishAtMs schedule', () => {
   assert.equal(isProductLive({ active: true, publishAtMs: now - 1 }, now), true);
 });
 
-test('promo validation enforces dates, maxUses, perCustomerLimit, and shipping threshold', () => {
+test('bundle pricing and auto-apply discount handle complete, partial, multi-set, overlapping, and inactive bundles', () => {
   const now = 1_800_000_000_000;
-  const valid = validateAndApplyPromo('zyv10', 520000, DEFAULT_STORE_CONFIG.promoCodes, 'en', {
-    nowMs: now,
-  });
-  assert.equal(valid.valid, true);
-  assert.equal(valid.discountAmount, 52000);
+  const hoodie = SEED_PRODUCTS[0]; // 265,000
+  const jacket = SEED_PRODUCTS[1]; // 485,000
+  const cargo = SEED_PRODUCTS[2];  // 295,000
 
-  // Discounted subtotal = 468,000 < 500,000 => flat 10,000 shipping applies
-  const totals = calculateCheckoutTotals(520000, valid.discountAmount, DEFAULT_STORE_CONFIG);
-  assert.equal(totals.discountedSubtotal, 468000);
+  const mainBundle: ProductBundle = {
+    id: 'bnd-fit-1',
+    name: 'Obsidian Full Set',
+    productIds: [hoodie.id, cargo.id], // retail 560,000
+    bundlePrice: 480000, // savings 80,000
+    active: true,
+  };
+  const smallerOverlap: ProductBundle = {
+    id: 'bnd-fit-2',
+    name: 'Hoodie + Jacket Combo',
+    productIds: [hoodie.id, jacket.id], // retail 750,000
+    bundlePrice: 700000, // savings 50,000 (smaller than 80,000)
+    active: true,
+  };
+  const inactiveBundle: ProductBundle = {
+    id: 'bnd-inactive',
+    name: 'Off Bundle',
+    productIds: [hoodie.id, cargo.id],
+    bundlePrice: 100000,
+    active: false,
+  };
+  const badPriceBundle: ProductBundle = {
+    id: 'bnd-overpriced',
+    name: 'No Savings Bundle',
+    productIds: [hoodie.id, cargo.id],
+    bundlePrice: 600000,
+    active: true,
+  };
+
+  assert.equal(getBundlePricing(mainBundle, SEED_PRODUCTS, now).savings, 80000);
+  assert.equal(getBundlePricing(inactiveBundle, SEED_PRODUCTS, now).valid, false);
+  assert.equal(getBundlePricing(badPriceBundle, SEED_PRODUCTS, now).valid, false);
+
+  // Partial bag: only hoodie -> 0 discount, partial hint points to cargo
+  const partialRes = calculateBundleDiscounts(
+    [{ productId: hoodie.id, quantity: 1, unitPrice: hoodie.price }],
+    [mainBundle, inactiveBundle, badPriceBundle],
+    SEED_PRODUCTS,
+    now,
+  );
+  assert.equal(partialRes.discountAmount, 0);
+  assert.equal(partialRes.appliedBundles.length, 0);
+  assert.equal(partialRes.partialBundles.length, 1);
+  assert.deepEqual(partialRes.partialBundles[0].missingProductIds, [cargo.id]);
+
+  // Complete bag: hoodie + cargo -> 80,000 off; discounted subtotal = 480,000 (< 500,000 => shipping applies)
+  const exactRes = calculateBundleDiscounts(
+    [
+      { productId: hoodie.id, quantity: 1, unitPrice: hoodie.price },
+      { productId: cargo.id, quantity: 1, unitPrice: cargo.price },
+    ],
+    [mainBundle, inactiveBundle, badPriceBundle],
+    SEED_PRODUCTS,
+    now,
+  );
+  assert.equal(exactRes.discountAmount, 80000);
+  assert.equal(exactRes.appliedBundles.length, 1);
+  assert.equal(exactRes.appliedBundles[0].count, 1);
+  const totals = calculateCheckoutTotals(560000, exactRes.discountAmount, DEFAULT_STORE_CONFIG);
+  assert.equal(totals.discountedSubtotal, 480000);
   assert.equal(totals.shippingFee, 10000);
-  assert.equal(totals.total, 478000);
+  assert.equal(totals.total, 490000);
 
-  // Below minSubtotal 100,000 => rejected
-  const tooLow = validateAndApplyPromo('ZYV10', 80000, DEFAULT_STORE_CONFIG.promoCodes, 'en', {
-    nowMs: now,
-  });
-  assert.equal(tooLow.valid, false);
+  // 2x complete sets (even across mixed sizes/colors) -> 2x discount
+  const multiSet = calculateBundleDiscounts(
+    [
+      { productId: hoodie.id, quantity: 1, unitPrice: hoodie.price },
+      { productId: hoodie.id, quantity: 1, unitPrice: hoodie.price },
+      { productId: cargo.id, quantity: 2, unitPrice: cargo.price },
+    ],
+    [mainBundle],
+    SEED_PRODUCTS,
+    now,
+  );
+  assert.equal(multiSet.discountAmount, 160000);
+  assert.equal(multiSet.appliedBundles[0].count, 2);
 
-  const scheduledPromos: PromoCode[] = [
-    {
-      code: 'DROP20',
-      type: 'percent',
-      value: 20,
-      active: true,
-      startsAtMs: now + 10_000,
-      expiresAtMs: now + 100_000,
-      maxUses: 5,
-      perCustomerLimit: 1,
-    },
-  ];
-  assert.equal(
-    validateAndApplyPromo('DROP20', 200000, scheduledPromos, 'en', { nowMs: now }).valid,
-    false,
+  // Overlapping bundles never double-count the single hoodie unit (picks higher savings: 80,000)
+  const overlapRes = calculateBundleDiscounts(
+    [
+      { productId: hoodie.id, quantity: 1, unitPrice: hoodie.price },
+      { productId: cargo.id, quantity: 1, unitPrice: cargo.price },
+      { productId: jacket.id, quantity: 1, unitPrice: jacket.price },
+    ],
+    [smallerOverlap, mainBundle],
+    SEED_PRODUCTS,
+    now,
   );
-  assert.equal(
-    validateAndApplyPromo('DROP20', 200000, scheduledPromos, 'en', { nowMs: now + 200_000 }).valid,
-    false,
-  );
-  assert.equal(
-    validateAndApplyPromo('DROP20', 200000, scheduledPromos, 'en', {
-      nowMs: now + 20_000,
-      liveUsedCount: 5,
-    }).valid,
-    false,
-  );
-  assert.equal(
-    validateAndApplyPromo('DROP20', 200000, scheduledPromos, 'en', {
-      nowMs: now + 20_000,
-      liveUsedCount: 1,
-      customerUses: 1,
-    }).valid,
-    false,
-  );
-  assert.equal(
-    validateAndApplyPromo('DROP20', 200000, scheduledPromos, 'en', {
-      nowMs: now + 20_000,
-      liveUsedCount: 1,
-      customerUses: 0,
-    }).discountAmount,
-    40000,
-  );
+  assert.equal(overlapRes.discountAmount, 80000);
+  assert.equal(overlapRes.appliedBundles.length, 1);
+  assert.equal(overlapRes.appliedBundles[0].id, mainBundle.id);
+  assert.equal(overlapRes.partialBundles.length, 1);
+  assert.equal(overlapRes.partialBundles[0].bundle.id, smallerOverlap.id);
 });
 
 test('reconcileCartWithProducts syncs prices, clamps stock, and flags sold-out items', () => {
@@ -345,7 +373,6 @@ test('computeAdminProfitSummary deducts cost & discounts, excludes cancelled, an
       itemsCount: 2,
       subtotal: 400000,
       discountAmount: 40000,
-      promoCode: 'ZYV10',
       shippingFee: 10000,
       total: 370000,
       paymentMethod: 'bank_transfer',

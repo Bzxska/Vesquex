@@ -19,6 +19,9 @@ const AdminPortal = lazy(() =>
 const ProductDetailModal = lazy(() =>
   import('./components/ProductDetailModal').then((m) => ({ default: m.ProductDetailModal })),
 );
+const BundleDetailModal = lazy(() =>
+  import('./components/BundleDetailModal').then((m) => ({ default: m.BundleDetailModal })),
+);
 const CartDrawer = lazy(() =>
   import('./components/CartDrawer').then((m) => ({ default: m.CartDrawer })),
 );
@@ -55,6 +58,7 @@ function VesquexShell() {
     refreshCatalog,
     lang,
     selectedProduct,
+    selectedBundle,
     isCartOpen,
     isCheckoutOpen,
     isTrackerOpen,
@@ -111,6 +115,7 @@ function VesquexShell() {
       {/* Interactive Overlays — mounted only when open to eliminate idle re-renders */}
       <Suspense fallback={null}>
         {selectedProduct && <ProductDetailModal />}
+        {selectedBundle && <BundleDetailModal />}
         {isCartOpen && <CartDrawer />}
         {isCheckoutOpen && <CheckoutModal />}
         {isTrackerOpen && <OrderTrackerModal />}

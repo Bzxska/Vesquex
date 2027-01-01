@@ -36,15 +36,16 @@ import type {
   AdminRecord,
   AdminRole,
   AppLanguage,
+  AppliedBundleSummary,
   Order,
   OrderItem,
   OrderStatus,
   OrderStatusLookup,
   Product,
+  ProductBundle,
   ProductColorVariant,
   ProductMedia,
   ProductMediaColorImage,
-  PromoCode,
   StoreConfig,
   TextFontChoice,
   TextOffsetOverride,
@@ -55,7 +56,7 @@ import {
   buildOrderLookupId,
   buildPhoneIgHash,
   buildPhoneLookupId,
-  buildPromoCustomerKey,
+  calculateBundleDiscounts,
   calculateCheckoutTotals,
   deriveProductStock,
   generateOrderId,
@@ -66,7 +67,6 @@ import {
   normalizeInstagramUsername,
   normalizePhone,
   sanitizeDocId,
-  validateAndApplyPromo,
 } from '../utils/commerce';
 
 export function timestampToMs(val: unknown): number {
@@ -286,7 +286,9 @@ export function mapOrderDoc(id: string, data: DocumentData): Order {
     senderAccountName: String(data.senderAccountName ?? ''),
     status: (data.status as OrderStatus) ?? 'pending_verification',
     discountAmount: typeof data.discountAmount === 'number' ? data.discountAmount : undefined,
-    promoCode: typeof data.promoCode === 'string' ? data.promoCode : undefined,
+    appliedBundles: Array.isArray(data.appliedBundles)
+      ? (data.appliedBundles as AppliedBundleSummary[])
+      : undefined,
     transferNote: typeof data.transferNote === 'string' ? data.transferNote : undefined,
     stockDeducted: typeof data.stockDeducted === 'boolean' ? data.stockDeducted : undefined,
     expiresAtMs: data.expiresAt ? timestampToMs(data.expiresAt) : undefined,
@@ -297,42 +299,34 @@ export function mapOrderDoc(id: string, data: DocumentData): Order {
   };
 }
 
-function mapPromoCodeEntry(raw: unknown): PromoCode | null {
+function mapBundleEntry(raw: unknown): ProductBundle | null {
   if (!raw || typeof raw !== 'object') return null;
-  const p = raw as Record<string, unknown>;
-  const code = String(p.code ?? '')
-    .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9_-]/g, '')
-    .slice(0, 32);
-  if (!code) return null;
-  const mapped: PromoCode = {
-    code,
-    type: p.type === 'fixed' ? 'fixed' : 'percent',
-    value: Math.max(0, Number(p.value ?? 0)),
-    active: Boolean(p.active ?? true),
+  const b = raw as Record<string, unknown>;
+  const id = sanitizeDocId(String(b.id ?? ''));
+  const name = String(b.name ?? '').trim().slice(0, 100);
+  if (!id || name.length < 2) return null;
+  const productIds = Array.isArray(b.productIds)
+    ? Array.from(
+        new Set(
+          b.productIds
+            .map((pid) => sanitizeDocId(String(pid ?? '')))
+            .filter(Boolean),
+        ),
+      ).slice(0, 8)
+    : [];
+  if (productIds.length < 2) return null;
+  const rawPrice = Number(b.bundlePrice ?? 0);
+  const bundlePrice = Number.isFinite(rawPrice) ? Math.min(50000000, Math.max(0, Math.round(rawPrice))) : 0;
+  const mapped: ProductBundle = {
+    id,
+    name,
+    productIds,
+    bundlePrice,
+    active: Boolean(b.active ?? true),
   };
-  if (typeof p.minSubtotal === 'number' && Number.isFinite(p.minSubtotal) && p.minSubtotal > 0) {
-    mapped.minSubtotal = Math.round(p.minSubtotal);
-  }
-  if (typeof p.startsAtMs === 'number' && Number.isFinite(p.startsAtMs)) {
-    mapped.startsAtMs = Math.round(p.startsAtMs);
-  }
-  if (typeof p.expiresAtMs === 'number' && Number.isFinite(p.expiresAtMs)) {
-    mapped.expiresAtMs = Math.round(p.expiresAtMs);
-  }
-  if (typeof p.maxUses === 'number' && Number.isFinite(p.maxUses) && p.maxUses > 0) {
-    mapped.maxUses = Math.floor(p.maxUses);
-  }
-  if (typeof p.usedCount === 'number' && Number.isFinite(p.usedCount) && p.usedCount >= 0) {
-    mapped.usedCount = Math.floor(p.usedCount);
-  }
-  if (
-    typeof p.perCustomerLimit === 'number' &&
-    Number.isFinite(p.perCustomerLimit) &&
-    p.perCustomerLimit > 0
-  ) {
-    mapped.perCustomerLimit = Math.floor(p.perCustomerLimit);
+  const description = typeof b.description === 'string' ? b.description.trim().slice(0, 240) : '';
+  if (description) {
+    mapped.description = description;
   }
   return mapped;
 }
@@ -353,9 +347,9 @@ export function mapStoreConfigDoc(data: DocumentData | undefined): StoreConfig {
         }))
       : DEFAULT_STORE_CONFIG.categories;
 
-  const mappedPromos = Array.isArray(data.promoCodes)
-    ? (data.promoCodes.map(mapPromoCodeEntry).filter(Boolean) as PromoCode[])
-    : DEFAULT_STORE_CONFIG.promoCodes;
+  const mappedBundles = Array.isArray(data.bundles)
+    ? (data.bundles.map(mapBundleEntry).filter(Boolean) as ProductBundle[]).slice(0, 20)
+    : DEFAULT_STORE_CONFIG.bundles;
 
   const rawResHours =
     typeof data.reservationWindowHours === 'number' && Number.isFinite(data.reservationWindowHours)
@@ -380,7 +374,7 @@ export function mapStoreConfigDoc(data: DocumentData | undefined): StoreConfig {
         : DEFAULT_STORE_CONFIG.flatShippingFee,
     reservationWindowHours: rawResHours,
     categories: mappedCategories,
-    promoCodes: mappedPromos,
+    bundles: mappedBundles,
     sizeCharts: data.sizeCharts
       ? {
           tops: Array.isArray(data.sizeCharts.tops)
@@ -478,81 +472,6 @@ export async function checkIsAdmin(user: User | null): Promise<boolean> {
   return (await getAdminRole(user)) !== null;
 }
 
-export interface PromoUsageSnapshot {
-  liveUsedCount: number;
-  customerUses: number;
-}
-
-export async function fetchPromoUsageSnapshot(
-  promoCode: string,
-  customerPhone = '',
-  customerEmail = '',
-): Promise<PromoUsageSnapshot> {
-  const cleanCode = promoCode
-    .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9_-]/g, '')
-    .slice(0, 32);
-  if (!cleanCode || !isFirebaseConfigured) {
-    return { liveUsedCount: 0, customerUses: 0 };
-  }
-
-  let liveUsedCount = 0;
-  let customerUses = 0;
-  try {
-    const usageSnap = await getDoc(doc(db, 'promoUsage', cleanCode));
-    if (usageSnap.exists()) {
-      const val = Number(usageSnap.data().usedCount ?? 0);
-      if (Number.isFinite(val)) liveUsedCount = Math.max(0, Math.floor(val));
-    }
-
-    const customerKey = await buildPromoCustomerKey(customerPhone, customerEmail);
-    if (customerKey) {
-      const redempSnap = await getDoc(
-        doc(db, 'promoUsage', cleanCode, 'redemptions', customerKey),
-      );
-      if (redempSnap.exists()) {
-        const val = Number(redempSnap.data().uses ?? 0);
-        if (Number.isFinite(val)) customerUses = Math.max(0, Math.floor(val));
-      }
-    }
-  } catch {
-    // Non-fatal pre-check; transaction enforces authoritative check at submit time
-  }
-
-  return { liveUsedCount, customerUses };
-}
-
-export async function fetchPromoUsageMapAdmin(
-  codes: string[],
-): Promise<Record<string, number>> {
-  if (!isFirebaseConfigured || codes.length === 0) return {};
-  const uniqueCodes = Array.from(
-    new Set(
-      codes
-        .map((c) => c.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 32))
-        .filter(Boolean),
-    ),
-  );
-  const result: Record<string, number> = {};
-  await Promise.all(
-    uniqueCodes.map(async (code) => {
-      try {
-        const snap = await getDoc(doc(db, 'promoUsage', code));
-        if (snap.exists()) {
-          const val = Number(snap.data().usedCount ?? 0);
-          result[code] = Number.isFinite(val) ? Math.max(0, Math.floor(val)) : 0;
-        } else {
-          result[code] = 0;
-        }
-      } catch {
-        // Ignore single lookup error
-      }
-    }),
-  );
-  return result;
-}
-
 export interface CreateOrderInput {
   user: User | null;
   customerName: string;
@@ -565,7 +484,6 @@ export interface CreateOrderInput {
   items: OrderItem[];
   subtotal: number;
   discountAmount?: number;
-  promoCode?: string;
   shippingFee: number;
   total: number;
   bankTransferRef?: string;
@@ -611,13 +529,6 @@ export async function createBankTransferOrder(input: CreateOrderInput): Promise<
   const cleanName = input.customerName.trim().slice(0, 100);
   const cleanEmail = input.customerEmail.trim().slice(0, 150);
   const userId = input.user && input.user.emailVerified ? input.user.uid : 'guest';
-  const cleanPromo = input.promoCode
-    ? input.promoCode
-        .trim()
-        .toUpperCase()
-        .replace(/[^A-Z0-9_-]/g, '')
-        .slice(0, 32)
-    : '';
   const bankTransferRef = (input.bankTransferRef?.trim() || `${cleanName} ${cleanPhone}`).slice(
     0,
     80,
@@ -659,22 +570,13 @@ export async function createBankTransferOrder(input: CreateOrderInput): Promise<
 
     const subtotal = authItems.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
     const itemsCount = authItems.reduce((sum, i) => sum + i.quantity, 0);
-    let discountAmount = 0;
-    let appliedPromo: string | undefined;
-    if (cleanPromo) {
-      const promoCheck = validateAndApplyPromo(
-        cleanPromo,
-        subtotal,
-        fallbackConfig.promoCodes,
-        lang,
-        { nowMs },
-      );
-      if (!promoCheck.valid) {
-        throw new Error(promoCheck.message);
-      }
-      discountAmount = promoCheck.discountAmount;
-      appliedPromo = promoCheck.code;
-    }
+    const bundleResult = calculateBundleDiscounts(
+      authItems,
+      fallbackConfig.bundles,
+      input.liveProducts,
+      nowMs,
+    );
+    const discountAmount = bundleResult.discountAmount;
     const totals = calculateCheckoutTotals(subtotal, discountAmount, fallbackConfig);
     const resHours = Math.min(168, Math.max(1, fallbackConfig.reservationWindowHours ?? 24));
     const expiresAtMs = nowMs + resHours * 3600_000;
@@ -703,14 +605,14 @@ export async function createBankTransferOrder(input: CreateOrderInput): Promise<
       stockDeducted: true,
       expiresAtMs,
       discountAmount: discountAmount > 0 ? discountAmount : undefined,
-      promoCode: appliedPromo,
+      appliedBundles:
+        bundleResult.appliedBundles.length > 0 ? bundleResult.appliedBundles : undefined,
       transferNote: input.transferNote?.trim() ? input.transferNote.trim().slice(0, 300) : undefined,
       createdAtMs: nowMs,
       updatedAtMs: nowMs,
     };
   }
 
-  const customerKey = await buildPromoCustomerKey(cleanPhone, cleanEmail);
   const phoneLookupId = await buildPhoneLookupId(cleanPhone, lang);
   const phoneIgHash = cleanInstagram ? await buildPhoneIgHash(cleanPhone, cleanInstagram) : null;
   const uniqueProductIds = Array.from(new Set(input.items.map((i) => i.productId)));
@@ -763,36 +665,6 @@ export async function createBankTransferOrder(input: CreateOrderInput): Promise<
           });
         }
 
-        let promoUsageSnapData: { exists: boolean; usedCount: number } = {
-          exists: false,
-          usedCount: 0,
-        };
-        let redemptionSnapData: { exists: boolean; uses: number } = {
-          exists: false,
-          uses: 0,
-        };
-
-        if (cleanPromo) {
-          const pUsageSnap = await transaction.get(doc(db, 'promoUsage', cleanPromo));
-          if (pUsageSnap.exists()) {
-            promoUsageSnapData = {
-              exists: true,
-              usedCount: Math.max(0, Math.floor(Number(pUsageSnap.data().usedCount ?? 0))),
-            };
-          }
-          if (customerKey) {
-            const redempSnap = await transaction.get(
-              doc(db, 'promoUsage', cleanPromo, 'redemptions', customerKey),
-            );
-            if (redempSnap.exists()) {
-              redemptionSnapData = {
-                exists: true,
-                uses: Math.max(0, Math.floor(Number(redempSnap.data().uses ?? 0))),
-              };
-            }
-          }
-        }
-
         // 2. VALIDATE STOCK, AVAILABILITY, & COMPUTE AUTHORITATIVE TOTALS
         const deductedByProductAndSize = new Map<string, Map<string, number>>();
         const authoritativeItems: OrderItem[] = [];
@@ -842,21 +714,15 @@ export async function createBankTransferOrder(input: CreateOrderInput): Promise<
         const subtotal = authoritativeItems.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
         const itemsCount = authoritativeItems.reduce((sum, i) => sum + i.quantity, 0);
 
-        let discountAmount = 0;
-        let appliedPromoCode: string | undefined;
-
-        if (cleanPromo) {
-          const promoRes = validateAndApplyPromo(cleanPromo, subtotal, liveConfig.promoCodes, lang, {
-            nowMs: attemptNowMs,
-            liveUsedCount: promoUsageSnapData.usedCount,
-            customerUses: redemptionSnapData.uses,
-          });
-          if (!promoRes.valid) {
-            throw new DomainCheckoutError(promoRes.message);
-          }
-          discountAmount = promoRes.discountAmount;
-          appliedPromoCode = promoRes.code;
-        }
+        const liveProductList = Array.from(productMap.values()).map((e) => e.product);
+        const bundleResult = calculateBundleDiscounts(
+          authoritativeItems,
+          liveConfig.bundles,
+          liveProductList,
+          attemptNowMs,
+        );
+        const discountAmount = bundleResult.discountAmount;
+        const appliedBundles = bundleResult.appliedBundles;
 
         const totals = calculateCheckoutTotals(subtotal, discountAmount, liveConfig);
         const resHours = Math.min(168, Math.max(1, Math.round(liveConfig.reservationWindowHours ?? 24)));
@@ -864,7 +730,7 @@ export async function createBankTransferOrder(input: CreateOrderInput): Promise<
         const safeWindowMs = Math.min(resHours * 3600_000, (168 * 60 - 5) * 60_000);
         const expiresAtMs = attemptNowMs + Math.max(120_000, safeWindowMs);
 
-        // 3. WRITE ATOMICALLY (PRODUCTS + LOCK + ORDER + STATUS + PROMO USAGE)
+        // 3. WRITE ATOMICALLY (PRODUCTS + LOCK + ORDER + STATUS + PHONE INDEX)
         for (const [pid, sizeMap] of deductedByProductAndSize.entries()) {
           const { ref: prodRef, product: currentProduct, rawStock } = productMap.get(pid)!;
           if (currentProduct.unlimitedStock) {
@@ -944,11 +810,9 @@ export async function createBankTransferOrder(input: CreateOrderInput): Promise<
           updatedAt: serverTimestamp(),
         };
 
-        if (discountAmount > 0 && appliedPromoCode) {
+        if (discountAmount > 0 && appliedBundles.length > 0) {
           orderDocPayload.discountAmount = discountAmount;
-          orderDocPayload.promoCode = appliedPromoCode;
-        } else if (appliedPromoCode) {
-          orderDocPayload.promoCode = appliedPromoCode;
+          orderDocPayload.appliedBundles = appliedBundles;
         }
         if (input.transferNote && input.transferNote.trim()) {
           orderDocPayload.transferNote = input.transferNote.trim().slice(0, 300);
@@ -1011,40 +875,6 @@ export async function createBankTransferOrder(input: CreateOrderInput): Promise<
           });
         }
 
-        if (appliedPromoCode) {
-          const promoUsageRef = doc(db, 'promoUsage', appliedPromoCode);
-          if (promoUsageSnapData.exists) {
-            transaction.update(promoUsageRef, {
-              usedCount: promoUsageSnapData.usedCount + 1,
-              lastOrderId: orderId,
-              updatedAt: serverTimestamp(),
-            });
-          } else {
-            transaction.set(promoUsageRef, {
-              usedCount: 1,
-              lastOrderId: orderId,
-              updatedAt: serverTimestamp(),
-            });
-          }
-
-          if (customerKey) {
-            const redempRef = doc(db, 'promoUsage', appliedPromoCode, 'redemptions', customerKey);
-            if (redemptionSnapData.exists) {
-              transaction.update(redempRef, {
-                uses: redemptionSnapData.uses + 1,
-                lastOrderId: orderId,
-                updatedAt: serverTimestamp(),
-              });
-            } else {
-              transaction.set(redempRef, {
-                uses: 1,
-                lastOrderId: orderId,
-                updatedAt: serverTimestamp(),
-              });
-            }
-          }
-        }
-
         return {
           id: orderId,
           orderNumber,
@@ -1069,7 +899,7 @@ export async function createBankTransferOrder(input: CreateOrderInput): Promise<
           stockDeducted: true,
           expiresAtMs,
           discountAmount: discountAmount > 0 ? discountAmount : undefined,
-          promoCode: appliedPromoCode,
+          appliedBundles: appliedBundles.length > 0 ? appliedBundles : undefined,
           transferNote: input.transferNote?.trim()
             ? input.transferNote.trim().slice(0, 300)
             : undefined,
@@ -1827,6 +1657,7 @@ export async function bumpCatalogVersionAdmin(): Promise<boolean> {
   try {
     await updateDoc(doc(db, 'storeConfig', 'main'), {
       catalogVersion: increment(1),
+      promoCodes: deleteField(),
       updatedAt: serverTimestamp(),
     });
     return true;
@@ -2083,40 +1914,32 @@ export async function saveStoreConfigAdmin(config: StoreConfig): Promise<void> {
       id: c.id.trim().slice(0, 40),
       label: c.label.trim().slice(0, 60),
     })),
-    promoCodes: config.promoCodes.slice(0, 20).map((p) => {
-      const clean: Record<string, unknown> = {
-        code: p.code.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 32),
-        type: p.type,
-        value:
-          p.type === 'percent'
-            ? Math.min(100, Math.max(0, Number(p.value)))
-            : Math.min(50000000, Math.max(0, Math.round(Number(p.value)))),
-        active: Boolean(p.active),
-      };
-      if (typeof p.minSubtotal === 'number' && p.minSubtotal > 0) {
-        clean.minSubtotal = Math.min(50000000, Math.round(p.minSubtotal));
-      }
-      if (typeof p.startsAtMs === 'number' && Number.isFinite(p.startsAtMs)) {
-        clean.startsAtMs = Math.round(p.startsAtMs);
-      }
-      if (typeof p.expiresAtMs === 'number' && Number.isFinite(p.expiresAtMs)) {
-        clean.expiresAtMs = Math.round(p.expiresAtMs);
-      }
-      if (typeof p.maxUses === 'number' && Number.isFinite(p.maxUses) && p.maxUses > 0) {
-        clean.maxUses = Math.floor(p.maxUses);
-      }
-      if (typeof p.usedCount === 'number' && Number.isFinite(p.usedCount) && p.usedCount >= 0) {
-        clean.usedCount = Math.floor(p.usedCount);
-      }
-      if (
-        typeof p.perCustomerLimit === 'number' &&
-        Number.isFinite(p.perCustomerLimit) &&
-        p.perCustomerLimit > 0
-      ) {
-        clean.perCustomerLimit = Math.floor(p.perCustomerLimit);
-      }
-      return clean;
-    }),
+    bundles: (config.bundles ?? [])
+      .slice(0, 20)
+      .map((b) => {
+        const cleanIds = Array.from(
+          new Set(
+            (b.productIds ?? [])
+              .map((pid) => sanitizeDocId(String(pid ?? '')))
+              .filter(Boolean),
+          ),
+        ).slice(0, 8);
+        const cleanName = b.name.trim().slice(0, 100);
+        if (cleanIds.length < 2 || cleanName.length < 2) return null;
+        const entry: Record<string, unknown> = {
+          id: sanitizeDocId(b.id || cleanName),
+          name: cleanName,
+          productIds: cleanIds,
+          bundlePrice: Math.min(50000000, Math.max(0, Math.round(Number(b.bundlePrice) || 0))),
+          active: Boolean(b.active),
+        };
+        const desc = b.description?.trim().slice(0, 240);
+        if (desc) {
+          entry.description = desc;
+        }
+        return entry;
+      })
+      .filter(Boolean),
     sizeCharts: config.sizeCharts,
     siteContent: cleanSiteContent,
     updatedAt: serverTimestamp(),
@@ -2136,7 +1959,7 @@ export async function saveStoreConfigAdmin(config: StoreConfig): Promise<void> {
   let didCreate = false;
   try {
     try {
-      await updateDoc(ref, payload);
+      await updateDoc(ref, { ...payload, promoCodes: deleteField() });
     } catch (updateErr) {
       if (isNotFoundFirestoreError(updateErr)) {
         didCreate = true;
