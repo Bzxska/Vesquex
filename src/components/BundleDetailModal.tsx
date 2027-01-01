@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Package, ShoppingBag, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import { fetchProductMediaCached, mergeProductWithMedia } from '../lib/firestoreService';
+import type { ProductMedia } from '../types/vesquex';
 import {
   formatMnt,
   getBundlePricing,
@@ -34,7 +36,44 @@ export function BundleDetailModal() {
   );
 
   const [selections, setSelections] = useState<Record<string, ItemSelection>>({});
+  const [mediaMap, setMediaMap] = useState<Record<string, ProductMedia | null>>({});
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const mediaFetchKey = useMemo(
+    () =>
+      pricing
+        ? pricing.products
+            .filter((p) => p.hasExternalMedia)
+            .map((p) => `${p.id}:${p.updatedAtMs ?? 0}`)
+            .join('|')
+        : '',
+    [pricing],
+  );
+
+  useEffect(() => {
+    if (!pricing || !mediaFetchKey) return;
+    const toLoad = pricing.products.filter((p) => p.hasExternalMedia);
+    if (toLoad.length === 0) return;
+    let cancelled = false;
+    void Promise.all(
+      toLoad.map(async (prod) => {
+        const media = await fetchProductMediaCached(prod.id, prod.updatedAtMs);
+        return [prod.id, media] as const;
+      }),
+    ).then((entries) => {
+      if (cancelled) return;
+      setMediaMap((prev) => {
+        const next = { ...prev };
+        for (const [id, media] of entries) {
+          next[id] = media;
+        }
+        return next;
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [mediaFetchKey]);
 
   useEffect(() => {
     if (!selectedBundle || !pricing) return;
@@ -137,7 +176,8 @@ export function BundleDetailModal() {
 
         {/* Item Pickers */}
         <div className="flex-1 overflow-y-auto px-6 py-4 divide-y divide-white/10">
-          {pricing.products.map((prod) => {
+          {pricing.products.map((rawProd) => {
+            const prod = mergeProductWithMedia(rawProd, mediaMap[rawProd.id] ?? null);
             const pName = localizeSeedText(prod.name, lang);
             const colors = getProductColorOptions(prod);
             const sel = selections[prod.id] ?? { size: '', color: '' };

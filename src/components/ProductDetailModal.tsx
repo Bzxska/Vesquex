@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Minus, Plus, Ruler, X } from 'lucide-react';
+import { Minus, Package, Plus, Ruler, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { fetchProductMediaCached, mergeProductWithMedia } from '../lib/firestoreService';
 import type { ProductMedia } from '../types/vesquex';
 import {
   formatMnt,
+  getBundlePricing,
   getDiscountPercent,
   getOrderableSizeLimit,
   getProductColorOptions,
@@ -24,6 +25,8 @@ export function ProductDetailModal() {
     selectedProduct,
     selectedProductColor,
     setSelectedProduct,
+    setSelectedBundle,
+    products,
     cart,
     addToCart,
     openSizingForProduct,
@@ -66,6 +69,17 @@ export function ProductDetailModal() {
     () => (selectedProduct ? mergeProductWithMedia(selectedProduct, externalMedia) : null),
     [selectedProduct, externalMedia],
   );
+
+  const matchingBundles = useMemo(() => {
+    if (!selectedProduct) return [];
+    return (storeConfig.bundles ?? [])
+      .filter((b) => b.active && b.productIds.includes(selectedProduct.id))
+      .map((bundle) => ({
+        bundle,
+        pricing: getBundlePricing(bundle, products, nowMs),
+      }))
+      .filter((entry) => entry.pricing.valid);
+  }, [selectedProduct, storeConfig.bundles, products, nowMs]);
 
   const gallery = useMemo(() => {
     if (!activeProduct) return [];
@@ -259,6 +273,7 @@ export function ProductDetailModal() {
                     sku={activeProduct.sku}
                     garmentType={activeProduct.garmentType}
                     motifType={activeProduct.motifType}
+                    priority
                     className="w-full h-full"
                   />
                   {discountPct !== null && (
@@ -399,6 +414,49 @@ export function ProductDetailModal() {
                 </span>
               </div>
             </div>
+
+            {/* Matching Bundle Deals Callout */}
+            {matchingBundles.length > 0 && (
+              <div className="flex flex-col gap-2">
+                {matchingBundles.map(({ bundle, pricing }) => (
+                  <div
+                    key={bundle.id}
+                    className="bg-[#140A0E] border border-[#D91E36]/45 px-3.5 py-2.5 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0 flex items-start gap-2.5">
+                      <Package className="w-4 h-4 text-[#FF6B74] shrink-0 mt-0.5" aria-hidden="true" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-[#FFFFFF] truncate">
+                          {bundle.name}
+                        </p>
+                        <p className="text-[11px] font-mono text-[#C8CAD6] tabular-nums">
+                          {formatMnt(pricing.bundlePrice)}{' '}
+                          <span className="line-through text-[#7D7F8E]">
+                            {formatMnt(pricing.retailTotal)}
+                          </span>{' '}
+                          <span className="text-[#34D399]">
+                            · {tx(lang, 'Хэмнэлт', 'Save')} {formatMnt(pricing.savings)}
+                          </span>
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={pricing.hasSoldOutProduct}
+                      onClick={() => {
+                        setSelectedProduct(null);
+                        setSelectedBundle(bundle);
+                      }}
+                      className="px-2.5 py-1.5 bg-[#D91E36] hover:bg-[#FF3349] text-white font-mono text-[10px] font-bold uppercase tracking-wider shrink-0 disabled:opacity-40 cursor-pointer transition-colors"
+                    >
+                      {pricing.hasSoldOutProduct
+                        ? tx(lang, 'Дууссан', 'Sold Out')
+                        : tx(lang, 'Багц үзэх', 'View Bundle')}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
 
             {/* Color Swatch Selector */}
             {colorOptions.length > 0 && (

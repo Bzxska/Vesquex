@@ -110,10 +110,9 @@ export const DEFAULT_STORE_CONFIG: StoreConfig = {
     // Collection Page
     collectionEyebrow: 'Vesquex Архив',
     collectionHeading: 'Бүх загвар',
-    collectionSearchPlaceholder: 'Нэр, код, материалаар хайх...',
     collectionFilterBtnLabel: 'Шүүлтүүр ба Ангилал',
     collectionEmptyTitle: 'Сонгосон шүүлтүүрт тохирох загвар олдсонгүй.',
-    collectionEmptyBody: 'Хайлтын үг, хэмжээ эсвэл ангиллын шүүлтүүрээ цэвэрлээд дахин үзнэ үү.',
+    collectionEmptyBody: 'Сонгосон хэмжээ эсвэл ангиллын шүүлтүүрээ цэвэрлээд дахин үзнэ үү.',
     // Sizing Page
     sizingPageEyebrow: 'Vesquex Тооцоолуур · Өндөр ба Жингийн Тохиргоо',
     sizingPageHeading: 'Хэмжээний тооцоолуур',

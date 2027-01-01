@@ -82,7 +82,10 @@ const TIER_ESTIMATED_HEIGHT: Record<StarSizeTier, number> = {
   small: 234,
 };
 
-export function ConstellationShowcase({ products, onSelect }: ConstellationShowcaseProps) {
+export const ConstellationShowcase = React.memo(function ConstellationShowcase({
+  products,
+  onSelect,
+}: ConstellationShowcaseProps) {
   const { lang } = useStore();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const desktopStarRefs = useRef<(HTMLSpanElement | null)[]>([]);
@@ -264,6 +267,7 @@ export function ConstellationShowcase({ products, onSelect }: ConstellationShowc
               sku={product.sku}
               garmentType={product.garmentType}
               motifType={product.motifType}
+              priority={index < 3}
             />
             {!soldOut && discountPct !== null && (
               <span
@@ -487,4 +491,4 @@ export function ConstellationShowcase({ products, onSelect }: ConstellationShowc
       </div>
     </div>
   );
-}
+});

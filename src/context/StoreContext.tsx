@@ -32,6 +32,7 @@ import {
   fetchOrderByIdAdmin,
   fetchOrdersPageAdmin,
   fetchProductCostsByIdsAdmin,
+  fetchProductsByIds,
   fetchProductsPage,
   getAdminRole,
   mapAdminDoc,
@@ -252,6 +253,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [loadingMoreProducts, setLoadingMoreProducts] = useState(false);
   const lastProductDocRef = useRef<QueryDocumentSnapshot<DocumentData> | null>(null);
   const hasLoadedExtraProductsRef = useRef(false);
+  const attemptedBundleProductIdsRef = useRef<Set<string>>(new Set());
   const [usingSeedFallback, setUsingSeedFallback] = useState(!isFirebaseConfigured);
   const [rawStoreConfig, setRawStoreConfig] = useState<StoreConfig>(DEFAULT_STORE_CONFIG);
   const [customerOrders, setCustomerOrders] = useState<Order[]>([]);
@@ -379,6 +381,40 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     () => mergedRawProducts.map((p) => localizeProduct(p, lang)),
     [mergedRawProducts, lang],
   );
+
+  // Hydrate any active bundle products living beyond the initial paginated /products batch
+  useEffect(() => {
+    if (!isFirebaseConfigured || !productsLoaded) return;
+    const activeBundles = rawStoreConfig.bundles ?? [];
+    if (activeBundles.length === 0) return;
+
+    const loadedIds = new Set(mergedRawProducts.map((p) => p.id));
+    const missingIds: string[] = [];
+    for (const bundle of activeBundles) {
+      if (!bundle.active) continue;
+      for (const pid of bundle.productIds) {
+        if (pid && !loadedIds.has(pid) && !attemptedBundleProductIdsRef.current.has(pid)) {
+          attemptedBundleProductIdsRef.current.add(pid);
+          missingIds.push(pid);
+        }
+      }
+    }
+    if (missingIds.length === 0) return;
+
+    let cancelled = false;
+    void fetchProductsByIds(missingIds).then((fetched) => {
+      if (cancelled || fetched.length === 0) return;
+      setExtraProducts((prev) => {
+        const byId = new Map<string, Product>();
+        for (const p of prev) byId.set(p.id, p);
+        for (const p of fetched) byId.set(p.id, p);
+        return Array.from(byId.values());
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [productsLoaded, rawStoreConfig.bundles, mergedRawProducts]);
 
   const adminOrders = useMemo(() => {
     if (extraAdminOrders.length === 0) return adminOrdersLive;

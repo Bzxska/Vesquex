@@ -433,7 +433,6 @@ export function SettingsTab() {
     collection: [
       { key: 'collectionEyebrow', label: tx(lang, 'Хуудасны дээд шошго (Eyebrow)', 'Collection Eyebrow') },
       { key: 'collectionHeading', label: tx(lang, 'Хуудасны үндсэн гарчиг', 'Collection Heading') },
-      { key: 'collectionSearchPlaceholder', label: tx(lang, 'Хайлтын талбарын бичвэр', 'Search Placeholder') },
       { key: 'collectionFilterBtnLabel', label: tx(lang, 'Шүүлтүүр товчны бичвэр', 'Filter Button Label') },
       { key: 'collectionEmptyTitle', label: tx(lang, 'Илэрц олдоогүй үеийн гарчиг', 'Empty State Title'), full: true },
       { key: 'collectionEmptyBody', label: tx(lang, 'Илэрц олдоогүй үеийн тайлбар', 'Empty State Body'), textarea: true, full: true },

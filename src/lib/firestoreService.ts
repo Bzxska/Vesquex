@@ -2080,6 +2080,27 @@ export async function fetchProductsPage(
   }
 }
 
+export async function fetchProductsByIds(productIds: string[]): Promise<Product[]> {
+  if (!isFirebaseConfigured || productIds.length === 0) return [];
+  const uniqueIds = Array.from(new Set(productIds.filter(Boolean)));
+  const results: Product[] = [];
+  const chunkSize = 30;
+  for (let i = 0; i < uniqueIds.length; i += chunkSize) {
+    const chunk = uniqueIds.slice(i, i + chunkSize);
+    try {
+      const snap = await getDocs(
+        query(collection(db, 'products'), where(documentId(), 'in', chunk)),
+      );
+      for (const d of snap.docs) {
+        results.push(mapProductDoc(d.id, d.data()));
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, 'products');
+    }
+  }
+  return results;
+}
+
 export async function fetchProductCostsByIdsAdmin(
   productIds: string[],
 ): Promise<Record<string, number>> {

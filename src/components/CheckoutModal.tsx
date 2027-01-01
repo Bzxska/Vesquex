@@ -894,7 +894,7 @@ export function CheckoutModal() {
                 </p>
                 {cart.map((c) => (
                   <div
-                    key={`${c.productId}-${c.size}`}
+                    key={`${c.productId}-${c.size}-${c.color || ''}`}
                     className="flex items-center justify-between text-xs text-[#C8CAD6]"
                   >
                     <span className="truncate pr-2">

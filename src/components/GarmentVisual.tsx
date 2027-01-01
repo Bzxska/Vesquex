@@ -9,6 +9,7 @@ interface GarmentVisualProps {
   garmentType: GarmentType;
   motifType: MotifType;
   compact?: boolean;
+  priority?: boolean;
   className?: string;
 }
 
@@ -138,6 +139,7 @@ export const GarmentVisual = React.memo(function GarmentVisual({
   garmentType,
   motifType,
   compact = false,
+  priority = false,
   className = 'w-full h-full',
 }: GarmentVisualProps) {
   const [imgFailed, setImgFailed] = useState(false);
@@ -192,8 +194,9 @@ export const GarmentVisual = React.memo(function GarmentVisual({
           <img
             src={imageUrl}
             alt={name}
-            loading={imageUrl?.startsWith('data:') ? 'eager' : 'lazy'}
-            decoding="async"
+            loading={priority || imageUrl?.startsWith('data:') ? 'eager' : 'lazy'}
+            decoding={priority ? 'sync' : 'async'}
+            fetchPriority={priority ? 'high' : undefined}
             referrerPolicy="no-referrer"
             onError={() => setImgFailed(true)}
             className={`${className} transition-transform duration-200 ease-out group-hover:scale-[1.03] ${

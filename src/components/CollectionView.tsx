@@ -415,6 +415,7 @@ export function CollectionView() {
               sku={product.sku}
               garmentType={product.garmentType}
               motifType={product.motifType}
+              priority={index < 4}
             />
             <div className="absolute top-1.5 left-1.5 z-30 font-mono text-[10px] text-white bg-[#040407]/75 px-1.5 py-0.5">
               {formatEditorialIndex(index)}
@@ -758,8 +759,8 @@ export function CollectionView() {
                   multiline
                   fallback={tx(
                     lang,
-                    'Хайлтын үг, хэмжээ эсвэл ангиллын шүүлтүүрээ цэвэрлээд дахин үзнэ үү.',
-                    'Try clearing your search, size, or category filter.',
+                    'Сонгосон хэмжээ эсвэл ангиллын шүүлтүүрээ цэвэрлээд дахин үзнэ үү.',
+                    'Try clearing your size or category filter.',
                   )}
                 />
               </p>
@@ -815,6 +816,7 @@ export function CollectionView() {
                                 sku={product.sku}
                                 garmentType={product.garmentType}
                                 motifType={product.motifType}
+                                priority={index < 4}
                               />
 
                               {/* Measured Scrim for Integrated Lookbook Overlay */}
@@ -915,6 +917,7 @@ export function CollectionView() {
                                 sku={product.sku}
                                 garmentType={product.garmentType}
                                 motifType={product.motifType}
+                                priority={index < 4}
                               />
                               <div className="absolute top-1.5 left-1.5 z-30 font-mono text-[10px] text-white/95 bg-[#040407]/75 px-1.5 py-0.5 pointer-events-none tabular-nums">
                                 {indexLabel}
@@ -1066,6 +1069,7 @@ export function CollectionView() {
                           sku={product.sku}
                           garmentType={product.garmentType}
                           motifType={product.motifType}
+                          priority={index < 4}
                         />
                         <span className="absolute top-1 left-1 z-30 font-mono text-[9px] sm:text-[10px] text-white bg-[#040407]/75 px-1 py-0.5 tabular-nums">
                           {formatEditorialIndex(index)}
